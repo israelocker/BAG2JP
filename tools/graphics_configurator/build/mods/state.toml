@@ -1,0 +1,61 @@
+format_version = 2
+
+[[package]]
+id = "psx.enhancement.internal-resolution"
+
+[[package]]
+id = "psx.enhancement.pgxp"
+
+[[package]]
+id = "psx.enhancement.image-filtering"
+
+[[package]]
+id = "psx.enhancement.hd-textures"
+
+[[package]]
+id = "bag2jp.enhancement.hd-intro"
+
+[[package]]
+id = "bag2jp.experimental.expanded-ram"
+
+[[feature]]
+package_id = "psx.enhancement.internal-resolution"
+id = "internal-resolution"
+enabled = true
+[feature.values]
+resolution = "720p"
+
+[[feature]]
+package_id = "psx.enhancement.pgxp"
+id = "pgxp"
+enabled = true
+[feature.values]
+cpu_mode = "false"
+culling = "false"
+
+[[feature]]
+package_id = "psx.enhancement.image-filtering"
+id = "image-filtering"
+enabled = true
+[feature.values]
+fmv_filtering = "bilinear"
+smoothing = "smooth"
+texture_filtering = "bilinear"
+
+[[feature]]
+package_id = "psx.enhancement.hd-textures"
+id = "hd-textures"
+enabled = true
+[feature.values]
+dump = "false"
+replacements = "true"
+
+[[feature]]
+package_id = "bag2jp.enhancement.hd-intro"
+id = "hd-intro"
+enabled = true
+
+[[feature]]
+package_id = "bag2jp.experimental.expanded-ram"
+id = "expanded-ram"
+enabled = true
