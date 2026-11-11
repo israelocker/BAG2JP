@@ -1082,3 +1082,134 @@ su presencia no demuestra que una firma se haya aplicado correctamente.
   inputs. Manual work/query time and savings unknown;0.20786s covers final script
   only. Next: host reservation entry/yield/retirement tests, then bounded integration;
   paired and BAG2-only rivals, particles and exact audio remain unresolved.
+
+## 20261111-ghidra-061 — CAUGHT host decision seam, not guest integration
+
+- Purpose: reuse the established JP controller contract for a bounded pure-policy
+  implementation. Running Ghidra12.1.4 reused; no startup, headless or config edits.
+- Exact MCP `get_program_info()` succeeded: SLPM_862.19 Japanese PSX LE32 main,
+  SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe,
+  1324functions, entry80035d98. `read_memory(address="0x8002d06c",length=32)` returned
+  c0ffbd272400b3af219880003400b7af3c00bfaf3800beaf3000b6af2c00b5af.
+  Independent raw main SHA143b4bf866bf6e47876f54c9667aa476e178b3aaa1ecf4d8a9f022c7583cc00b
+  and bytes match asserted by `_work/gaso/collect_caught_loan_evidence.py`.
+- Reused prior controller/table/slot/24clip evidence, not fresh playback proof.
+  Read failures: wrong `_work/gaso/clip-table-contract.json` path (correct directory
+  full-fidelity-source-audit), log offset1210 past1207 corrected to its actual tail.
+  No inference from either read failure. funcmatch not applicable: known JP contract,
+  no BAG1 USA-main equivalent search. No Capstone or new decompile needed.
+- Preflight `D:/Dev/Tools/ghidra-mcp-python/python.exe tools/workflow/bag2_workflow.py
+  preflight --tag gaso-caught-loan-host` exit0/0.306s,20261111T120308686704Z:31sources
+  matched before adding the unincluded host header. Not a post-staging/build check.
+- Host commands/logs retained by `py -3.13 _work/gaso/run_caught_loan_tests.py <tag>
+  [unittest args...]`: red8methods/25assertion failures12.991s; green8/8.427s;
+  replay-red1assertion failure4.957s; verified19PASS13.949s (`-v tools.test.test_caught_loan
+  tools.test.test_gaso_tank tools.test.test_bag1_dancer_scale`). Real C header with
+  WSL Ubuntu gcc C11/Wall/Wextra/Werror, not a duplicate Python decision model.
+- Full `discover -s tools/test -p test_*.py` verified-full exit1/33.910s:231tests,
+  1failure31errors. All32names recorded in caught-loan-host-policy.json and full log;
+  unchanged versus first same-session full run. Not a green suite or fresh runtime.
+- Mutations: initial23/23; expanded run23/24 exposed a masked test gate, then newer
+  B-hit regression produced24/24 in21.168s. Temporary headers only; source hashes
+  and all unsuccessful/intermediate reports retained. Goldfish2reviewers found idle
+  owner-reassignment replay; reproduced RED, fixed identity-pinning and expanded
+  tests, final19PASS. Canonical topic note records CON HALLAZGOS, triaje and limits.
+- Outcome: useful intermediate policy, no guest RAM reads/writes, clip publication,
+  controller hook, decoder loop or deployment implemented. Safe-point/reference/
+  exclusivity flags are trusted observations, not proved facts. Runtime acceptance
+  and full F2-F8 remain open. Query/preparation/manual work/savings unmeasured;
+  reported command times exclude those costs. Next: transactional guest adapter
+  regression tests and actual safe-point proof, not another unchanged clip audit.
+
+## 20261111-ghidra-062 — Paused byte-RAM CAUGHT transaction, controller still pending
+
+- Purpose: next approved host adapter seam, reject partial table publication and
+  preserve a legitimate replacement reaction; no game/runtime integration.
+  Reused Ghidra12.1.4 GUI, no startup/config/headless/Capstone run required.
+- Exact MCP `get_program_info()` confirmed SLPM_862.19 Japanese PSX LE32 main,
+  SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe;
+  `read_memory(address="0x8002d4a0",length=64)` succeeded. Independent raw main
+  SHA143b4bf866bf6e47876f54c9667aa476e178b3aaa1ecf4d8a9f022c7583cc00b
+  matches all64bytes and SW8002d4b8 wordae08154c. Existing8002d06c decompile reused:
+  old metadata/length processing precedes new slot. Not a proved callback-safe hook.
+  `funcmatch.py` not applicable: no USA-main equivalent search in this byte-RAM seam.
+- Preflight `bag2_workflow.py preflight --tag gaso-caught-binding-host`, verified
+  Python environment, exit0/0.308s,20261111T123603008212Z,31sources matching/no drift.
+  Before the unincluded new header; not build-tree staging or post-integration proof.
+- New header is a stopped-VM byte-RAM transaction, not caller policy/controller.
+  Four loaded-actor table spans, bounds, original/borrowed tuple and sampled refs
+  are checked before ten bytes are written. Real generation/epoch/version, authentic
+  clip, exclusive stop and quiescence remain caller obligations. Conservative
+  foreign sharing rejection may reject companions; unlisted alias proof remains open.
+- C11 gcc Wall/Wextra/Werror runner `_work/gaso/run_caught_loan_tests.py`: binding-red
+  exit1/9.889s,4methods11assertion failures against reject stub; initial green16PASS.
+  Goldfish alias RED exit1/3.363s; final binding-verified25PASS/22.215s. Full
+  binding-current-full237tests exit1/42.624s,1failure31errors; all32names in
+  caught-binding-host.json equal first same-session full235, no green suite claim.
+- Mutation first16:15kills, RAW identity fixture masked by tuple guard; fixed fixture,
+  retained failed report. Final16/16kills15.698s, temporary headers only.
+  Own post-review ASAN test reproduced stack-buffer-overflow for absent owner plus
+  four foreign actors; bounded inventory fix then51ASAN/UBSAN runs clean10.088s.
+  All failed/intermediate logs retained; Goldfish two-reviewer findings/triage in
+  canonical topic and `_work/goldfish/caught-binding-verdict.json`, no repeat review.
+- Real-data host probe used immutable historical sign-intro-31 RAM SHA
+  e272fae7241f8e9e5261ad9cbe335376dee959aef53d9616a775714d4f645a9f, runtime27dfebb4,
+  and hashed348byte native Heat/Gas clips. Copied RAM plus synthetic scratch clip
+  reservation; both N101 tables publish within ten bytes and restore exactly.
+  Probe0.335639s excludes compile/prep; not a live allocation/stop/controller test.
+- Outcome: useful tested publication/retirement primitive. No controller execution,
+  safe-hook proof, policy composition/adoption, orphan teardown or runtime acceptance.
+  Query/preparation/manual rework/savings unknown. Next: actual controller-safe
+  boundary and composition, not repeat unchanged asset/slot audits. No game deployment.
+
+## 20261111-ghidra-063 — Composed CAUGHT adapter verified in host, binary unchanged
+
+- Purpose: close the two Goldfish reviews of the composed policy+transaction adapter
+  (`b1ca_apply`) with real C tests; no game/runtime integration. One bounded MCP
+  query reused the running CodeBrowser 12.1.4; no startup, configuration, headless
+  or Capstone run.
+- Fresh `get_program_info()` this unit still reports SLPM_862.19 Japanese PSX LE32
+  main, SHA `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`,
+  1324 functions, base 80000000. `read_memory(address="0x8002d4a0",length=64)`
+  returned the identical sequence with SW `8002d4b8` = `ae08154c` already used by
+  trials 047/056/062, matching the independent raw main SHA
+  `143b4bf866bf6e47876f54c9667aa476e178b3aaa1ecf4d8a9f022c7583cc00b`. No new
+  disassembly claim: the entry-tick order that the adapter encodes was proven by
+  executing the original `FUN_8002d06c` on production sources (probe13), not by
+  reading it again.
+- `funcmatch.py` not applicable: this seam searches no USA-main function equivalent.
+- Triage evidence, all host-only over 2 MB synthetic RAM: RED 45 cases, 38 real
+  failures against a reject-only stub and 7 pure-refusal cases allowlisted with a
+  written reason; GREEN 13/13 in 9.904 s; 42/42 mutants killed in 31.546 s across the
+  three headers (occupied-slot guardian, binding/publication order, `committed`,
+  identity, replay, poses A/B, exclusivity); 45 ASAN/UBSAN runs clean in 8.31 s;
+  full suite 250 tests, 1 failure and 31 errors, the same 32 pre-existing names and
+  none in `test_caught_*`. One equivalent mutant (`enter-binding-valid-gate`) is
+  excluded and documented because the pure policy never decides ENTER while HELD.
+- Both Goldfish verdicts were CON HALLAZGOS and their triage is recorded in
+  `_work/goldfish/caught-adapter-verdict.json`. Findings 6 and 10 on
+  `bag2jp_caught_binding.h` (span-only exclusivity comment, literal offsets) are
+  recorded open rather than editing that header and invalidating the hashes
+  verified in trial 062.
+- Outcome: composed adapter host-proven but still included by no runtime `.c` and
+  absent from `BAG2JP-codex-build`. No controller execution, safe hook, pause
+  ownership, retargeting, particles, audio, build, deployment or in-game acceptance.
+  Query/preparation/manual rework/savings unknown. Next: real hook integration and
+  the 24-native-clip run, not another inventory of slots.
+
+## 2026-11-11 — clean-trace-mcp-20261111 — bounded controller identity/read
+
+- Purpose/version: verify existing Ghidra 12.1.4 MCP session for the clean Gas-O controller trace; `get_program_info` confirmed main `SLPM_862.19`, NTSC-J PSX little-endian, entry `0x80035d98`, SHA-256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`. No new instance/configuration, analysis or guest writes.
+- Actual queries: named decompile `FUN_8002a090` failed `FUNCTION_NOT_FOUND`; fallback bounded `read_memory(address="0x8002a090", length=64)` succeeded, main executable (not overlay). Returned bytes `28ffbd27c000b4af21a08000cc00b7af21b8a000b000b0af0680023c08f842240680033c6cf86324d400bfafd000beafc800b6afc400b5afbc00b3afb800b2af`.
+- Independent validation/limit: prior controller decompilation `_work/gaso/bag2-caught-request-decompile/8002a090.c` is historical cross-reference only; no fresh independent raw-byte comparison in this trial. Outcome: identity and bounded read verified; named lookup failed, no new timing/routing conclusion. Preparation, execution, review time and savings unmeasured; manual rework unmeasured. Next: runtime request evidence, then address-based decompile if a specific controller ambiguity remains.
+
+## 2026-11-11 — native-timing-contract: reloj, transferencia y duración005
+- Pregunta/versión: Ghidra12.1.4, BAG1 JP native y BAG2 JP main/005; mismos hashes completos en `_work/gaso/native-timing-contract.json`. MCP `get_program_info()` primero: SLPM_862.19/NTSC-J, SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe; `read_memory({address:"0x8002a0f0",length:112})` y `{address:"0x8002a1a0",length:96}`. Bytes idénticos a slpm.bin base80010000; son setup/reset, no atribuirles el decremento.
+- Comandos exactos: `py -3.13 _work/gaso/trace_native_tank_main.py --follow-up --label native-caught-clock-writer --addresses 0x8001f32c`; igual con `--label native-caught-counter-transfer --addresses 0x8001ef9c`; `py -3.13 _work/gaso/trace_bag2_hit_duration.py`. Wrapper005 quita12B y carga8008f890; no modifica sesión GUI ni instala nada. TrialJSON conserva comandoheadless completo/hashes/salidas. Tiempos11.767s/7.888s/13.592s, exit0.
+- Contraste independiente: instrucciones Capstone del original JP, inicialización3/transferencia ordenada/flag02;005 palabras b5b4=a6a20018,b5f0=24020003,c144=aea2001c y listas correspondientes. Semántica decompilada concuerda con estos caminos acotados; alineación temporal entre juegos y runtime no demostrados. `headroom peek.py` midió005C51117B/1357líneas; solo se leyeron fragmentos relevantes, no todo.
+- Resultado Útil/buenos resultados en contratos estáticos delimitados. No acredita importación/fidelidad ni tiempos de juego. Preparación/revisión/retrabajo manual desconocidos; ahorro no medido. La lectura histórica80022430 fue irrelevante (fin de partida); no se repite. Siguiente: alineación de tablas/fase y residencia segura antes de escribir runtime.
+
+## 2026-11-11 — sequence-residency: generador005 y decoder main
+- Ghidra12.1.4; mismo nativeJP/mainJP/005 del ensayo native-timing-contract; hashes agrupados `_work/gaso/sequence-residency-contract.json` y `sequence-chart-audit.json`. MCP de esta sesión iniciado con get_program_info y bytes main contrastados según entrada anterior. Consultas nuevas exactas `decompile_function_by_address({address:"0x8002ccc8"})`, igual para80012a94/800128b4/800126f8: cuatro funciones correctas, sin truncado. Puntero raw cruza tabla824/root-motion/init/deltas sin máscara a mainRAM en esos caminos. No se llamó función guest ni escribió memoria.
+- `py -3.13 _work/gaso/trace_bag2_sequence_generator.py`: payload005 verificado/c180916e…, proceso headless aislado ya existente, -process/-noanalysis/AnalyzeGasHooks.java800997ec, salida1548B/65líneas, exit0/7.343s. Hash/CLI completo en trialJSON. Genera432 entradas por redondeo entero, default phase5. Contraste: MIPS listado original, datos del convertidor/entry197 y cálculo independiente de321 entradas.
+- Resultado Útil acotado: identifica fórmula y factibilidad estática del puntero. El test de arena/snapshots es independiente pero NO prueba decoder guest real. MCP/tiempo manual/retrabajo desconocidos; ahorro no medido. No aprobación/importación. Siguiente: acceso explícito a arena y decoder real antes del hook.

@@ -2101,3 +2101,258 @@ y escena como en trial059. No repetir esta extracción mientras hashes no cambie
 Después integrar únicamente el candidato acotado que pase esas pruebas, manteniendo
 abiertos parejas, partículas y F3; ninguna prueba host sustituye el flujo en juego.
 Trial060 conserva el fallo inicial, consultas y límites. Sin cambios de runtime.
+
+#### F4 parcial — política host de préstamo CAUGHT, sin integrar (2026-11-11 UTC)
+
+Primer componente C experimental en `bag2jp_caught_loan.h`, con harness real
+`tools/test/caught_loan_harness.c` y runner `tools/test/test_caught_loan.py`.
+**Solo decide acciones; no lee/escribe RAM, publica tablas, invoca el controlador,
+reproduce el loop ni está incluido en el runtime.** F2/F3 y el port F4 siguen abiertos.
+El adaptador futuro debe comprobar hechos reales, aplicar la acción atómicamente
+y solo entonces adoptar `next`; ante fallo conserva el estado anterior.
+
+- `ENTER` una vez por hit creciente no nulo: módulo005, imports Heat0/Strike1/Gas-O9
+  versión1, identidad completa de carga/actor/tablas, clip verificado, tablas
+  exclusivas, slot1 vacío, ninguna referencia y punto seguro declarado por adaptador.
+- `YIELD` ante otra reacción legítima, fin del impacto o cambio de hit; no selecciona
+  una animación previa obsoleta. `RESTORE` significa retirar contenido prestado,
+  solo tras cesión, punto seguro y cero referencias current/previous/decoder/pose;
+  bits de referencia desconocidos también bloquean. No sobrescribe78 ni fuerza frame0.
+- Pérdida de identidad, alias o binding produce `ABANDON`: reserva huérfana retenida,
+  sin restaurar/liberar/reutilizar. Un descriptor queda ligado a su primera identidad
+  incluso en IDLE; no se resetea para borrar el historial. Quiescencia y disposición
+  de descriptores descargados siguen siendo obligaciones del adaptador, no funciones
+  implementadas aquí. No se certifica slot1 como libre globalmente.
+
+Verificación del componente: RED inicial8métodos/25fallos de aserción con stub NONE;
+GREEN inicial8; regresión de replay RED1; estado final **12métodos nuevos y19pruebas
+enfocadas PASS**, compilando este header con WSL gcc C11, Wall/Wextra/Werror.
+Mutaciones finales **24/24 detectadas**, sobre copias temporales sin tocar el header.
+El primer ensayo ampliado detectó23/24: usar el mismo hit en B ocultaba la guarda
+de identidad tras la de replay. Se reforzó B con hit posterior y se conservó ese
+resultado fallido, no se borró ni se contó como PASS.
+
+**Suite completa no verde:**231tests,1failure y31errors; los32nombres coinciden con
+la primera suite de esta sesión. Hay errores de enlace/compilación en audio, shim
+y regiones, además de comprobaciones de assets; el fallo único es
+`StrikeCostumeAssetsTests.test_package_keeps_models_separate_from_texture_packs`.
+Nombres y trazas completos: `_work/gaso/caught-loan-verified-full.log` y
+`_work/gaso/caught-loan-host-policy.json`. No se alteraron esas costuras ajenas para
+ocultarlos. Tampoco las7pruebas del tanque WIP demuestran fidelidad de su geometría.
+
+**Goldfish, 2026-11-11 UTC:**2revisores en frío, spec
+`_work/goldfish/spec-caught-loan-policy.md`, solo los3archivos anteriores;
+base9d9de35, header revisado SHA
+`883a434c3d99cf0f66571fc782efd8d77504bd40b703ba764b005d60b8d9db5c`
+(reconstruido invirtiendo la corrección; no se guardó snapshot inicial de tests).
+Veredicto **CON HALLAZGOS**: ambos confirmaron pérdida del historial A→B→A al
+reasignar owner en IDLE. Reproducido por aserción fallida y corregido ligando el
+descriptor a su primera identidad; además se ampliaron referencias de entrada,
+pérdida en RETIRING, nuevos/decrecientes hits e inmutabilidad de ambos inputs en
+las cuatro acciones. Sin hallazgos refutados; adaptador/RAM/teardown no verificados.
+Re-verificación final19PASS y24mutaciones; no se lanzó una segunda revisión.
+Header tras triaje SHAaebf5bc479f9d95c01cacf77dab229ca16d73b58317e44662dd5942594f6ecfb.
+Evidencia: `_work/goldfish/caught-loan-policy-verdict.json` y reporte host anterior.
+Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+
+Siguiente: adaptador mínimo que pruebe punto seguro y publicación/entrada/cesión/
+retirada con memoria/controlador reales; primero regresiones host de la transacción,
+sin confundir flags sintéticos con prueba de exclusividad o referencias. Reutilizar
+clips24variantes y auditorías previas. Rutas004/indirectas, parejas, rivales stock/
+solo-BAG2, partículas y audio exacto pendientes. Sin build del juego ni despliegue.
+
+#### F4 parcial — transacción RAM CAUGHT en host, controlador pendiente (2026-11-11 UTC)
+
+Continuación aprobada, sin integración en el runtime. Nuevo componente C
+`mods-src/bag2jp.feature.bag1-content/bag2jp_caught_binding.h`: `b1cb_publish()` y
+`b1cb_restore()` validan un buffer RAM y publican/retiran la tupla del slot1
+raw4bytes/length2bytes/metadata4bytes. Todos los rechazos preceden a la escritura;
+solo esos10bytes pueden cambiar. No escriben slot/frame/pedido, ni llaman al
+controlador, ni adoptan `b1c_decide.next`. Restaurar conserva una reacción legítima
+nueva. Repetir mientras la tupla está instalada se rechaza; después de retirarla
+el primitivo puede republicar: el historial por impacto pertenece a la política
+ligada a identidad, que no se debe resetear para evitar sus guardas.
+
+- Comprueba límites/alineación, tamaños en64bits, actor/ID/lado/count/tablas,
+  tupla vacía de origen o tupla prestada exacta,2frames/cabecera metadata CAUGHT
+  y solapamientos completos/parciales/cruzados de tablas de los cuatro
+  actores cargados. La exclusividad es **conservadora**: también rechaza tablas
+  compartidas entre dos actores adicionales, aunque no sean el destinatario;
+  puede rechazar parejas ajenas. No prueba ausencia de alias en otros subsistemas.
+- `paused` y `quiescent` siguen siendo precondiciones del futuro llamador, no
+  hechos probados por booleanos. Autenticidad de clip/esqueleto, versión/generación/
+  epoch, parada exclusiva y límite real decoder/pose/controlador siguen pendientes.
+  Leer830/1494/1498 y excluir current154c/previous1550 añade guardas, no demuestra
+  quiescencia. La atomicidad solo se afirma frente al guest detenido, sin callbacks
+  ni observadores concurrentes. No libera clips ni descriptores huérfanos.
+
+Pruebas reales C con RAM de bytes, no copia Python del componente:
+RED4métodos/11aserciones fallidas con stub de rechazo; GREEN inicial16PASS.
+Final25PASS en22.215s (6métodos nuevos y los19 previos);16/16mutaciones detectadas
+en15.698s;51casos ASAN/UBSAN sin diagnósticos en10.088s. La primera ronda de16
+mutaciones dejó sobrevivir la guarda RAW porque otra condición enmascaraba el
+fixture; corregido el fixture válido y conservado el resultado fallido. Suite
+completa237tests en42.624s: **1fallo31errores**, mismos32nombres que la primera
+suite de esta unidad. No green global ni aceptación del efecto. Logs/reportes en
+`_work/gaso/caught-binding-host.json` y `caught-loan-binding-*.log`.
+
+Ejecutado además el header sobre COPIAS del dump histórico sign-intro-31, SHA
+e272fae7241f8e9e5261ad9cbe335376dee959aef53d9616a775714d4f645a9f, runtime27dfebb4,
+no atómico/no actual: actores Gas-O80256944 y Heat801a8104, ambosN101; clips
+originales70 de348bytes. Reserva de clip SINTÉTICA en la copia, no asignación libre
+probada en vivo. Publicación dentro de10bytes y retirada exacta byte a byte;
+fuente/dump intactos. `caught-binding-verified-ram-probe.json`,0.335639s excluye
+compilación/preparación; no es reproducción de la animación ni traza del MIPS.
+
+**Goldfish — 2026-11-11 UTC:** spec `_work/goldfish/spec-caught-binding.md`, base
+bcd59c3, dos revisores frescos, header revisado SHA
+e6b16c5358bff2d0ad18c12f8ce1dea9aef53a8bb4b7faf68634bd213939d84c
+con snapshot; snapshot inicial de tests no retenido. **CON HALLAZGOS**: alias entre
+actores adicionales reproducido RED y cerrado conservadoramente; fixtures de alias
+de retirada, destinos RAW/LENGTH/META, pérdida RAW/length y count extremo aislados.
+Precisado el alcance del retry. Al corregir alias se detectó además en revisión
+propia un desbordamiento del inventario con cuatro actores ajenos y owner ausente:
+reproducido ASAN RED, acotado y re-verificado51casos limpios. No se ocultó esa
+regresión ni se lanzó segunda revisión. Sin hallazgos refutados; integración real
+fuera de alcance. Header final SHA5406260b11454c0d2679b1f6556349d00e045bea4b051eed87adf29985c873ce.
+Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+
+Siguiente: demostrar punto de entrada/retirada real y componer política+transacción
+sin adoptar estado si falla la publicación. La lectura MCP8002d4a0 incluye
+SW8002d4b8 al slot, después de procesar el clip antiguo: **no prueba un hook seguro**
+ni permite ignorar temporales/callbacks del controlador. Probar ejecución efectiva
+del controlador antes de integrar; no otro inventario de clips/huecos. Parejas,
+retarget stock/solo-BAG2, partículas y F3 siguen abiertos. Sin build del juego,
+payload modificado, despliegue ni partida nuevos. Trial062 registra límites.
+
+#### F4 parcial — adaptador compuesto CAUGHT, controlador ejecutado (2026-11-11 UTC)
+
+Continuación aprobada, sin integración en el runtime. Nuevo componente C
+`mods-src/bag2jp.feature.bag1-content/bag2jp_caught_adapter.h`: `b1ca_apply()`
+compone la política ligada a identidad (`b1c_decide`) con la transacción de RAM
+pausada (`b1cb_publish`/`b1cb_restore`) de forma que RAM cambia ANTES de adoptar
+estado. Devuelve 1 si la observación se manejó y quedó coherente, 0 si la
+transición decidida no pudo completarse (nada cambió salvo la parte infalible de
+una transacción exitosa, así que el llamador reintenta en el siguiente punto
+seguro con el MISMO adaptador), y `committed` solo es 1 cuando el descriptor del
+préstamo o la tupla RAM cambiaron de verdad: `B1C_NONE` se maneja pero nunca se
+commitea.
+
+- ENTER publica los diez bytes del slot1 antes de adoptar; `binding_valid` impide
+  una segunda publicación por impacto y `b1cb_publish` sigue rechazando un slot que
+  ya no contiene la tupla vacía original. La petición de entrada es una sola por
+  impacto: el adaptador no reintenta `request_entry` (edge-triggered, sin acuse);
+  si la entrega falla, ese impacto pierde CAUGHT en silencio y la recuperación es
+  ceder y restaurar.
+- YIELD adopta RETIRING sin tocar RAM ni la petición entrante. RESTORE exige
+  binding propio, VM pausada y quiescente y la tupla aún nuestra; el fallo conserva
+  RETIRING para el siguiente punto seguro. RETIRING sin binding se adopta de vuelta
+  a IDLE en vez de bloquear para siempre. Invariante declarada y aseverada tras
+  cada escenario: `phase == B1C_IDLE` implica `!binding_valid`.
+- ABANDON es terminal para el descriptor. Ahora re-deriva la propiedad contra RAM
+  (`b1ca_owns_tuple`, independiente de current/previous porque un CAUGHT en
+  reproducción hace legítimamente current al slot1): si el slot ya no es nuestro lo
+  da por libre; si la tupla sigue exacta y solo llega `binding_intact = 0`, DEFIERE
+  para que una muestra transitoria no destruya el impacto; si puede, libera el slot
+  mediante `b1cb_restore` y solo entonces baja `binding_valid`. Un restore
+  rechazado dentro de un guest detenido deja la tupla instalada y debe el teardown
+  al llamador (fuera de alcance). Sin parada y quiescencia no se huérfana.
+- `b1ca_matches_identity` compara los siete campos que un binding puede portar
+  (actor/raw/length/metadata/count/character/side). Generación, epoch, content tag
+  y version siguen siendo del llamador: el seam no prueba autenticidad de carga.
+
+Contrato del controlador probado ejecutando `FUN_8002d06c` original sobre el
+intérprete de producción (probe13, `_work/gaso/controller-probe-probe13.txt`): el
+tick de entrada avanza el frame, dispara los eventos del clip VIEJO (sink
+`0x800319ac`) y solo después escribe `+0x154c` y decodifica en ese mismo tick; por
+eso slot1 debe estar publicado antes de que llegue el pedido. Una petición nueva
+legítima se adopta de inmediato (slot 89 limpia current/previous), CAUGHT no se
+restaura, la entrada deja `frame = 0` y `+0x1554`/`+0x1558` no se escriben. El
+evento es dependiente de ventana `(prev_frame, new_frame]` y el `next` transitorio
+depende de la longitud del clip viejo (44 frames -> 1, 1 frame -> 0).
+
+Pruebas C reales con RAM de 2 MB, no copia Python del componente: RED 45 casos, 38
+fallan con stub de rechazo puro y los 7 de rechazo puro pasan; GREEN 13 métodos /
+13 PASS en 9.904 s; 42/42 mutaciones muertas en 31.546 s sobre los tres headers
+(incluye guardián de slot ocupado, orden binding/publicación, `committed`,
+identidad, replay, poses A/B y exclusividad); 45 casos ASAN/UBSAN sin diagnósticos
+en 8.31 s. Suite completa 250 tests en 40.176 s: 1 fallo y 31 errores, mismos 32
+nombres preexistentes que la base de 237, ninguno en `test_caught_*` (+13 tests,
++8 métodos nuevos del componente). Se excluye y documenta un mutante equivalente:
+el guard `binding_valid` de ENTER es inalcanzable por la API porque la política
+pura nunca decide ENTER estando HELD; se conserva como defensa en profundidad. El
+harness empieza con `#undef NDEBUG` para que una compilación de release no lo
+convierta en verde vacío.
+
+**Goldfish - 2026-11-11 UTC:** dos revisores frescos (cobertura de tests y máquina
+de estados), spec `_work/goldfish/spec-caught-adapter.md`, base c688767, solo los
+cinco ficheros del alcance. Ambos **CON HALLAZGOS**. El revisor de estado confirmó
+que ninguna ruta adopta estado sin cambiar RAM ni cambia RAM sin adoptar, y que
+todo lo falible precede a `b1cb_commit`. Triaje: identidad sin ejercitar,
+`references` siempre 0, `incoming_reaction` siempre 0, contenido de
+`adapter.binding` nunca inspeccionado, doble ENTER por el motivo equivocado,
+`committed = 1` en `B1C_NONE`, poses, exclusividad, reintento con adaptador nuevo,
+replay del mismo `attack_id` y flags siempre favorables quedan cubiertos por
+escenarios nuevos y el mutante que cada uno mata; ABANDON deja de ser irreversible
+con una sola muestra; RETIRING sin binding ya no se bloquea. Se aceptan y
+documentan como limitaciones: `request_entry` sin acuse, identidad sin
+generación/epoch/tag/version, y dos hallazgos abiertos sobre
+`bag2jp_caught_binding.h` (el comentario de exclusividad sobredeclara comparación
+por valor y `b1cb_actor_matches` usa offsets literales) que no se tocan aquí para
+no invalidar el hash verificado de esa unidad. No se lanzó una segunda revisión.
+Los hashes revisados (adaptador `e7be285e...`, harness `d8654f4d...`) no conservan
+snapshot; los finales están en `_work/gaso/caught-adapter-host.json` y el veredicto
+en `_work/goldfish/caught-adapter-verdict.json`. Veredicto de revisor: no es
+aprobación del propietario ni permiso de despliegue.
+
+Siguiente: integrar el adaptador en el hook real (publicar antes de la petición,
+consumir la cesión y retirar tras el yield) y probarlo con los 24 clips nativos;
+después retarget de parejas y rivales solo-BAG2, partículas nativas de impacto y
+aterrizaje, y F3 de audio exacto sin remuestreo (`0x1806`/`0x180a`,
+`0x6906`/`0x690a`, presupuesto 64032). Sin build del juego, payload modificado,
+despliegue ni partida nuevos. Trial 063 registra límites.
+
+### 2026-11-11 — clean-trace-review-20261111: recuperación y candidato diagnóstico
+
+- Recuperada la ejecución interrumpida `20261111T161441118945Z-gaso-tank-test`: no tenía resultado ni restauración y usó el ejecutable antiguo. No es prueba limpia del ataque. Restauración exacta de los tres ajustes anteriores al cambio manual de tarjetas: `_work/gaso/clean-trace-recovery/report.json`; 41 saves sin cambios durante la recuperación, sin afirmar igualdad antes del intento antiguo.
+- Traza BAG2: song-frame `0x800892EC`, pending por lado `0x8005CF20/44`; no se atribuye semántica del beat/bar BAG1 a ese contador. Formato antiguo de eventos preservado; muestras separadas sin duplicar resultados cuando solo cambia reloj/pending. El muestreo vblank puede perder peticiones transitorias. Retiradas las escrituras de slot78, frame0 por tick y halfword adicional del tanque; adaptador CAUGHT real todavía no integrado.
+- Goldfish: dos revisores fríos, ambos con hallazgos. Corregidos guard de log nulo/traza apagada, duplicación de eventos, cobertura real del callback Gas-O/pending de ambos lados y comentario de congelación falso. RED y GREEN registrados; 33 pruebas específicas pasan. Suite completa: 259 pruebas, 1 failure + 31 errors, exactamente los mismos 32 nombres previos; no se declara suite verde. Evidencia: `_work/gaso/caught-loan-trace-review-{red,green,full}.json`, `_work/gaso/caught-adapter-full-compare-trace-review-full.json`, `_work/goldfish/clean-trace-verdict.json`.
+- Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+- Build aprobado para diagnóstico: `_work/workflow/20261111T163252104139Z-gaso-clean-trace-final/metrics.json`, 34.033 s, dos jobs. Fuentes staged con respaldo y hashes: `_work/gaso/clean-trace-stage-backup/`. Despliegue EXE-only experimental verificado: SHA `6a5435966cd672f8cc5fc824b67bf37be35c2bd21442051c14fec6dcb25658d1`; `_work/gaso/clean-trace-deployment/report.json`, 89 archivos protegidos sin cambios, paquetes/cartel aceptados preservados. No aceptación visual ni fidelidad completa por compilar/desplegar.
+- Siguiente: terminar calibración del nuevo runtime, inspeccionar sus cinco imágenes, ejecutar Gas-O BAG1/A vs Heat BAG2/A con fixture artificial `BAG2JP_TEST_GASO_ATTACK=1` y retorno al selector. El fixture envía entrada de ataque y desactiva esquiva/contraataque de P2; no fuerza reacción ni animación. Resolver petición 123/202 y duración observada antes de implementar CAUGHT/residencia/salida/parejas.
+
+Calibración nueva `20261111T163349911319Z-gaso-clean-trace-calibration`: cinco imágenes inspeccionadas (P1 Heat → Comet → Heat → Strike → Heat; P2 Comet inmóvil), catálogo vinculado al runtime/hash/imágenes. Probe restauró tres ajustes y 43 saves; bridge restaura después las rutas externas originales. Partida `gaso-clean-tank-attack` lanzada en background con `--finish-timeout 420`; resultado aún pendiente.
+
+### clean-trace-result-20261111 — diagnóstico, no aceptación del tanque
+
+- Partida limpia `_work/versus-runs/20261111T163601126807Z-gaso-clean-tank-attack/`: runtime `6a5435966cd672f8cc5fc824b67bf37be35c2bd21442051c14fec6dcb25658d1`, Gas-O BAG1/A → Heat BAG2/A, escenario GasOBAG1. Fixture **artificial**: 70 entradas de ataque y una anulación de defensa registradas; sin escrituras de animación rival. Canción/flujo abandonó combate a 164.3 s y volvió al selector (`root13`), finish 170.1 s; ejecución completa 294.305 s. Lámina reducida e imágenes de retorno inspeccionadas. Capturas dispersas NO muestran un tanque activo ni prueban fidelidad del impacto; audio no capturado, fever no aceptado.
+- `trace-analysis.json` conserva SHA de la traza, líneas/eventos/samples y episodios. P1 `110→74`: f7005/song695 y f7211/song901. P2 **`202→89`**: f7109/song799 (línea8358) y f7313/song1003 (línea8569). P1 **`123→78`**: desde f7415/song1105, línea8675; 98 filas conservan ese valor, NO equivalen a 98 llamadas. En este ensayo la petición123 corresponde al cansancio del atacante, no a la víctima del tanque. Esto resuelve el routing observado para Gas-O→Heat, no prueba rivales/parejas no ensayados ni todos los transitorios.
+- P2 permanece en slot89 desde f7109 hasta f7529/song1219: **420 frames muestreados, con dos peticiones202**, NO duración de un único golpe. Desde la segunda petición observada hasta slot90:216 frames. Slot90 dura92 frames muestreados, vuelve a slot6 en f7621/song1311. No sustituir estos spans por un temporizador fijo ni equiparar song-frame BAG2 con el flag beat/bar BAG1. El seam previsto `a1==1 && a2==89` sigue necesitando comprobar contexto/compañeros antes de usarlo.
+- Restauración verificada: Session protegió45 saves y tres ajustes; ambos bridges de probe/partida tienen `restored:true` y SHA de sus tarjetas históricas intacto. Comparación posterior independiente: **89 archivos protegidos previos al despliegue iguales**, incluidos ajustes, saves y paquetes/cartel GAS; settings original `b41a5fc8…` con sus rutas externas restauradas, ningún proceso BAG2JP activo. Instalación estable sin cambios.
+- Verificación de código reutilizada sin cambios de entrada:33 tests específicos pasan; suite259 con los mismos32 fallos preexistentes (lista completa en `_work/gaso/caught-adapter-full-compare-trace-review-full.json`), no suite verde. Goldfish: dos revisores pidieron cambios, cuatro hallazgos confirmados corregidos y regresiones verificadas; `_work/goldfish/clean-trace-verdict.json`. **Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.** El despliegue diagnóstico estaba aprobado por separado; CAUGHT real aún NO integrado ni aceptado.
+- Próximo paso acotado: NO repetir esta partida. Contrastar el temporizador original BAG1 (contador3/flag0x02) con la salida nativa BAG2 y el segundo impacto observado, sin inventar duración. Comprobar reserva8MB y exclusión de compañeros para el préstamo reversible de slot1 en005, IDs0/1/9, usando Ghidra MCP relevante antes de implementar la redirección YA aprobada. Fuente puntual: `_work/gaso/caught-seam-findings-20261111.md` y `_work/gaso/native-tank-rival-hit-timer-decompile/`; conservar salida90 y el contrato nativo. Fidelidad F2/F3 sigue abierta (partículas/audio/escala/caída/altura nativas); no usar HOLD65 ni otras constantes WIP como contrato.
+
+## native-timing-contract-20261111 — F2 estático; tanque original aún NO integrado
+
+Reanudación autorizada «okay, continua». No se repitió la partida limpia ni se modificó código de producción, runtime, paquetes o ajustes. Evidencia agrupada/hashes: `_work/gaso/native-timing-contract.json`.
+
+- **BAG1 JP, reloj:** `8001f32c` genera flag02 cuando índice de secuencia %4==0, han transcurrido >4 frames desde el paso previo y umbral<=índice; umbral+=4. Son cuatro pasos de tabla con fase retardada, NO un número fijo de frames ni un compás musical ya demostrado.
+- **BAG1 JP, captura:** ataque exitoso en `8001fc84` inicializa3. `8001ef9c` transfiere contador y char atacante al rival con flag10 en pulso02; cachea P2 para ataques simultáneos. Dispatcher llama transferencia antes de `8001f6a0` de ambos lados. El rival puede decrementar en ese mismo pulso; flags01/fase/esquiva condicionan el camino. No traducirlo a tres intervalos futuros completos.
+- **BAG1 JP, salida visual:** `801d6480` estado2 espera contador rival<1, borra activo y restaura estado previo de uno/dos actores. Estado1 dispara1806 y comprueba flag80. `801d60c4` activa estado0 con pulso02 tras el retardo del evento. Sustituye como contrato los HOLD65/FADE15 del candidato aproximado, que siguen sin corregir en runtime.
+- **BAG2 JP, acierto:** decompilación nueva/aislada de005 `80099e90`, líneas649–664/759–765/979–981: usa tabla80051458 por char atacante, escribe req202 para Gas-O y unidades3; duración=`T[barStart+4*units+3]-T[barStart+3]`, T=8005e2f0/barStart=8005e684. MIPS independiente: `8009b5b4 sh req,+18(s5)`, `b5f0 addiu v0,zero,3`, `c144 sw duración,+1c(s5)`. El main202→89 guarda índice2, resta dos veces longitud de salida90 y luego pasa a90. Ambas arquitecturas usan tablas/grupos de cuatro, pero el desfase y la equivalencia temporal nativa NO están probados; NO aceptar automáticamente el temporizador BAG2 como duración fiel.
+- **Residencia:** `psx_mod_alloc_guest_memory` reserva Expansion1 (`9f000000+offset`), no mainRAM80400000. El binding actual exige span main80000000..80800000; adoptar Expansion1 requiere revisar decoder/accessors y cambiar contrato. Modelo8MB usa80200000/80300000,1MiB por lado; comentario/rangos de heap no prueban reserva80400000. Sigue candidato NO reservado; ninguna alternativa elegida aún.
+- **Herramientas:** Ghidra MCP main y bytes contrastados; headless nativo/005 con contraste MIPS. Historial nuevo en `notes/tool-evidence/ghidra-psx-psyq.md`, `capstone.md`, `funcmatch.md`. Funcmatch JP→US devolvió0 con prefijo truncado200words: inconcluso, NO prueba ausencia. Scan de clears02 en main/005 no localizó equivalente y no se repite como prueba negativa.
+
+**Siguiente acción exacta:** leer este apartado y `_work/gaso/native-timing-contract.json`; con Ghidra MCP primero, resolver alineación del índice/flag02 BAG1 con tabla BAG2 usando la generación de secuencia del escenario BAG1 y sus datos originales, no estimando con420/216 frames de la partida con dos impactos. Después demostrar residencia/exclusión de compañeros para préstamo slot1 de005 IDs0/1/9 antes de la redirección8002d06c YA aprobada. No implementar duración aproximada ni proclamar importación completa; F2/F3/port visual/audio/aceptación siguen pendientes.
+
+## sequence-residency-contract-20261111 — datos nativos, fase y reserva; sin nuevo port desplegado
+
+Evidencia/hashes: `_work/gaso/sequence-residency-contract.json`; datos completos en `sequence-chart-audit.json` y `sequence-phase-comparison.json` del mismo directorio. No se modificaron producción, paquetes, ajustes ni el ejecutable experimental; el tanque instalado sigue siendo el candidato aproximado.
+
+- **Proveniencia real de la secuencia:** perfil `tools/bag1import/profiles/stages/gaso.json`, chart table JP8004d980 apunta a8004d804: inicio612/frames8204/pasos320. `port_bag1_stage.bag1_chart` añade32 pasos previos y convierte a inicio-208/frames9024/pasos352/intro32. Ambas variantes del entry197 del payload aceptado contienen exactamente esa salida. Payload fuente=instalado376287ab…; stage0a994860…/DBI174a8066…. No se ha regenerado ni cambiado.
+- **Fase y diferencia concreta:** MIPS nativo230f4..2312c y nuevo Ghidra005800997ec generan `start+(frames*i+beats//2)//beats`. Alineación `j=i+32`: 265/321 entradas iguales y56 con destino un frame más tarde. BAG1 flag02 usa tabla[4k-1]+5; BAG2 impacto normal usa tabla[barStart+3]+5 con barStart=4k+28; apuntan a entradas correspondientes, pero la cuantización difiere. Comparación aritmética estática, NO replay de ambos juegos. No prueba duración idéntica ni justifica HOLD65, FADE15 o420/216 frames.
+- **Corrección de seguridad:**80400000 NO es una reserva. El paquete expanded-ram declara explícitamente InitHeap de unos8MiB y stack alto. Que ningún modelo se vea allí no prueba propiedad. No escribir clips en esa dirección arbitraria.
+- **Alternativa ya instalada, aún sin integrar:** SDK `psx_mod_alloc_guest_memory` reserva Expansion1(9f000000+), arena separada que las cargas guest normales pueden leer. Ghidra MCP main:8002ccc8→80012a94→800128b4→800126f8 conserva el puntero del clip/raw table+824; no se observó máscara a2MB/mainRAM en esos caminos de root motion/init/deltas. Prueba existente del framework `test_mod_memory_snapshot.c` compilada/ejecutada con sus flags CMake: ambas fases0,6.435s; verifica asignación, identidad/restauración de snapshots y rollback de arena. NO ejecuta el decoder CAUGHT del juego ni acredita ya la integración.
+- **Contrato que debe cambiar antes del hook:** binding/adapter actual usa un solo buffer main80000000..80800000 y rechaza9f… correctamente. Siguiente seam: región de clip asignada y explícita, manteniendo guards de actores/tablas en mainRAM; no relajar rangos indiscriminadamente ni tocar heap global. Probar límites/alias/metadata/restauración y lectura real del decoder antes de publicar slot1. Exclusión de compañeros/retirada de préstamo sigue pendiente. La redirección8002d06c YA está aprobada; no pedirla de nuevo.
+
+**Siguiente acción exacta:** leer este apartado y `_work/gaso/sequence-residency-contract.json`, verificar Ghidra MCP/estado Git; diseñar y probar RED→GREEN el acceso a clip en arena asignada, sustituyendo el supuesto80400000. Antes de integrar demostrar decoder real y quiescencia/exclusión de compañeros. Mantener la secuencia/paquete aceptado intactos; la desviación de un frame queda abierta para la fidelidad, no corregir música/escenario incidentalmente. No repetir la partida limpia ni estos headless/pruebas con inputs idénticos. Después portar estados/caída/escala/partículas/sonido originales; no anunciar tanque importado ni100%.
