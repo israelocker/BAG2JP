@@ -1354,3 +1354,809 @@ Auditoría y análisis de la coreografía de dueto (entrada 35 de archivo, `char
   Después verificar por qué f7308 sale de anim 78 durante el tanque y cubrir
   P1/P2 × A/B, fin de canción, fever aplicable y selector. No inferir aceptación
   de B a partir de tests/build/revisores. Sin snapshot de milestone: candidato WIP.
+
+### Ataque del tanque — requisito de fidelidad completa (2026-11-10 UTC)
+
+- Petición: «la reconstrucción 100% fiel el efecto, sonido, tamaño, todo».
+  El candidato `d9ce984` es parcial y no queda aceptado por esta petición.
+- Objetivo: geometría/proporciones/transforms, materiales/partículas, estados,
+  tiempos, reacción y sonido originales sincronizados. Corregir opacidad ya no
+  basta. Números históricos llamados «exactos» requieren código/datos/traza nativos.
+- `plans/gaso-attack-effect.md` conserva historial y propone F1–F8, audio, comparación
+  por guest frame y compatibilidad con los 19 rivales. Revisión pendiente de aprobación;
+  sin nueva implementación, build, despliegue ni captura de esta revisión.
+- Preflight PASS: `_work/workflow/20261110T104154528615Z-gaso-native-fidelity-plan/metrics.json`;
+  HEAD `d9ce984`, índice vacío, 82 cambios previos preservados, 31 fuentes coincidentes,
+  sin drift de recursos, EXE build/desplegado iguales. No es aceptación del ataque.
+- Ghidra MCP confirmó main JP `SLPM_862.19` y reproducción de cues `0x8002e2d0`
+  (trial `20261110-ghidra-045`). Es una dependencia BAG2, no la identificación del
+  sonido/controlador BAG1 del tanque. Escucha histórica general no valida este ataque.
+- Siguiente acción: aprobar revisión F1–F8; luego F1, inventario de identidad/región,
+  hashes y carencias sin repetir capturas válidas. Cartel GAS aceptado, estable,
+  preferencias y tarjetas preservados. Esta unidad es exclusivamente documental:
+  Goldfish no requerido aquí, sí para el siguiente cambio que lo active.
+
+#### Aprobación y comienzo F1 (2026-11-10 UTC)
+
+El propietario aprobó explícitamente la revisión F1–F8 mediante **«Aprobar plan»**.
+Ejecutar el contrato completo sin pedir otra aprobación del mismo plan; esto no
+acepta el efecto ni convierte `d9ce984` en una reproducción fiel.
+
+Auditoría inicial de solo lectura: `_work/gaso/full-fidelity-source-audit/report.json`
+(0.747 s), ocho contenedores GAS-O USA y ocho JP, miembros con hashes, identidad
+del ejecutable/disco de referencia. `character_workflow.py validate-profile`
+valida 84 animaciones, pero mantiene dos excepciones pendientes (accesorio y región):
+`generation_ready=false`.
+
+El vídeo original de 45 s contiene **solo H.264, sin pista de audio**, y no vincula
+cada imagen a un frame invitado. Su runtime actual coincide con el registrado,
+pero `session.json` conserva `closed=false`: no demuestra una sesión activa ni
+restauración. El `boot_exe` relativo de `game.toml` tampoco existe actualmente.
+Revisar carga real, estado y procedencia antes de nuevas capturas; no usar este
+vídeo para afirmar equivalencia sonora o tiempos exactos.
+
+#### F1 cerrado como inventario; F2/F3 en investigación (2026-11-10 UTC)
+
+No hay cambio de runtime ni aceptación nueva. El inventario identifica fuentes y
+carencias; **no** demuestra fidelidad del port. Reportes de solo lectura:
+`_work/gaso/full-fidelity-source-audit/{report,accessory,audio,audio-deployed}.json`.
+
+- BAG1 JP main `SLPS_012.32`: SHA-256
+  `9676a28c589e20829e5b43874c8534e49393337f4f5238610598b14257a778ff`;
+  overlay GAS-O P1 JP `native-gas-jp.dbi`:
+  `05220579f3f84427f7e9744136561a3cc9cb437f3699765f01d06aaaf0f17eb4`.
+  Base de **archivo**, incluyendo cabecera de 12 bytes, `0x801d587c`, contrastada
+  con tablas de callbacks del main (`native-callback-layout.json`). No aplicar
+  esta base/direcciones al overlay USA ni tratar un candidato JP como USA.
+- Los 41 vértices copiados al header coinciden exactamente con el miembro original
+  de 1460 bytes, SHA `106a0fc2dd49ada4998d8ebe7be99f939c7336a4f797a720a292575173374c2e`.
+  Pero hay 44 registros de primitivas frente a 40 caras emitidas actualmente;
+  cuatro registros adicionales siguen sin interpretar. La transformación estática
+  original es identidad. Los porcentajes 35 % XZ / 22 % Y no proceden de ella.
+- El controlador JP `0x801d5bb0` inicializa altura en suelo del rival +4096 y
+  velocidad cero. `0x801d67a0` actualiza velocidad con `32*delta`, resta de Y
+  `delta*(velocidad_actualizada + (32*delta >> 1))` y limita al suelo del rival
+  (`+0x43cc`). Al aterrizar escribe `0x7fffffff` en el estado del rival; aún falta
+  demostrar el significado completo de ese campo. No equivale por evidencia a
+  forzar animación BAG2 78/frame0. Los tiempos fijos 12/65/15 siguen siendo WIP.
+- `0x801d6908` sigue XZ del rival mientras cae y los conserva después. Construye
+  escala desde dimensiones del rival `+0x43b8/+0x43c0`, con `12*dimensión+230`
+  normalmente y `+600` en dos casos de IDs; Y viene de una tabla por personaje
+  multiplicada por cuatro. El main JP `0x80013ed4` compone la matriz/modelo con
+  esa escala R12 y la cámara. Identificar las unidades, tabla y equivalencias de
+  estructuras BAG2 antes de cambiar el tamaño; no sustituirlo por otro porcentaje.
+- `0x801d666c` mantiene efectos de aterrizaje y partículas; a partir de contador
+  >32 llama a la segunda fase. `0x801d6480` decide salida por flags/temporizador
+  del rival y restaura su estado guardado, no por un fade global de 15 frames.
+  `0x801d60c4` además retrasa el controlador por parámetro del evento y una señal
+  global. Pendiente trazar ese evento, reloj, render/materiales y ramas de defensa.
+
+**Audio: diferencia demostrada en lo desplegado, no solo ausencia de escucha.**
+El overlay llama a `0x1806` en `0x801d6480` y a `0x180a` en `0x801d7218`; este
+último puede repetirse por temporizador/azar, no es un único sonido al inicio.
+SEDT miembro6 es idéntico USA/JP. Los dos cues originales usan muestras de 7568
+y 672 bytes, SHA `7399441cdd4269c9dc41b358f1369d44f23e867857b351b6e3481fe1078c12c8`
+y `07a87f233c77a7e3ba131c3f32d40c351d7273b466d16db68379617536495a02`.
+Los candidatos históricos conservan esas muestras, **pero el payload experimental
+actual no**: cues rebased `0x6906/0x690a`, muestras de 5184/480 bytes y center/shift
+93/48 y 101/48 frente a 86/0 y 94/0. Se aplicó el resampling del presupuesto de voz.
+No confundir esos candidatos antiguos con lo desplegado. Recuperar audio exacto
+sin perjudicar otras voces requiere resolver el presupuesto y routing en F5.
+
+La extracción desplegada verifica manifiesto, índice y LBAs reales de BUST2/DUMMY:
+offset de manifiesto es absoluto de disco; offsets del índice son relativos al
+archivo BUST2. Una resta directa fue rechazada por el guard de rango y se corrigió
+el análisis, sin tocar el payload. Main JP `0x80032064` confirma volumen/pitch
+por registro y multiplicador global; falta PCM aislado/onset y escucha del ataque.
+
+Ghidra: trial `20261110-ghidra-046` documenta consultas MCP y análisis headless
+complementario, incluyendo una importación main con offset erróneo descartada.
+Usar solo `native-tank-main-corrected-decompile/` y posteriores con bytes
+contrastados, no `native-tank-main-decompile/`. La sesión MCP sigue siendo main
+BAG2 JP; no se ha confirmado el overlay BAG1 mediante ese canal ni cambiado su GUI.
+
+Siguiente unidad: terminar F2 con emisor nativo y evento/tabla de dimensiones;
+F3 conserva la carencia de PCM/frame invitado. No implementar F4 con esas incógnitas
+ni declarar sonido/tamaño originales por tener el mismo archivo de vértices.
+
+#### F2 — primitivas y disparador contrastados (2026-11-10 UTC)
+
+El emisor JP `0x8002ab3c` y sus consumidores distinguen **44 primitivas** del
+miembro2: 8 G3 (`0x8002becc`, stride de paquete 0x1c), 24 G4 (`0x8002c430`,
+0x24), 2 F3 (`0x8002cf6c`, 0x14), 2 F4 (`0x8002d020`, 0x18) y 8 G4 con
+prefijo de ocho bytes (`0x8002d3e0`, 0x2c). Los ocho triángulos de la tapa son
+Gouraud, no los F3 de la reconstrucción; faltan las cuatro primitivas F3/F4.
+El cilindro usa los ocho últimos registros, cuyo cuarto word es 1. El seguimiento
+del inicializador `0x80025528` ya confirma su significado: pasa `word-1` a
+`0x800489a4`, construye draw-mode con `0x80048eac(…,1,1,tpage)`, inicializa G4
+0x38 y habilita semitransparencia con `0x80048c88` (opcode final0x3a).
+Los 24 G4 metálicos quedan en0x38 opaco y la tapa G3 en0x30; no se activa en ellos
+la mezcla. Para el cilindro se selecciona ABR0 (promedio), con prefijo draw-mode
+encadenado antes del polígono mediante `0x80048bd4`. En la rama PSX estándar,
+el comando es0xe1000600; la otra rama de GPU se conserva en el decompile, no se
+supone activa. La reconstrucción actual usa G4 semitransparente para metal y
+cristal sin ese prefijo individual. La iluminación de `0x8002bbe8` usa normales/GTE y
+depth cue, y la inserción OT usa profundidad; no equivale a RGB constante y OT fijo.
+Evidencia: `native-tank-render-dispatch-decompile/`, `native-tank-primitives-decompile/`
+y `full-fidelity-source-audit/accessory.json` bajo `_work/gaso/`.
+
+El slot original **63 sí contiene el disparador del tanque**: evento `(16,20,1)`;
+el 64 no tiene evento16. También contiene `(1,11,0x76d)` y cues1803/1805.
+`attack-events.json` conserva todos los eventos extraídos con `animlib.info`.
+El main JP `0x8002efc8` cruza el frame del evento16 y llama a `0x80035d80` con
+actor, valor del evento y contador `param_1[7]`. Este wrapper selecciona la tabla
+`0x8005510c + side*0x38 + character*4`; GAS-O P1 apunta a `0x801d5bb0`.
+Ese controlador habilita el tanque con valor1 y calcula retraso desde el tercer
+parámetro menos16. Por tanto no hay evidencia para reemplazar ATTACK1 por ATTACK2;
+sí hay una diferencia explícita al normalizar valor1 a0 en `anim_remap_gaso.py`.
+Resolver la adaptación del dispatcher BAG2, no restaurar ese valor a ciegas.
+
+La tabla Y JP en `0x801d8280` contiene, para IDs BAG1 0..13:
+`410,530,390,390,420,350,460,440,470,380,390,390,150,320` (se multiplica por4).
+`scale-y-table.json` registra dirección/base y offset. No asigna valores inventados
+a los personajes exclusivos de BAG2. Faltan unidades de dimensiones, consumidor del
+estado rival y binding de partículas. F2 sigue
+parcial; la aceptación visual/audio y F4 siguen pendientes. No se cambió el runtime.
+
+#### F2 — Ghidra reconectado y reacción nativa identificada (2026-11-11 UTC)
+
+- MCP recuperado sin instalación ni cambio de configuración: se abrió una sola
+  instancia de Ghidra12.1.4 y el proyecto existente. `get_program_info` confirma
+  `SLPM_862.19`, main JP, SHA-256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  Consultas relevantes MCP: constructor de pose `0x8002bc38` (la consulta a
+  `0x8002bd70` cae dentro), wrapper `0x8002c060`, setup `0x8002b5bc` e inicializador
+  `0x8002d85c`. Recuperación, intentos fallidos y análisis complementario registrados
+  en `20261111-ghidra-047`. La instancia queda abierta para reutilizarla.
+- Preflight PASS en0.721s: `_work/workflow/20261111T024051754674Z-gaso-ghidra-reconnect/metrics.json`.
+  Fuentes/recursos y EXE build/desplegado coinciden; no se hizo build, deploy ni captura.
+- **Corrección de interpretación:** `0x800756bc + side*0x88` es el campo `+0x34`
+  del controlador nativo que se pasa a `0x8002ed08`. Ese consumidor compara distancia
+  XZ con un umbral antes de corregir la posición. Escribir `0x7fffffff` al aterrizar
+  desactiva esa corrección ordinaria; **no prueba por sí mismo una animación congelada**.
+  El avance del clip se calcula por otros campos en `0x8002efc8`.
+- `0x8001e030` y `0x8001f6a0` consumen flag0x80 y contador signed16 de
+  `0x80087992 + side*0x14`. Restan uno en su actualización de estado/ritmo habilitada
+  por global0x8006ec30&2, no `delta` en cada frame gráfico; al agotarse ponen cero y
+  limpian flag0x80. Esto explica la condición de salida del tanque `0x801d6480`.
+  No asignar una duración fija en frames a ese contador sin contrastar sus llamadas.
+- **Reacción GAS-O explícita:** `0x8001fc84`, al procesar flag0x10, selecciona
+  request `0x7b` (123) si el atacante registrado es9, en lugar de la tabla general
+  de golpes. Pasa ese request al controlador `0x8002d734`; este lee byte en
+  `0x80051614 + 123 = 0x8005168f`, cuyo valor original JP verificado es **70**.
+  Es la ruta nativa CAUGHT, distinta de forzar TIRED/slot78 BAG2. La otra ruta
+  `0x80020478` tiene sus propios guards: no se presume idéntica en todos los modos.
+  Evidencia: `native-tank-hit-request-routing-decompile/` y
+  `full-fidelity-source-audit/reconnected-hit-routing.json` bajo `_work/gaso/`.
+- MCP `0x8002d85c` confirma dimensiones BAG2 en actor `+0x1534/+0x1538/+0x153c`,
+  derivadas de cabecera del modelo `+0x18/+0x1c/+0x20` por escalaR12, con división
+  signed truncada hacia cero. Esto identifica el destino, pero falta verificar
+  las unidades/origen de dimensiones BAG1 antes de reutilizar la fórmula del tanque.
+- Las lecturas previas `native-tank-particle-binding-decompile/` identifican emisor
+  y parámetros nativos; `textures-deployed.json` prueba píxeles y paletas originales
+  en A/P1 USA/JP, no su direccionamiento VRAM vivo ni las otras variantes.
+  `0x80022430` contiene estados de fin/victoria/fever: el antiguo rótulo «tank main»
+  no demuestra su función y no se usa para concluir la reacción del rival.
+
+Siguiente unidad F2: trazar el clip70 y sus transiciones/temporización, contrastar
+el equivalente BAG2 y completar dimensiones/binding de partículas. Conservar la
+ruta de evasión y restauración; no reemplazarla por escrituras continuas a slot78.
+F3 sigue pendiente de PCM/onset y presupuesto sin remuestrear los efectos.
+Solo investigación/documentación: F4 y aceptación de fidelidad siguen pendientes.
+Comprobación documental focal de nota/plan/log: sin incidencias en
+`_work/gaso/reconnect-docs-check.json`; estado JSON válido. Goldfish no requerido
+en esta unidad exclusivamente documental; no se cambió herramienta productiva,
+runtime, payload ni manifiesto. No se repite la suite host de entradas intactas ni
+se presenta su resultado histórico como una prueba nueva del tanque.
+
+#### F2 — CAUGHT y corrección de unidades de escala (2026-11-11 UTC)
+
+Unidad del plan F1–F8 aprobado; **sin cambio de runtime**. Evidencia vinculada:
+`_work/gaso/full-fidelity-source-audit/caught-motion.json`, `caught-contract.json`
+y trial `20261111-ghidra-048`.
+
+- Se auditaron clips66..70 de14 modelos BAG1 JP A/P1, sin errores del decoder y
+  con round-trip de valores. CAUGHT70 tiene dos frames, sin eventos, metadata
+  `[0,4,0,0,0,0]`;13 son estáticos, pero Strike rota el hueso5 en sus tres ejes.
+  **No forzar frame0 universalmente**. TIRED69 tiene34 frames con movimiento.
+  El round-trip del mismo codec no sustituye aceptación en juego ni cubre B/P2.
+- `0x8002efc8` hace loop con metadata+5 cero y clamp en otro caso; CAUGHT hace
+  loop. `0x8002ec60` ajusta el ancla al cerrar el loop, no decide liberar al rival.
+  Mientras sigue flag0x80 se actualiza el clip existente; salida por estado/ritmo
+  y siguiente request, no por terminar esos dos frames.
+- BAG2 `0x8002a090` despacha request123 a78 mediante tabla `0x8005181c`, también
+  confirmado por MCP. `0x8002d06c` comparte loop/clamp, pero el perfil asigna78 a
+  fuente69/TIRED, no70. No sobrescribir slot78 globalmente: tiene otros usos.
+  Falta seleccionar CAUGHT por rival con guardas/restauración, incluidos personajes
+  BAG2 sin clip BAG1 correspondiente. La equivalencia sigue sin aceptar.
+- **Corrección de unidades:** BAG1 JP `0x8002f7c0` escribe el argumento de escala
+  R12 masked16 en43a8/43ac/43b0 y43b8/43bc/43c0. Las dimensiones escaladas de la
+  malla son **43d8/43dc/43e0**, desde actor2c/30/34 por escala/4096 truncada hacia
+  cero; ID3 añade escala al alto. Las descripciones anteriores de43b8 como
+  «dimensiones» quedan corregidas por este inicializador, no por una conjetura.
+- MCP BAG2 `0x8002d85c` confirma escala en14e4/14e8/14ec y1514/1518/151c, y
+  dimensiones reales en1534/1538/153c. **No usar estas dimensiones en la fórmula
+  del tanque `12*43b8+ajuste`**: mezclaría longitudes con escala. Los bloques14f4
+  y1504 tampoco son ternas XYZ de escala demostradas. Falta contrastar escrituras
+  posteriores y qué terna BAG2 corresponde a43b8 durante el ataque.
+- `0x8002e72c` pasa escala base43a8 al modelo; `0x8001397c` multiplica en R12.
+  Se descartó la hipótesis de que8002e64c refrescara43b8: solo envuelve8002e224,
+  constructor/interpolador de poses. Estas consultas no resuelven la escala activa.
+
+MCP sigue operativo con main BAG2 JP `SLPM_862.19`/SHAea5a1668. Los controladores
+sin definición de función en GUI se analizaron adicionalmente en el proyecto
+headless aislado, tras contrastar bytes; no se afirma MCP del overlay BAG1.
+Siguiente F2: consultar escrituras por offsets43b8 y consumidor/terna BAG2;
+cerrar selección CAUGHT y binding de partículas. No repetir búsqueda de escala
+por el render de poses ni auditar otra vez clips intactos. F3 conserva PCM/onset
+y audio sin remuestrear pendiente; F4 y aceptación siguen pendientes. Cartel GAS,
+estable, tarjetas y preferencias intactos. Goldfish no requerido: solo RE/docs,
+sin cambio productivo de herramientas, runtime, payload o manifiesto.
+
+#### F2 — escala de referencia y escala de dibujo BAG2 (2026-11-11 UTC)
+
+Continuación del plan aprobado, sin cambios de runtime. `scale-write-sites.json`
+y `scale-reference-sites.json` en `_work/gaso/full-fidelity-source-audit/` conservan
+el barrido determinista del main original JP y del main BAG2. Solo busca offsets
+literales: **no prueba ausencia de escrituras por alias, memcpy o módulos**.
+
+- Main BAG1: las únicas escrituras literales SW/SH a43b8/43bc/43c0 encontradas
+  pertenecen al inicializador8002f7c0 ya contrastado; otras escrituras copian43a8
+  a un actor secundario en8002d734. No hay evidencia nueva para llamar «dimensiones»
+  a esas ternas ni para sustituirlas por bbox.
+- BAG2:8003318c copia1514/1518/151c a14e4/14e8/14ec tanto en el actor principal
+  como en el secundario. Esto identifica **escala de referencia guardada** frente
+  a **escala de trabajo/dibujo**; el inicializador8002d85c establece ambas iguales.
+  No se ha probado en este análisis la frecuencia con que se llama8003318c ni que
+  ningún módulo pueda cambiar la referencia. No confundir el barrido con una traza.
+- MCP confirma identidad del main y los32 bytes de8003318c, pero su decompilado
+  devuelve FUNCTION_NOT_FOUND porque no hay función definida en esa dirección en
+  la GUI. El análisis complementario aislado `bag2-tank-scale-writes-decompile/`
+  (7.091s, exit0) aporta el consumidor; no se alteró el proyecto GUI.
+- La coincidencia literal1514 en80040e14 es de ISO9660/directorios, **no de escala**:
+  MCP del contenedor80040d9c la descarta. No aceptar todo offset coincidente como
+  referencia a actor. Trial049 registra también esta consulta irrelevante.
+
+La correspondencia estática permite diferenciar referencia y dibujo, pero aún no
+certifica igualdad dinámica del tanque: falta contrastar alias/módulos pertinentes
+y el argumento R12 de inicialización de ambos juegos. Siguiente unidad: comprobar
+el camino de carga/inicialización y los escritores por puntero a las ternas, no
+repetir el barrido directo ni los constructores de poses descartados. Selección
+CAUGHT por rival y partículas/audio siguen abiertos; F4 no iniciado. Verificación
+de esta unidad documental no implica aceptación en juego ni suite host nueva.
+
+#### F2 — argumento de carga R12 y ajuste del importador (2026-11-11 UTC)
+
+El camino de inicialización queda identificado estáticamente, sin cambiar runtime:
+`full-fidelity-source-audit/scale-load-arguments.json` y
+`native-tank-scale-load-decompile/8002de94.c` bajo `_work/gaso/`.
+
+- BAG1 JP: `8002de94` llama a `8002f7c0` con el byte de tabla `800516d8+ID`
+  dividido por1 normalmente. En la rama especial del cargador puede dividirlo
+  por8; no se identifica esa rama como combate normal por conjetura. Tabla IDs0..13:
+  `128,127,132,128,131,122,131,121,144,116,124,128,34,88`.
+  El rival Gas-O normal recibe116; con ese valor la fórmula XZ del tanque por defecto da
+  `12*116+230=1622` R12, no35% elegido manualmente. Las excepciones de IDs y escala
+  Y originales siguen aplicándose; este ejemplo no sustituye la fórmula completa.
+- BAG2: MCP de `8002b9f4` resuelve el cargador `8002b5bc`. La llamada a8002d85c
+  recibe `(character_byte * signed_stage_factor)/256`, truncado hacia cero y
+  enmascarado a16bits. La tabla de personaje empieza en80051904; MCP48bytes y
+  payload original coinciden. Gas-O/Bi-O ID9 tiene byte98, pero **98 no es por sí
+  solo la escala final**. Hay ramas para secundarios y escenario especial;
+  no asumir factor256 ni extrapolar el caso normal a ellas.
+- Un escritor relevante no pertenece al MIPS: `b1v_dancer_scale()` en
+  `mods-src/bag2jp.feature.bag1-content/bag2jp_bag1_versions.c` modifica referencia
+  1514/18/1c y trabajo14e4/e8/ec, con `(base*q+2048)>>12`. Gas-O usaq3132 y Strike
+  3429/3434; selección/versión y caché de puntero/valor guardan la aplicación.
+  El reporte liga el source actual por SHA; no se ha editado ni demostrado aquí
+  su orden exacto respecto del frame del tanque. Una lectura solo del main omitiría
+  este ajuste. Los bbox1534/38/3c siguen sin ser escala.
+- Barrido acotado de GAS-O JP y Bi-O P1/P2: las dos coincidencias del P1 Bi-O son
+  words de punteros801d14ec/801d151c interpretables como instrucciones, **no
+  escritores probados**. No contar datos como código ni afirmar ausencia de alias
+  o memcpy. El barrido no cubre todos los overlays ni es una traza de ejecución.
+
+Siguiente comprobación: contrastar en frames inicializados el factor de escenario,
+las ternas antes/después del ajuste host y el reloj/evento del tanque, reutilizando
+RAM válida si contiene esos campos; capturar solo lo que falte y preservando las
+sesiones/configuración. No volver a buscar el argumento inicial ya identificado.
+Esto permitirá fijar el contrato de escala original frente al espacio BAG2 antes
+de F4. CAUGHT por rival, partículas y audio exacto siguen pendientes. Trial050
+registra consultas/inputs/límites; unidad documental, sin aceptación en juego.
+
+**Contraste reutilizado, sin otra captura:** el dump inicializado histórico
+`20261110T034745727209Z-gaso-sign-early/sign-intro-31-ram.bin` coincide con SHA
+`e272fae7241f8e9e5261ad9cbe335376dee959aef53d9616a775714d4f645a9f`.
+Su metadata identifica runtime27dfebb4, no el3145ba5b actual, y no es atómico.
+Factor de escenario en800af538+4 =256; Gas-O actor80256944 tiene75 en las dos
+ternas; Heat actor801a8104 tiene85. El log de esa misma ejecución registra
+`scale98 ->75` para Gas-O. Es coherente con `(98*3132+2048)>>12=75`, pero no es
+una medición antes/después del mismo frame ni demuestra todos los escenarios.
+El reporte anterior incluye estos campos y sus límites. Próximo contrato por
+resolver: correspondencia del espacio de escala del efecto con el bailarín
+importado, conservando proporciones/trayectoria originales; no introducir116,
+75 o1622 directamente en otro espacio sin validar el consumidor.
+
+#### F2 — convención de escala tanque/bailarín (2026-11-11 UTC)
+
+Unidad estática, sin cambios de runtime ni captura. Reutiliza decompilados ya
+guardados en `_work/gaso/`: `native-tank-lifecycle-decompile/801d6908.c`,
+`native-tank-main-corrected-decompile/80013ed4.c` (no el import rechazado
+`native-tank-main-decompile/`), `native-caught-scale-matrix-decompile/8001397c.c`
+y `native-caught-scale-consumer-decompile/8002e72c.c`.
+
+- Tanque BAG1: `801d6908` dibuja con rotación de `801d588c`, traslación X/Z del
+  rival (+0x36f4/+0x36fc) e Y de caída por slot; escala X/Z =
+  `12*rival_R12+230` (+600 en escenario 0xb o rival ID13), Y =
+  `801d8280[ID rival]<<2`. `80013ed4` aplica `escala*node>>12` a la matriz y a la
+  traslación de nodos: **R12, 4096 = 1,0**.
+- Bailarín BAG1: `8002e72c` pasa actor+0x43a8 a `8001397c`; la matriz usa
+  `S*node>>12`, pero las traslaciones de huesos usan `*S>>7`: **S/128 = 1,0**.
+- BAG2: barrido de grupos `sra ...,7` empareja nativo
+  {800133f4,8001397c,8004d5a0} con BAG2 {80012c9c,80013144,8004d83c}. MCP de
+  `80013144` muestra la misma fórmula (hijos en +0x94/+0x98 en vez de +0xe4/+0xe8).
+  **BAG2 y BAG1 comparten la convención S/128 del bailarín**, así que 75 (BAG2)
+  y 116 (BAG1) son directamente comparables como tamaño de mundo.
+- Falso positivo descartado: el literal 0x14e4 en `80023c38` (función 80023be4)
+  es la rutina de memory card con global `800514e4`, no la escala del actor.
+- Intento inválido descartado: leer node+8 del RAM histórico en actor+0x14 dio
+  punteros; actor+0x14 no es la estructura de nodo en BAG2. El valor unidad de
+  node+8 para el modelo del tanque **sigue sin verificar**.
+
+**Hipótesis de contrato (no validada):** en BAG1 el tanque XZ mide
+`(12*S+230)/4096` frente al rival `S/128` (≈0,375×rival + 230/4096). Conservar
+la proporción en BAG2 daría `12*S_bag2 + 230*r` en XZ e Y = `tabla*4*r`, con
+`r = escala BAG2 / escala nativa` del rival (Gas-O 75/116≈0,647; Strike 82/127≈0,646;
+Heat 85/128≈0,664, modelo BAG2 ~2 % distinto). La altura de caída (suelo+4096,
+gravedad 32*delta, tope +0x43cc) necesita el mismo factor. Antes de F4 falta:
+(1) unidad de node+8 en el modelo del tanque; (2) si el tope +0x43cc depende de
+escala; (3) rivales solo-BAG2 sin entrada en la tabla Y: **sin resolver, requiere
+decisión del dueño** si no aparece equivalente. Las constantes 35/100, 22/100,
+`1200*rem²` y el slot78/frame0 forzado del WIP siguen siendo inventadas y se
+sustituirán en F4. Trial051 registra consultas y límites.
+
+#### F2 — unidad node+8 y espacio tanque/bailarín (2026-11-11 UTC)
+
+Unidad estática, sin cambios de runtime. Resuelve el punto (1) anterior.
+
+- Formato común: cada hueso del archivo termina en 10 words `xf`. MCP de BAG2
+  `80022518` (único llamador de `800220b8`) copia esas 10 words **sin cambios** al
+  nodo: node+8/+c/+10 = `xf[2:5]` (escala por nodo). Hijos en +0x94/+0x98.
+- Archivos: tanque `002.bin` (SHA106a0fc2…) un hueso, `xf=[0,0,4096,4096,4096,0,…]`;
+  bailarín Gas-O `000.bin` (SHAe4197c9c…) 31 de 41 huesos con escala4096 y el resto
+  con ajustes locales. Ambos usan unidad R12 (4096=1,0) por nodo. Dentro del juego
+  original tanque y bailarín pasan por el mismo parser, así que la relación entre
+  ambos no depende de cómo trate ese parser `xf`. Las direcciones del docstring
+  (`0x80029624`) son de otra build: en el main JP cae a mitad de función (inútil).
+- Consecuencia: el vértice del bailarín se escala por `S/4096` (8001397c/80013144),
+  el del tanque por `(12*S_rival+230)/4096` en XZ y `tablaY[ID]*4/4096` en Y
+  (801d6908/80013ed4). Las traslaciones `*S>>7` del esqueleto no pueden ser las
+  del archivo (piernas de 13045 frente a rodilla12229: mismas unidades en archivo),
+  así que deben venir en otra unidad de animación; **inferido, no trazado**.
+- Comprobación de coherencia, no aceptación: altura en reposo de Gas-O
+  (`_work/gaso/rest_pose_extents.py`, sin rotaciones) 47826 unidades de archivo →
+  1354 mundo con S116; tanque sobre Gas-O mide 4480*1520/4096=1662 y radio428:
+  ≈1,23 veces la altura del rival y lo rodea. En BAG2 el root del rival (+0x810,
+  pelvis≈488) concuerda con unidades `archivo*S/4096`.
+- Fórmula BAG2 propuesta para F4 (pendiente de validar en juego): factor de vértice
+  `T_nativo(rival)*r/4096`, `r=S_BAG2_rival/S_nativo_rival`; misma `r` para altura de
+  caída4096, gravedad32 y tope, conservando así los frames de la caída.
+
+| Rival | XZ nativo | Y nativo | r | XZ BAG2 | Y BAG2 | WIP actual |
+|---|---|---|---|---|---|---|
+| Heat (0) | 1766 | 1640 | 85/128 | 0,286 | 0,266 | 0,35 / 0,22 |
+| Strike (1) | 1754 | 2120 | 82/127 | 0,276 | 0,334 | igual |
+| Gas-O (9) | 1622 | 1520 | 75/116 | 0,256 | 0,240 | igual |
+
+El WIP es ≈22 % más ancho y ≈17 % más bajo que esta fórmula para Heat. Límites: el
+modelo BAG2 de Heat difiere ≈2 % del de BAG1, y `r` por escala no capta esa
+diferencia; los rivales solo-BAG2 siguen sin entrada en la tabla Y (**decisión del
+dueño**). Sigue abierto: si el tope `+0x43cc` depende de escala, CAUGHT por rival,
+partículas y audio F3. Trial052 registra consultas, fallos y límites.
+
+#### F2 — altura del tanque frente al rival y rivales solo-BAG2 (2026-11-11 UTC)
+
+Ejecuta lo acordado con el dueño («okay continua con lo recomendado»), sin cambios
+de runtime. Fuente: extracción USA completa `_work/bag1_disc_full/`; la tabla de
+nombres de modelo de `scus.bin` (0x80059918) da el orden de IDs 0..13 y la tabla de
+escala USA 0x800558fc coincide con JP 800516d8. Se extrajo el miembro 0 de los 14
+`PLAYER2/P_xxxA2.DFS` (`_work/gaso/native-models/`); el de Gas-O es idéntico byte a
+byte a `character_inventory/gaso/000.bin`. Los 14 modelos se recorren completos.
+Informe con SHA por DFS/modelo: `full-fidelity-source-audit/tank-height-ratio.json`.
+
+Medida en pose de reposo (solo traslaciones, `rest_pose_extents.py`): altura del
+rival `sizeY*S/4096`, altura del tanque `tablaY*4*4480/4096`. Cociente tanque/rival:
+Heat 1.228, Strike 1.157, Frida 1.169, Hamm 1.536, Kelly 1.215, Shorty 1.119,
+Pinky 1.171, Kitty 1.146, Hiro 1.142, Gas-O 1.227, Capoeira 1.364, Robo 1.21,
+ID12 1.819, ID13 1.567.
+
+- **No es constante.** Las ocho entradas Y distintas (IDs 0, 1, 4–9) dan 1.119–1.228,
+  mediana 1.164; los doce humanoides, mediana 1.19 (1.119–1.536). El valor 390 de los
+  IDs 2, 3, 10 y 11 parece compartido y explica la dispersión (Hamm es bajo de
+  verdad: su modelo mide 1111).
+- XZ no necesita tabla: usa la escala del rival para todos (ID13 y escenario 0xb
+  usan +600; corregido en el informe, radio 437).
+- Las palabras xf[0] no nulas (0x08000000/0x10000000 en huesos simétricos) parecen
+  rotaciones de 180°/360° y no alteran la altura medida; no se ha trazado su consumidor.
+
+Para rivales que no existen en BAG1 quedan dos candidatos, ambos **aproximación**
+y no fidelidad original: (a) `Y = 1.164 × altura de reposo BAG2 del rival`;
+(b) valor compartido `390*4*r`. **Elección pendiente del dueño.** Siguiente: medir
+las alturas de reposo de los modelos solo-BAG2, el tope `+0x43cc`, CAUGHT por rival,
+partículas y audio F3. Trial053 registra la unidad; sin aceptación en juego.
+
+#### F2 — alturas de reposo BAG2 y regla unificada de altura (2026-11-11 UTC)
+
+Continuación de la unidad anterior, sin cambios de runtime. Script
+`_work/gaso/bag2_rest_heights.py`; informe con SHA de cada modelo:
+`full-fidelity-source-audit/bag2-rest-heights.json`. Se midieron los modelos stock
+`assets/archive/characters/<nombre>/model_a_p1/000.bin` de los slots 0..17 (tabla
+de modelos 0x80055258 del main BAG2). Los 18 se recorren completos (0 bytes
+sobrantes). Ningún modelo nativo ni BAG2 usa nodos tipo 2, así que las alturas
+nativas de la unidad anterior no cambian. Ambos juegos tienen 14-17 nodos tipo 4 con
+la misma estructura; se ignoran por igual en los dos lados. Altura BAG2 =
+`sizeY*tablaBAG2/4096` con factor de escenario 256, sin ajuste host.
+
+| Slot BAG2 | Altura BAG2 | Cociente nativo | Tanque = cociente x altura | Entrada nativa x r |
+|---|---|---|---|---|
+| 0 heat | 1029 | 1.228 | 1263 | 1191 (1.16x) |
+| 1 strike | 1296 | 1.157 | 1499 | 1789 (1.38x) |
+| 2 comet | 1114 | solo BAG2 | 1296 (mediana) | sin entrada |
+| 3 tsutomu | 703 | solo BAG2 | 819 (mediana) | sin entrada |
+| 4 kelly | 996 | 1.215 | 1211 | 1192 (1.20x) |
+| 5 shorty | 910 | 1.119 | 1018 | 891 (0.98x) |
+| 6 pander | 1080 | solo BAG2 | 1257 (mediana) | sin entrada |
+| 7 kitty_n | 1225 | 1.146 | 1403 | 1432 (1.17x) |
+| 8 hiro | 1155 | 1.142 | 1318 | 1314 (1.14x) |
+| 9 bi_o | 1178 | solo BAG2 | 1372 (mediana) | sin entrada |
+| 10 capoeira | 747 | 1.363 | 1018 | 1018 (1.36x) |
+| 11 robo_z_gold | 1077 | 1.210 | 1304 | 1133 (1.05x) |
+| 12 columbo | 276 | 1.819 | 502 | 502 (1.82x) |
+| 13 sushi_boy | 867 | solo BAG2 | 1010 (mediana) | sin entrada |
+| 14 chichi_sally | 770 | solo BAG2 | 897 (mediana) | sin entrada |
+| 15 michael_doi | 1088 | solo BAG2 | 1267 (mediana) | sin entrada |
+| 16 mcload | 651 | solo BAG2 | 758 (mediana) | sin entrada |
+| 17 hustle_kong | 894 | solo BAG2 | 1040 (mediana) | sin entrada |
+
+Conclusiones:
+
+- La opción (b) `390*4*r` **no está definida** para rivales solo-BAG2: no tienen
+  escala nativa con la que calcular r. Habría que inventar r, así que se descarta
+  como regla general.
+- Para personajes que vuelven en BAG2 con **modelo BAG2 stock**, aplicar su entrada
+  nativa x r no conserva la proporción original: Shorty quedaría 0.98x (el tanque no
+  le cubre la cabeza) y Strike 1.38x, porque esos modelos BAG2 no son el BAG1 escalado.
+- Regla propuesta unificada: `Y_tanque = cociente_nativo[personaje] x altura de reposo
+  renderizada del modelo rival real`, con cociente 1.164 (mediana de entradas
+  distintas) solo para quien no existe en BAG1. Para un modelo nativo importado
+  (Gas-O, Heat/Strike BAG1) es **algebraicamente idéntica** a `tablaY*4*r`, así que
+  no altera la fidelidad ya establecida. Para modelos stock y solo-BAG2 es una
+  aproximación que conserva la proporción tanque/cuerpo, marcada como tal.
+- Límites: pose de reposo, solo traslaciones (sin rotaciones ni escala por nodo),
+  sin nodos tipo 4, factor 256, sin ajuste host ni medida en juego. El slot 18
+  (Heat p2) no se midió. **Elección del dueño pendiente** entre esta regla y otra.
+  Siguiente: tope `+0x43cc` y caída con r, CAUGHT por rival, partículas y audio F3.
+  Trial054 registra la unidad.
+
+#### F2 — decisión de altura y contrato de caída (2026-11-11 UTC)
+
+**Decisión del dueño (2026-11-11):** «continua con lo recomendado» aprueba la regla
+unificada de altura de la sección anterior: `Y_tanque = cociente_nativo[ID] x altura
+de reposo renderizada del rival real`, con mediana 1.164 solo para rivales que no
+existen en BAG1 (aproximación marcada). Para modelos nativos importados equivale a
+`tablaY*4*r`. Queda descartada la opción `390*4*r`. La aceptación en juego sigue pendiente.
+
+Contrato de caída, estático, sin cambios de runtime. Informe:
+`full-fidelity-source-audit/fall-contract.json` (script `_work/gaso/fall_contract.py`,
+payloads nativo ec7f4b0e... y BAG2 143b4bf8... verificados por SHA).
+
+- `+0x43cc` **no es escala**: `8002f7c0` copia ahí la Y de aparición del actor
+  (43c8/43cc/43d0 = posición inicial). El tope de `801d67a0` es el suelo del rival.
+- `801d5bb0`: el tanque nace en `suelo_rival+0x1000` con velocidad 0. `801d67a0`:
+  `v += 32*dt; y -= dt*(v+16*dt)`; al cruzar el suelo fija Y, escribe 0x7fffffff
+  (solo desactiva el recentrado XZ) y lanza el aterrizaje. **Caída y gravedad no
+  dependen del rival**; solo el suelo. Aterriza en 16 frames con dt=1 y con dt=2.
+- Conversión a BAG2: las dos constantes son unidades de mundo, así que se escalan
+  por la relación de mundo, no por r del rival. Separación normal de bailarines:
+  nativo `8002de94` ±0x310=784; BAG2 `8002b5bc` `espaciado[escenario]*4*factor/256`
+  = 520 con espaciado 130 y factor 256. Relación 0.663, coherente con r de Heat
+  85/128=0.664 y de Gas-O 75/116=0.647. Candidato F4: caída 4096x0.663 ≈ 2717,
+  gravedad 32x0.663 ≈ 21.2 (ambas x factor/256), suelo = Y de aparición del rival.
+  La duración de 16 frames se conserva.
+- Contraste con el WIP `bag2jp_gaso_tank.h`: baja 1200 unidades en 12 frames
+  (`GASO_TANK_FALL_DUR`, `y_drop` cuadrático inventado), es decir, menos de la mitad
+  de altura y 4 frames menos. Se sustituirá en F4.
+- `801d5bb0` crea **dos tanques** cuando el rival es ID10 (Capoeira, pareja) o ID5
+  con el indicador de compañero; uno en los demás casos. Los parámetros de humo
+  dependen de la escala del rival (`43bc*2`, `43bc*4+100`, contador 0x1f). Equivalencia
+  BAG2 para parejas (IDs 10/14) pendiente con CAUGHT por rival.
+- Límites: relación de mundo medida solo en escenario normal (espaciado 130);
+  escenario 5 (espaciado 86) y especial 0xb sin cubrir. Valor real de dt
+  (`80075f00`) no medido. Encuadre de cámara no comparado. Sin aceptación en juego.
+  Siguiente: CAUGHT por rival (incluidos solo-BAG2 y parejas), guardas/restauración,
+  partículas; luego F3. Trial055 registra la unidad.
+
+#### F2 — selector de impacto BAG2 y enlace CAUGHT pendiente (2026-11-11 UTC)
+
+Contrato estático acotado, **sin cambios de runtime**. Evidencia consolidada:
+`_work/gaso/full-fidelity-source-audit/hit-selector-contract.json` y
+`_work/gaso/hit-selector-verified.asm`; trials ghidra056 y capstone009.
+
+- El selector relevante no está en el main: está en `system/005.dbi` JP,
+  payload tras12bytes, base8008f890. Los barridos negativos del main no demostraban
+  ausencia de emisor. No reutilizar la base USA8008f6c0 ni tratar el DBI de disco
+  como memoria del combate cargada en el MCP.
+- `8009b594..8009b5b4` toma el ID del actor seleccionado por S2 y lee el primer
+  byte de `80051458+ID*2`; lo guarda en la petición pendiente `+0x18` del bloque
+  `8005cf08+lado_receptor*0x24`. El segundo byte no nulo llama a80019d70 en esta
+  rama. S2 puede invertirse respecto al receptor: no confundir emisor con víctima
+  ni dar por resuelto el reflejo a partir de una sola rama.
+- La entrada9 de Bi-O es `[202,1]`, confirmada contra el main y por MCP36bytes.
+  Esta ruta usa reacción genérica202, no la excepción nativa de GAS-O9 que en
+  `8001fc84` selecciona123→CAUGHT70. **No es prueba de todos los caminos de impacto.**
+- Consumidor `8009d0a8..8009d0dc`: si la petición signed16 es no negativa, llama
+  a8002a090 con modo1, factor4096 y tiempo de `+0x1c`; luego consume `+0x18=-1`
+  y guarda la anterior en `+0x1a`. La petición no es una orden que deba reescribirse
+  cada frame. No confundir estos offsets con el contador nativo de liberación.
+- BAG2 también emite123 en8009b2cc y8009b444 bajo otras condiciones. Es incorrecto
+  afirmar que123 solo puede significar «atrapado por GAS-O» o que no existe en BAG2.
+  El rol de todas esas condiciones no queda identificado aquí; **no cambiar global78**.
+- Las políticas actuales Heat/Strike/Gas-O sobreescriben el legado78←70 por78←69
+  TIRED. El mapa de roles no-danza efectivo no conserva otro destino para fuente70.
+  Esto es una comprobación de fuentes/políticas, no una nueva auditoría del payload
+  desplegado. No se ha probado que un clip stock BAG2 equivalga a CAUGHT.
+
+Consecuencia para F4: enlazar CAUGHT por rival y solo en el contexto del ataque
+importado, conservando las reacciones stock fuera de él. No basta cambiar el número
+de petición ni congelar frame0. Los originales70 de los personajes BAG1 siguen
+disponibles en las fuentes; Strike conserva su movimiento de dos frames.
+Pendiente inmediato: establecer un enlace de clip independiente y reversible para
+los imports presentes y su pareja, y una adaptación explícita para esqueletos
+solo-BAG2; verificar capacidad/tablas, guardas de versión/emisor/víctima/reflejo,
+propagación a compañero y restauración por fin/cambio de actor/escena. Después,
+partículas y F3 PCM/onset1806/180a, sin reabrir búsquedas del selector ya resueltas.
+F2 permanece incompleto y no hay aceptación de fidelidad ni despliegue nuevo.
+
+#### F2 — tablas de clips y enlace CAUGHT reversible (2026-11-11 UTC)
+
+Unidad estática, sin cambiar runtime. `clip-table-contract.json` bajo
+`_work/gaso/full-fidelity-source-audit/` contrasta el main y el dump histórico
+`sign-intro-31-ram.bin` de la ejecución20261110T034745727209Z. No es una captura
+atómica ni del runtime actual. Trial057 registra las consultas y los límites.
+
+- Actor BAG2: `+820` número N de clips; `+824` tabla de punteros a motions;
+  `+828` longitudes u16; `+82c` punteros a metadata. `80031d3c` y `800319fc`
+  reservan4N bytes, luego2N, alinean a4 y reservan4N. `800125fc` cuenta motions
+  hasta el terminador; `8001262c` toma frames de motion+4; `800126a4` resuelve
+  metadata mediante motion+offset y el desplazamiento guardado allí.
+- En el dump, Gas-O80256944 y Heat801a8104 tienenN101. Las101 entradas de cada
+  actor concuerdan en frames y metadata con sus motions. El final de las tablas
+  coincide exactamente con actor+14, inicio de otra reserva: **no hay capacidad
+  adicional demostrada para escribir la entrada101 en las tablas originales**.
+  Gas-O78 tiene34frames y Heat78 tiene44; no son los dos frames CAUGHT originales.
+- `800326d4` reconstruye/amplía tablas y puede copiar los mismos punteros y N al
+  compañero de8005f80c[lado*2]. El constructor31d3c crea compañeros para10/14;
+  5/6 también tienen rutas de compañero con identidad diferente. No asumir que
+  toda tabla es privada, ni que ID o lado por sí solos identifican al compañero.
+- El controlador8002d06c consulta metadata/eventos y longitud del clip anterior
+  **antes** de aplicar una nueva orden. Después mantiene reloj/interpolación;
+  metadata+5=0 hace loop mediante módulo, que exige longitud no nula. Modo1
+  reinicia al entrar; no justifica escribir frame0 en cada actualización.
+- El consumidor de pose8002bc38 usa motions+824, slots actual154c/anterior1550,
+  frame1554/siguiente1558 y caches1494/1498. El decoder800128b4 reinicializa si
+  cambia el puntero motion en su estado+830;8002ccc8 también lee+824 para root.
+  Cambiar solo el puntero metadata o el slot no constituye un enlace completo.
+
+**Diseño candidato, aún no implementado ni aceptado:** copiar las tres tablas a
+una reserva privada del actor conN+1 entradas, conservar lasN originales y añadir
+CAUGHT enN, sin tocar78 ni los mapas globales. ConN101 las tablas nuevas requieren
+1020bytes, más motion/metadata y estado de control; no es una reserva ya autorizada
+o verificada en RAM. El clip debe tener dos frames válidos, loop/eventos originales
+y conversión de esqueleto/escala comprobada. No reutilizar un hueco por conjetura.
+
+La transacción futura debe ejecutarse fuera de lecturas concurrentes del juego,
+guardar identidad/generación del actor, N y los tres punteros, y comprobar que no
+los reemplazó otro cargador. Cada compañero real requiere su enlace y su clip,
+aunque antes compartiese tablas. Liberar por fin/cambio de actor/escena sin escribir
+en memoria reciclada; antes de quitarN, ningún slot actual/anterior ni decoder/cache
+puede seguir referenciando la entrada o motion añadidos. No restaurar ciegamente
+un frame/slot viejo sobre una nueva reacción legítima. Estos son requisitos de
+seguridad, **no una implementación demostrada**.
+
+Siguiente unidad: preparar y auditar los CAUGHT70 originales para Heat/Strike/Gas-O
+por traje/lado con el conversor existente, y verificar el punto de entrada/salida
+del controlador y callbacks por personaje para un slot añadido. Parejas, reflejos
+y retarget solo-BAG2 siguen abiertos; no afirmar CAUGHT stock equivalente. Reutilizar
+este contrato y el selector056, sin repetir sus búsquedas. Después partículas/F3.
+
+#### F2 — inventario de huecos existentes para CAUGHT (2026-11-11 UTC)
+
+El propietario preguntó si había espacios libres para añadir CAUGHT a todos los
+personajes y aprobó auditar primero los huecos existentes. Esto **sustituye el
+siguiente paso de conversión inmediata** del apartado anterior. Reserva sin sitio
+para crecer no equivale a lista sin entradas vacías.
+
+`reusable-slots.json` y `reusable-slot-candidates.json`, bajo
+`_work/gaso/full-fidelity-source-audit/`, ligan por SHA72 listas stock
+(18 personajes × A/B × P1/P2) y24 listas importadas (Heat/Strike/Gas-O ×4 × USA/JP).
+Las importadas se extrajeron del payload experimental376287ab con el índice source
+actual ligado por SHA y layout comprobado; no es una lectura de todos los actores
+actuales en RAM ni prueba de identidad del índice compilado.
+
+| Listas stock, idéntico resultado en sus cuatro variantes | Slots de cuatro bytes cero |
+|---|---|
+| Heat, Strike, Bi-O, Columbo, Comet, Hustle Kong, Kelly, Kitty-N, Michael Doi, Robo-Z Gold, Shorty, Sushi Boy, Tsutomu | 1,97 |
+| Hiro | 1 |
+| Pander | 97 |
+| McLoad | 1,68,96,97 |
+| Capoeira | 1,97,117 |
+| Chichi/Sally | 1,95,96,97,116,117 |
+
+Todas las24 listas importadas tienen huecos1/97 y101 entradas. Stock tiene101
+excepto Capoeira/Chichi-Sally, con118. **No existe un slot vacío común a las72
+listas stock**: Pander tiene56frames en1 e Hiro218frames en97.
+
+Un hueco no demuestra un rol muerto: el dispatcher8002a090 selecciona1 para
+Pander(ID6) si la tabla pide0 y su slot actual es0; request143 corresponde a97
+(WIN4). Otros huecos nominalmente alcanzables:68 por requests84/102,95 por141 y96
+por142.116/117 requieren revisar remaps/compañeros, no basta la tabla nominal.
+Los duplicados completos también se inventariaron, pero no se consideran libres.
+
+Recomendación pendiente de prueba: priorizar **slot1 para Heat/Strike/Gas-O** en
+vez de ampliarN o alterar78. Para el resto, escoger por perfil; Pander necesitaría
+otro candidato (97 solo tras resolver WIN4). No se ha probado todavía la ausencia
+de lectores directos, callbacks o transiciones que seleccionen esos huecos fuera
+del dispatcher. No instalar CAUGHT en ninguno por este inventario solo.
+Siguiente: acotar las rutas a1 de los tres imports y el enlace/retirada reversible;
+después cubrir Pander/pares y retarget solo-BAG2. Se mantienen el loop nativo de
+dosframes, la prohibición de forzarframe0 y las guardas/restauración de trial057.
+Trial058 conserva consultas, errores y límites. Sin cambios de runtime ni aceptación.
+
+#### F2 — rutas del slot1 y reserva acotada al combate (2026-11-11 UTC)
+
+Continuación de la auditoría aprobada, **sin instalar CAUGHT**. Los reportes nuevos
+`slot1-routes.json` y `slot1-callbacks.json` en
+`_work/gaso/full-fidelity-source-audit/` conservan hashes y contextos de instrucciones.
+Se reutiliza el inventario058; no se volvieron a extraer sus listas de animaciones.
+
+- Main y seis DBI de `assets/archive/system`: siete llamadas literales a8002d06c
+  en main, todas dentro del dispatcher8002a090 ya analizado. Las tres escrituras
+  literales a154c/1550 son del controlador y del inicializador8002d85c (este pone0).
+  El módulo005 llama al dispatcher, no directamente al controlador. Sin embargo,
+  **004 tiene dos llamadas directas** (offsets de fichero4b24/4c34, argumento de
+  slot cargado de pila). No se deduce que sus valores excluyan1 ni se inventa su base.
+- Los72 DBI stock de personajes y24 DBI de packs importados USA/JP no contienen
+  llamadas/saltos literales a8002a090/8002d06c, punteros literales a ellos ni stores
+  con offset154c/1550. Esto descarta esas formas concretas en esos bytes, **no**
+  aliases, offsets calculados o llamadas indirectas. Los imports se leen del payload
+  376287ab mediante el mismo índice source ligado por SHA: no es prueba de RAM actual.
+- Relectura de8002a090: el cambio nominal0→1 está guardado por ID6/Pander;
+  propagación a compañeros por IDs5/6/10/14 no pertenece a Heat0/Strike1/Gas-O9.
+  No convertir esta observación en soporte de parejas. La tabla de retorno de timer
+  800518ec empieza86,88,90,93,93,0,0,0 (MCP y raw coinciden); esos ocho bytes no
+  contienen1, pero no se demostró aquí todo rango posible de indexación.
+- MCP8002cf44 confirma que el vencimiento del reloj lee metadata/duración del
+  slot actual para calcular velocidad y siguiente segmento; no selecciona un clip
+  nuevo. El callback3190c reutilizado llama indirectamente al handler del personaje.
+  MCP319ac no está analizado (`FUNCTION_NOT_FOUND`): no afirmar agotadas esas rutas.
+
+**Candidato de integración, todavía no implementado:** usar1 únicamente durante
+combate005 para un rival importado Heat/Strike/Gas-O con identidad de actor, versión,
+tablas, entrada vacía y clip CAUGHT real verificados. No reservar1 globalmente, no
+alterar78 ni reutilizar97/WIN4. Primero preparar raw motion, longitud y metadata
+coherentes; entrar por el controlador para reiniciar una vez y dejar el loop nativo,
+no escribir frame0 cada tick ni destruir metadata vieja antes de que se consuma.
+
+La retirada debe respetar una reacción legítima nueva: liberar el control al próximo
+pedido válido, sin restaurar encima el slot previo por fuerza. Conservar el contenido
+prestado mientras current154c, previous1550, decoder830 o caches todavía lo puedan
+referenciar; verificar cualquier tabla compartida. Cambio de actor/escena/versión
+invalida la identidad y prohíbe escribir sobre el nuevo actor. Estos son requisitos
+para regresión, **no garantías existentes** ni autorización de desplegar el candidato.
+
+Siguiente unidad: auditar CAUGHT70 de Heat/Strike/Gas-O por traje/lado/región y su
+conversión en el modelo importado, con loop y metadata completos; reutilizar las rutas
+anteriores y probar entrada/cesión/restauración en el seam host antes de tocar runtime.
+004 y llamadas indirectas siguen sin certificar un slot libre global. Pander/pares y
+retarget solo-BAG2 siguen abiertos; después partículas/F3. Trial059 registra límites.
+
+#### F2 — CAUGHT original por variante y modelo importado (2026-11-11 UTC)
+
+`_work/gaso/full-fidelity-source-audit/caught-variants.json` liga las24 combinaciones
+Heat/Strike/Gas-O × trajeA/B × ladoP1/P2 × USA/JP con sus DFS originales, modelo y
+lista del payload desplegado376287ab. Se reutilizó el inventario058 y su índice
+source por SHA; **no se alteró el paquete ni se leyó RAM de actores actuales**.
+
+| Rival importado | CAUGHT70 bytes | Tracks / frames | Movimiento entre frames | Aumento de lista al sustituir vacío1 |
+|---|---:|---|---|---:|
+| Heat | 348 | 19 / 2 | ninguno | 344bytes |
+| Strike | 352 | 19 / 2 | hueso5 | 348bytes |
+| Gas-O | 348 | 19 / 2 | ninguno | 344bytes |
+
+Cada personaje tiene un único hash de CAUGHT entre sus ocho variantes. Metadata
+original `000004000000000000000000`, sin eventos, byte5=0: el controlador puede
+recorrer el loop de dosframes; una pose estática no justifica forzarframe0.
+El stream se decodifica con índices válidos para el modelo, sus19tracks y valores
+completos sobreviven al round-trip del codec y se comprueba el offset de metadata
+por lectura independiente de words. Round-trip no equivale a reproducción en juego.
+
+Los24 modelos conservan grafo de huesos y transformaciones originales, y el prefijo
+parseado es idéntico a convertir el modelo de su DFS correspondiente. Strike/Gas-O
+coinciden además en todos los bytes del miembro. **Heat no**: conserva5112bytes
+anexos en trajeA y4520 enB después del modelo parseado; su función no se deduce aquí.
+La primera auditoría falló al asumir fin de miembro=fin de modelo. La comprobación
+posterior identifica el prefijo convertido exacto y liga el anexo por hash; no se
+elimina ni se declara irrelevante. No copiar el miembro completo de otro personaje.
+
+Serialización solo en memoria: sustituir el vacío1 de4bytes por CAUGHT original,
+conservar101slots y reparsar produce **los otros100clips idénticos byte a byte**,
+incluido78/TIRED. Los344/348bytes son crecimiento de esa lista, no presupuesto
+completo de DFS/payload/RAM. No se generó ni instaló contenido nuevo en este ensayo.
+
+Queda lista la evidencia del clip para estos tres imports, **no** la aceptación del
+enlace ni el retarget de rivales stock/solo-BAG2. Siguiente: pruebas del seam host
+de préstamo1, entrada una vez, loop, cesión ante reacción legítima y retirada solo
+cuando current/previous/decoder/caches no lo referencien; identidad de actor/tablas
+y escena como en trial059. No repetir esta extracción mientras hashes no cambien.
+Después integrar únicamente el candidato acotado que pase esas pruebas, manteniendo
+abiertos parejas, partículas y F3; ninguna prueba host sustituye el flujo en juego.
+Trial060 conserva el fallo inicial, consultas y límites. Sin cambios de runtime.
+
+#### F4 parcial — política host de préstamo CAUGHT, sin integrar (2026-11-11 UTC)
+
+Primer componente C experimental en `bag2jp_caught_loan.h`, con harness real
+`tools/test/caught_loan_harness.c` y runner `tools/test/test_caught_loan.py`.
+**Solo decide acciones; no lee/escribe RAM, publica tablas, invoca el controlador,
+reproduce el loop ni está incluido en el runtime.** F2/F3 y el port F4 siguen abiertos.
+El adaptador futuro debe comprobar hechos reales, aplicar la acción atómicamente
+y solo entonces adoptar `next`; ante fallo conserva el estado anterior.
+
+- `ENTER` una vez por hit creciente no nulo: módulo005, imports Heat0/Strike1/Gas-O9
+  versión1, identidad completa de carga/actor/tablas, clip verificado, tablas
+  exclusivas, slot1 vacío, ninguna referencia y punto seguro declarado por adaptador.
+- `YIELD` ante otra reacción legítima, fin del impacto o cambio de hit; no selecciona
+  una animación previa obsoleta. `RESTORE` significa retirar contenido prestado,
+  solo tras cesión, punto seguro y cero referencias current/previous/decoder/pose;
+  bits de referencia desconocidos también bloquean. No sobrescribe78 ni fuerza frame0.
+- Pérdida de identidad, alias o binding produce `ABANDON`: reserva huérfana retenida,
+  sin restaurar/liberar/reutilizar. Un descriptor queda ligado a su primera identidad
+  incluso en IDLE; no se resetea para borrar el historial. Quiescencia y disposición
+  de descriptores descargados siguen siendo obligaciones del adaptador, no funciones
+  implementadas aquí. No se certifica slot1 como libre globalmente.
+
+Verificación del componente: RED inicial8métodos/25fallos de aserción con stub NONE;
+GREEN inicial8; regresión de replay RED1; estado final **12métodos nuevos y19pruebas
+enfocadas PASS**, compilando este header con WSL gcc C11, Wall/Wextra/Werror.
+Mutaciones finales **24/24 detectadas**, sobre copias temporales sin tocar el header.
+El primer ensayo ampliado detectó23/24: usar el mismo hit en B ocultaba la guarda
+de identidad tras la de replay. Se reforzó B con hit posterior y se conservó ese
+resultado fallido, no se borró ni se contó como PASS.
+
+**Suite completa no verde:**231tests,1failure y31errors; los32nombres coinciden con
+la primera suite de esta sesión. Hay errores de enlace/compilación en audio, shim
+y regiones, además de comprobaciones de assets; el fallo único es
+`StrikeCostumeAssetsTests.test_package_keeps_models_separate_from_texture_packs`.
+Nombres y trazas completos: `_work/gaso/caught-loan-verified-full.log` y
+`_work/gaso/caught-loan-host-policy.json`. No se alteraron esas costuras ajenas para
+ocultarlos. Tampoco las7pruebas del tanque WIP demuestran fidelidad de su geometría.
+
+**Goldfish, 2026-11-11 UTC:**2revisores en frío, spec
+`_work/goldfish/spec-caught-loan-policy.md`, solo los3archivos anteriores;
+base9d9de35, header revisado SHA
+`883a434c3d99cf0f66571fc782efd8d77504bd40b703ba764b005d60b8d9db5c`
+(reconstruido invirtiendo la corrección; no se guardó snapshot inicial de tests).
+Veredicto **CON HALLAZGOS**: ambos confirmaron pérdida del historial A→B→A al
+reasignar owner en IDLE. Reproducido por aserción fallida y corregido ligando el
+descriptor a su primera identidad; además se ampliaron referencias de entrada,
+pérdida en RETIRING, nuevos/decrecientes hits e inmutabilidad de ambos inputs en
+las cuatro acciones. Sin hallazgos refutados; adaptador/RAM/teardown no verificados.
+Re-verificación final19PASS y24mutaciones; no se lanzó una segunda revisión.
+Header tras triaje SHAaebf5bc479f9d95c01cacf77dab229ca16d73b58317e44662dd5942594f6ecfb.
+Evidencia: `_work/goldfish/caught-loan-policy-verdict.json` y reporte host anterior.
+Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+
+Siguiente: adaptador mínimo que pruebe punto seguro y publicación/entrada/cesión/
+retirada con memoria/controlador reales; primero regresiones host de la transacción,
+sin confundir flags sintéticos con prueba de exclusividad o referencias. Reutilizar
+clips24variantes y auditorías previas. Rutas004/indirectas, parejas, rivales stock/
+solo-BAG2, partículas y audio exacto pendientes. Sin build del juego ni despliegue.
