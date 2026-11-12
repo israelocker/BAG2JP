@@ -23,11 +23,11 @@
  *
  * Activation (P1) prepares the authentic 1048-byte clip bank once per process
  * in Expansion 1 (bag2jp_caught_bank.c): one allocation, a verified copy, and
- * no retry or repair on later activations; it only reports readiness. Nothing
- * reads the bank yet.
+ * no retry or repair on later activations. P2a looks up the recipient's clip
+ * at entry for diagnostics only: readiness is not permission to publish it.
  *
- * Required before GASO_CAUGHT_CLIP_PUBLISHED: per-rival clip lookup wired into
- * the entry, bounded exclusive RAM access, persistent loan ownership, safe
+ * Required before GASO_CAUGHT_CLIP_PUBLISHED: authenticated recipient/table
+ * generation, bounded exclusive RAM access, persistent loan ownership, safe
  * retirement and reset/savestate handling. Do not allocate placeholder clips
  * or publish slot1 here without a captured record.
  * See notes/gaso-import.md, caught-entry-recovery-20261111.
@@ -38,9 +38,10 @@
 #include "cpu_state.h"
 #include "bag2jp_caught_source.h"
 #include "bag2jp_caught_bank.h"
+#include "bag2jp_caught_binding.h"
 
-/* No authentic clip is resident in guest RAM yet (P1). Host tests build with 1
- * to exercise the redirect; every runtime build must keep 0. */
+/* The bank is resident, but no clip is bound to the recipient's slot1. Host
+ * tests build with 1 to exercise the old redirect; runtime builds must keep 0. */
 #ifndef GASO_CAUGHT_CLIP_PUBLISHED
 #define GASO_CAUGHT_CLIP_PUBLISHED 0
 #endif
@@ -98,6 +99,20 @@ static B1CaughtSource captured[GASO_CAUGHT_SIDES];
 /* Process-lifetime: the Expansion 1 arena is never freed, so a bank prepared
  * by one session's activation stays owned across later sessions. */
 static B1CaughtBank bank;
+
+/* Slot1 publication / restore state, one per recipient side.
+ * Guarded by GASO_CAUGHT_CLIP_PUBLISHED: while 0 no guest write is ever
+ * issued and a2 is never changed. Publication writes the ten slot bytes
+ * (clip, frames=2, info) before the controller consumes slot 89; restore
+ * writes the original empty tuple back when the clip retires. */
+static B1CaughtBinding gaso_caught_binding[GASO_CAUGHT_SIDES];
+static int gaso_caught_published[GASO_CAUGHT_SIDES];
+
+/* Forward declarations: defined below, used by the entry callback. */
+static int gaso_caught_build_binding(uint32_t side, const B1CaughtBankClip *clip,
+                                     B1CaughtBinding *b) __attribute__((unused));
+static void gaso_caught_publish_slot1(uint32_t side) __attribute__((unused));
+static void gaso_caught_restore_slot1(uint32_t side) __attribute__((unused));
 
 /* ---- Guest RAM reads through the runtime API ---- */
 
@@ -228,12 +243,79 @@ static void gaso_caught_entry_cb(struct CPUState *cpu, uint32_t address) {
         /* Consume once, even while no clip is published. */
         captured[side].available = 0;
         psx_mod_counter_add("gaso_caught.entry_taken", 1u);
-        b1v_log("gaso_caught: entry taken by side %d actor %08x, a2 %s", side + 1,
-                (unsigned)actor, GASO_CAUGHT_CLIP_PUBLISHED ? "-> 1" : "unchanged");
+        /* Captured recipient identity is only a diagnostic snapshot until P2b
+         * proves its load generation. Never use the attacker's BAG1 choice. */
+        const uint32_t character = captured[side].character;
+        const uint32_t version = character < GASO_CS_VERIFIED_TABLE_ROWS &&
+            bag2jp_bag1_has_version((int)character) ?
+            (uint32_t)bag2jp_bag1_get_version((int)character, side) : 0u;
+        B1CaughtBankClip clip = {0};
+        const int ready = b1cc_lookup(&bank, character, version, &clip);
+        psx_mod_counter_add(ready ? "gaso_caught.lookup_ready" : "gaso_caught.lookup_rejected", 1u);
+        b1v_log("gaso_caught: entry taken by side %d actor %08x, a2 %s; "
+                "lookup char=%u version=%u %s clip=%08x bytes=%u", side + 1,
+                (unsigned)actor, GASO_CAUGHT_CLIP_PUBLISHED ? "-> 1" : "unchanged",
+                (unsigned)character, (unsigned)version, ready ? "ready" : "rejected",
+                (unsigned)clip.clip, (unsigned)clip.clip_bytes);
+        /* Construye el binding y publica slot1 (diez bytes) antes de cambiar
+         * a2. Nada se escribe mientras GASO_CAUGHT_CLIP_PUBLISHED es 0. */
+        if (GASO_CAUGHT_CLIP_PUBLISHED && !gaso_caught_published[side]) {
+            if (gaso_caught_build_binding(side, &clip,
+                                          &gaso_caught_binding[side])) {
+                gaso_caught_publish_slot1(side);
+            }
+        }
         if (GASO_CAUGHT_CLIP_PUBLISHED)
             cpu->gpr[GASO_CAUGHT_REG_A2] = GASO_CAUGHT_ARG_A2;
         return;
     }
+}
+
+/* Construye el binding del slot1 para el lado dado a partir del registro
+ * capturado y el resultado del lookup. Devuelve 0 si las tablas del actor
+ * no son legibles en guest RAM. */
+static int gaso_caught_build_binding(uint32_t side, const B1CaughtBankClip *clip,
+                                     B1CaughtBinding *b) {
+    uint32_t actor = captured[side].actor;
+    if (!guest_range_ok(actor, B1CB_ACTOR_BYTES, 0)) return 0;
+    b->actor = actor;
+    b->character = captured[side].character;
+    b->side = captured[side].side;
+    b->count = guest_read_word(actor + B1CB_COUNT);
+    b->raw_table = guest_read_word(actor + B1CB_RAW);
+    b->length_table = guest_read_word(actor + B1CB_LENGTH);
+    b->metadata_table = guest_read_word(actor + B1CB_META);
+    b->empty_raw = b->raw_table + 4u * B1CB_SLOT;
+    b->clip = clip->clip;
+    b->clip_bytes = clip->clip_bytes;
+    return 1;
+}
+
+/* Publica los diez bytes del slot1 (clip, frames=2, info) antes de que el
+ * controller consuma la entrada. Nunca escribe mientras GASO_CAUGHT_CLIP_PUBLISHED=0. */
+static void gaso_caught_publish_slot1(uint32_t side) {
+    if (!GASO_CAUGHT_CLIP_PUBLISHED || gaso_caught_published[side]) return;
+    const B1CaughtBinding *b = &gaso_caught_binding[side];
+    psx_mod_write_word(b->raw_table + 4u * B1CB_SLOT, b->clip);
+    psx_mod_write_half(b->length_table + 2u * B1CB_SLOT, (uint16_t)B1CB_FRAMES);
+    psx_mod_write_word(b->metadata_table + 4u * B1CB_SLOT, b->clip);
+    gaso_caught_published[side] = 1;
+    psx_mod_counter_add("gaso_caught.slot1_published", 1u);
+    b1v_log("gaso_caught: slot1 published side=%u clip=%08x bytes=%u", side + 1,
+            (unsigned)b->clip, (unsigned)b->clip_bytes);
+}
+
+/* Restaura la tupla vacía original del slot1 cuando el clip se retira.
+ * Nunca escribe mientras GASO_CAUGHT_CLIP_PUBLISHED=0. */
+static void gaso_caught_restore_slot1(uint32_t side) {
+    if (!GASO_CAUGHT_CLIP_PUBLISHED || !gaso_caught_published[side]) return;
+    const B1CaughtBinding *b = &gaso_caught_binding[side];
+    psx_mod_write_word(b->raw_table + 4u * B1CB_SLOT, b->empty_raw);
+    psx_mod_write_half(b->length_table + 2u * B1CB_SLOT, 0);
+    psx_mod_write_word(b->metadata_table + 4u * B1CB_SLOT, 0);
+    gaso_caught_published[side] = 0;
+    psx_mod_counter_add("gaso_caught.slot1_restored", 1u);
+    b1v_log("gaso_caught: slot1 restored side=%u", side + 1);
 }
 
 /* ---- Producer-site instruction callback ---- */
@@ -249,6 +331,38 @@ static void gaso_caught_capture_cb(struct CPUState *cpu, uint32_t address) {
             rejected ? "rejected: " : "stored", rejected ? rejected : "");
 }
 
+/* ---- Session reset / savestate: invalidate captured records ---- */
+
+/* Session reset runs before each plan activates, with emulation stopped and no
+ * feature/resource context; it never mutates guest state. Clearing captured[]
+ * here drops any stale record from the previous match/session so an entry take
+ * cannot consume an obsolete snapshot whose actor+0x18 was already reset to -1.
+ * The bank itself stays owned (Expansion 1 arena never freed) and needs no
+ * repair: lookup re-verifies guest bytes on every call.
+ */
+static void gaso_caught_session_reset(void) {
+    for (uint32_t side = 0; side < GASO_CAUGHT_SIDES; ++side) {
+        captured[side].available = 0;
+        gaso_caught_published[side] = 0;
+        gaso_caught_binding[side] = (B1CaughtBinding){0};
+    }
+}
+
+/* Savestate runs after successful guest-state restore, before the restored PC
+ * resumes. Rebind host hooks here; do not advance guest gameplay. Clearing
+ * captured[] keeps an obsolete record from surviving a load: actor buffers are
+ * fixed RAM and controller+0x18 is reset to -1 at every phase-3 pair setup, so
+ * a pre-load capture no longer matches any live actor. No guest writes, no
+ * allocation, no publication.
+ */
+static void gaso_caught_savestate(void) {
+    for (uint32_t side = 0; side < GASO_CAUGHT_SIDES; ++side) {
+        captured[side].available = 0;
+        gaso_caught_published[side] = 0;
+        gaso_caught_binding[side] = (B1CaughtBinding){0};
+    }
+}
+
 /* ---- Activation: prepare the clip bank once, never repair it ---- */
 
 static void gaso_caught_activate(void) {
@@ -261,6 +375,10 @@ static void gaso_caught_activate(void) {
 
 PSX_MOD_CONSTRUCTOR(bag2jp_register_gaso_caught) {
     (void)psx_mod_register_activation_plugin("bag2jp.gaso_caught", gaso_caught_activate);
+    (void)psx_mod_register_session_reset_plugin("bag2jp.gaso_caught",
+                                                gaso_caught_session_reset);
+    (void)psx_mod_register_savestate_plugin("bag2jp.gaso_caught",
+                                            gaso_caught_savestate);
     (void)psx_mod_register_function_entry_plugin(
         "bag2jp.gaso_caught", GASO_CAUGHT_ENTRY_ADDRESS, gaso_caught_entry_cb);
     (void)psx_mod_register_instruction_plugin(
