@@ -2,7 +2,7 @@
 id: gaso-import
 title: "Gas-O: importación y aceptación"
 tags: ["bag1", "gaso", "import", "evidence"]
-summary: "Referencia GO+2s del propietario: candidato ±870 (ff800b28) desplegado en experimental, radio199/cámara intactos; 23 tests, 11 mutantes, Goldfish triado. Partida go-plus2-autoplay aceptada: cuerpos cerca de los puntos medios de barra, final ±870/Z0, fever y selector. Pendiente conformidad del propietario. Sin Bloque2, commit ni snapshot."
+summary: "Bloque4: captura obsoleta rechazada antes de matching de actor, log VERIFY y77tests host;470tests globales con1fallo/28errores sin nuevos nombres. Goldfish corregido y re-verificado por2revisores. Selector experimental e709c2f8 intacto; generación nativa/ownership savestate y guard1 aún pendientes."
 related: ["plans/gaso-import.md", "IMPORT_STANDARD.md", "notes/character-pipeline.md", "HANDOFF.md"]
 created: "2026-11-06"
 updated: "2026-11-14"
@@ -11,7 +11,333 @@ doc_kind: evidence
 
 # Gas-O — ledger canónico
 
-## Referencia GO + 2 s: candidato ±870 (2026-11-14, estado vigente)
+## Bloque 4: captura obsoleta entre productor y entrada (2026-11-14, candidato host)
+
+- Continuación «continua» del propietario; no reabrir la validación del selector
+  aceptada técnicamente. Objetivo acotado: revocar una captura si cambian identidad,
+  membresía en la lista o tablas de cualquiera de los dos actores antes del take;
+  registrar de forma positiva la reutilización tras VERIFY. Guard canónico0.
+- Preflight `20261114T194005951010Z-gaso-block4-lifecycle` PASS0.439s: árbol Git
+  limpio salvo untracked preservados;48fuentes iguales y deriva intencional caught0/1.
+- Regresión nueva demostró el defecto: una captura de Gas-O podía aceptarse tras
+  cambiar atacante a Strike antes de la entrada. RED3fallos en2tests (ambos guards,
+ 7.188s); el positivo VERIFY también faltaba. Captura obsoleta se consume ahora
+  sin entry_taken/lookup/hit, sin redirección ni escrituras propias de esa captura.
+  El retiro de una publicación anterior sigue ejecutándose antes, como siempre.
+- Snapshot host: count/raw/length/metadata de fuente y rival al capturar; al take
+  se releen lista de actores, personaje/lado, capacidad/versión del atacante y
+  esos8words. Epoch host reset/load+1 sustituye el1constante; tick es serial de
+  llamadas al controlador, **no frame de juego**. No hay nuevos hooks ni guest writes.
+- **Límite explícito:** no demuestra generación nativa: una recarga que reproduzca
+  direcciones/bytes idénticos puede pasar este filtro. Tampoco reconstituye ownership
+  de una tupla publicada al cargar savestate. No activar guard1 ni declarar Bloque4
+  terminado a partir de esta mejora. Retiro, ausencia de capturas y guard0 preservados.
+- Tests:75targeted PASS41.648s (runtime/source/binding/bank/tank); luego ampliados
+ 15cambios por ambos lados, incluidos ambos lados de las4tablas.4/4mutantes muertos
+  por assertions, no por compilación (`lifecycle-identity-mutations.json`). Tests
+  existentes de logs cuentan ahora stale/reused; revocar capacidad del atacante
+  rechaza antes de lookup, en vez de solo rechazar al receptor después.
+- Intentos intermedios conservados: `lifecycle-identity-green.log` falló7tests
+  por contabilidad del nuevo log en el harness; `green2.log` falló2subcasos porque
+  esperaba lookup tras retirar capacidad del atacante. Ajustados a la autoridad
+  exigida (rechazo anterior y ninguna escritura), no eliminados ni etiquetados PASS.
+- Ghidra12.1.4 MCP confirma SLPM_862.19 JP (sin cambiar proyecto). Lectura
+ 8002d4a0/48B y decompilación8002d85c preservadas en `_work/gaso/block2/lifecycle-*mcp.json`:
+  init escribe `param_1[6]=-1` (controller+18); no es un contador de generación.
+  Es prueba de por qué un valor fijo de inicialización no autentica una recarga.
+- Framework pin1a3fc0db303a: `boot_state.c:445..447/784/873` serializa y valida
+  MODMEM; `mod_memory.h:80..87` documenta bytes asignados, no punteros host.
+  Siguiente investigación: un journal en memoria guest asignada puede restaurarse
+  con la RAM, pero primero verificar formato/cookie, rechazo de estados antiguos,
+  propiedad de la asignación y quiescencia. **No está implementado ni aprobado como
+  diseño definitivo**; no escribir una tupla guest desde session_reset (prohibido).
+- **Decisión de compatibilidad detectada, aún sin ejecutar:**
+  `memory.c:55..88` incluye los bytes asignados en tamaño/cookie y exige igualdad
+  exacta al validar MODMEM. Una asignación guest adicional para el journal cambiaría
+  la compatibilidad de savestates experimentales anteriores: el runtime los
+  rechazaría. No afecta por sí misma a las partidas de tarjeta/memory card, pero no
+  se presenta como una migración probada. No cambiar ese layout ni la validación
+  global del framework sin decisión explícita del propietario. Alternativa por
+  investigar: recuperación autenticada sin ampliar layout, nunca deduciendo un
+  puntero empty_raw solo porque apunte a cero ni confiando en caché host pre-load.
+- Contraste ejecutado del framework instalado: `probe_modmem_layout.py` compila
+  el test ORIGINAL `test_mod_memory_snapshot.c` con las flags de CMake240..245 y
+  `psx_ram_geometry.c`. PASS5.952s: restaura bytes guest y rechaza snapshot anterior
+  tras ampliar la asignación. Comando/hashes/salida en
+  `_work/gaso/block2/modmem-layout-probe/report.json`; framework no modificado.
+  Esto valida el riesgo de compatibilidad, no una solución de ownership CAUGHT.
+- Suite global actual:468tests/151.044s,1fallo/28errores, mismos29nombres que
+  `block4-consumer-final-full-suite.log` (`lifecycle-identity-suite-comparison.json`);
+  no aparecen regresiones por nombre, pero no es verde global.
+- Goldfish acotado pendiente (dos revisores); suite global terminada como se indica
+  arriba. Sin staging/build/deploy ni nueva partida
+  de esta modificación. `e709c2f8` continúa instalado; estable y snapshot intactos.
+- Seguimiento de generación sin ampliar MODMEM: Ghidra MCP `get_xrefs_to`
+ 8002d85c confirma caller8002ba18 dentro de8002b5bc; para8002b5bc el main
+  muestra4calls en8001e0f4 (8001e424/430/43c/448). Esto NO enumera overlays.
+  Scan exacto de6system DBI encontró20JAL adicionales:12en005,4en004 y4en008;
+  Capstone5.0.7 confirma los12calls005 (grupos96578/99b3c/9d630). No asignarles
+  un modo/fase solo por su dirección. La lectura histórica P2b de la nota no
+  demostraba que fase3main fuera el único init de todo el juego; alcance corregido.
+- Existe una costura ya instrumentada `8002BA18` (word0c00b617) en game.toml,
+  usada por homes±870. Dispatcher `mod_runtime.cpp:388..394/3808..3823` conserva
+  varios callbacks por dirección de plugins distintos; registro en
+  `mod_packages.cpp:1601..1610` rechaza duplicados solo dentro del mismo plugin.
+  **Propuesta siguiente, no implementada:** observar reinicialización de controles
+  principales en esa costura para invalidar capturas, sin asignación guest ni
+  cambiar argumentos del init/home. Necesita test de byte/ABI y ambos lados,
+  no basta con observar `controller+18==-1`. No confundir ese serial host con
+  ownership serializado de las tuplas: ese problema seguiría abierto.
+- Emisión AOT existente comprobada, sin regenerar: `generated/SLPM_862.19_full_08.c`
+  línea30909 llama `psx_mod_instruction(cpu,8002BA18,0c00b617)` ANTES de publicar
+  RA y ejecutar el delay slot. Solo lee esta verificación; no se editaron generados.
+- Continuación preparada en `_work/gaso/block2/capture-generation-next-step.md`:
+  RED con init nativo de direcciones idénticas en ambos lados; observador sin
+  writes/alloc/register edits en la costura ya opt-in; conservar binding/tankepoch
+  como problemas distintos; opcode/ABI/AOT y convivencia con home bajo test.
+- Checkpoint local **WIP previo al veredicto Goldfish**: protege el candidato
+  host verificado y esta investigación; no cierra la revisión, el lifecycle ni
+  el Bloque4, y no autoriza activación/despliegue. Los dos revisores siguen en
+  curso; no se inventa conformidad ni se sustituye su resultado por auto-revisión.
+- **Goldfish recibido y triado**,2revisores: inicialmente CON HALLAZGOS.
+  P2 confirmado: cambiar lista Y controlador al actorB dejaba disponible la capturaA
+  porque se filtraba por actor antes de validar drift. Escenario21 RED134 en
+  guard0/1. Ahora se valida cada captura disponible antes del match: stale se
+  consume/loguea y continúa, registros válidos de otro actor se conservan.
+  Hallazgo del harness confirmado: retiro legítimo seguido de stale terminaba
+  con logstale, pero el helper exigía logrestored (escenario22 RED134). Se mantiene
+  control de3writes de retiro y se contabilizan ambos eventos por separado.
+  Cobertura ampliada con lookup_ready/rejected e hits inmóviles en15variantes×2lados.
+- RED de los dos hallazgos:3fallos/7.189s; GREEN77targeted/40.946s;
+ 5/5mutantes por assertion, incluido volver a filtrar por actor antes de drift.
+  Los dos revisores re-verificaron las correcciones estáticamente: favorables,
+  sin nuevos hallazgos del alcance. `capture-identity-verdict.json` conserva triaje;
+  suite global final470tests/128.820s,1fallo/28errores: mismos29nombres, sin
+  nuevos fallos (`lifecycle-review-suite-comparison.json`), no verde global.
+  Fuente revisada `d524cf14f4662be2ac62e2b1b63b08ba1c862444161dbd03328dc7f1b1b98f03`.
+  Sin staging/build/deploy; siguiente observador init8002BA18 sin ampliar MODMEM.
+  Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+- Búsqueda de fuentes del dispatcher: el comando `rg` no existe en PATH (fallo
+  conservado en sesión); se localizaron archivos con glob/grep, sin instalar nada.
+  Herramientas pertinentes usadas: Ghidra MCP, Capstone y extracción/hashes Python;
+  no nuevo juego/FFmpeg, porque esta investigación no valida comportamiento vivo.
+
+## Bloque 4 y retorno al selector (2026-11-14, autorizado/en curso)
+
+- El propietario aprobó el Bloque 3 y su checkpoint local: «Okay aprobado, continua».
+  Autorizó continuar el Bloque 4 propuesto, incluida su prueba grabada experimental.
+- Requisito añadido: si se eligió Gas-O, al terminar y volver al selector debe
+  aparecer su preview (retrato/nombre), no Bi-O; conservar el comportamiento de Heat.
+  La imagen enviada documenta el síntoma; no hace falta abrir otra captura para entenderlo.
+- Plan acotado: (1) regresión del retorno/preview y corrección mínima; (2) comprobar
+  lookup por rival y lifecycle reset/savestate, log positivo de VERIFY; (3) Goldfish,
+  build experimental y una toma WGC del flujo relevante; (4) presentar evidencia.
+  El guard canónico permanece en 0 durante investigación; su activación pertenece
+  al Bloque 4 aprobado, no a esta corrección aislada. No tocar la instalación estable.
+- Aceptación selector: prueba host RED→GREEN de reentrada con recursos recargados,
+  selección Gas-O/Bi-O por lado y cancelación, más retorno real grabado con Gas-O
+  visible sin reabrir el popup. CAUGHT requiere sus pruebas de lifecycle separadas.
+- Preflight `20261114T183850029279Z-gaso-block4-selector`: PASS; 48 fuentes iguales,
+  única deriva conocida `bag2jp_gaso_caught.c` (guard canónico 0/build 1), recursos iguales.
+- Goldfish del cierre documental del Bloque 3 omitido: solo notas; no aplica.
+- Selector: `cs_feedback_hook` conservaba `s_cur_gaso` aunque los recursos invitados
+  se recargaran; retrato y nombre además descartaban la versión retenida en
+  IDLE sin confirmación y en SWALLOW. Helper compartido `cs_gaso_preview` consulta
+  la versión provisional solo en OPEN/REPLAY y la retenida en el resto; vblank
+  invalida exclusivamente la caché host fuera del overlay del selector.
+- Host RED: 4/6 fallos por assertions con los callbacks antiguos; GREEN 6/6.
+  Goldfish (2 revisores: `ses_e24a10fb7ffeEiHIQquvnIxeRM`,
+  `ses_e24a10f92ffekfAVkwhMUmj6of`): **SIN HALLAZGOS BLOQUEANTES** en fuente
+  SHA256 `28dcd9ed9467bbb33805930e453e85dbff3aaafee4ffd0437e0874adeb60a572`.
+  Cobertura insuficiente confirmada y ampliada a 12 tests: lados mixtos, REPLAY,
+  Heat, escenario y caché activa. Cancelación sintetiza SWALLOW, no pulsa el pad.
+  12/12 PASS (2.266 s); 2/2 mutantes por aserción (lado equivocado/caché obsoleta).
+  No se repitió review del mismo código de producción. Spec y evidencias en
+  `_work/goldfish/spec-block4-selector-preview.md` y `_work/gaso/block2/block4-selector-*`.
+  Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+- Suite global: 457 tests, 1 fallo y 28 errores (131.505 s): **no verde**.
+  Fallo `test_strike_costume_assets.test_package_keeps_models_separate_from_texture_packs`
+  ("Existing Heat entries must all be preserved"); errores en visual_regions,
+  caught_entry y payload/assets Heat/Strike. Nombres y trazas completos conservados
+  en `block4-selector-full-suite.log`; no se alteraron estos módulos para ocultarlos.
+- Build `gaso-selector-return`: PASS 38.628 s (2 jobs), advertencia heredada
+  `-Wa,-mbig-obj` sin uso. Deploy EXE-only `23bbdabdc6fce9f23a6839088812bf74c018b3ea940ff92ce763e32cbabbd2d2`;
+  respaldo `deployment-backup-selector-return`, 5 configuraciones protegidas,
+  paquetes sin cambios. Calibración `block4-selector-cal` aceptada (552 latidos,
+  1 stall, 3293 pares audio/0 descartes); 9 imágenes de selector/bordes revisadas,
+  catálogo `b728d1a0…`. Toma `block4-selector-return` completada309.047s con
+  150 saves/configuraciones restaurados; finalización de la grabación en curso.
+  El log del popup registra una nueva publicación del retrato Gas-O al retorno,
+  sin reabrir el popup; aún no equivale a aceptación visual.
+- **Primera toma: captura aceptada, corrección funcional parcial.**
+  `block4-selector-return` WGC accepted=true:2035latidos,4tardíos,1stall117ms,
+  12163pares audio/8descartes,residuo17.12ms,ventana8.95ms. READY/baile/final,
+  victoria Heat, dueto natural fever2 (sin fixtures) y retorno observados.
+  En `block4-selector-return-overview.png`: retrato Gas-O al retornar, pero el
+  primer nombre visible aún BI-O (gf17557); a196s ya GAS-O estable. **No cerrar**
+  el requisito con esa toma. Es evidencia nueva, no motivo para repetir reviews
+  del mismo candidato.
+- Causa acotada del nombre inicial: el descriptor solo se actualizaba al alcanzar
+  el callback animado de dibujo. Nueva regresión escenario12 comprueba el nombre
+  inmediatamente tras actualizar retrato, antes de invocar ese callback: RED134.
+  Helper `cs_set_gaso_name` comparte los cinco bytes de descriptor y prepara el
+  nombre junto al primer retrato, solo en char select; el callback por lado sigue
+  reaplicándolo para variantes mixtas. 13/13 PASS4.430s; mutante de llamada temprana
+  omitida muere por aserción. Fuente `1f927ef2699d5e31e5bcc3366fc7bf7c92578a11ec9cea2890617759c6960b3a`.
+  Build de ese candidato PASS34.753s, **no desplegado**: Goldfish delta confirmó
+  que preparar un descriptor global en el bucle de ambos jugadores deja la variante
+  del último lado. El segundo revisor lo clasificó como garantía no probada;
+  regresión mixta reprodujo el fallo por aserción: hallazgo confirmado.
+- Causa nativa verificada (Capstone sobre007 JP, SHA e4de48f6…):
+  `80093474: JAL80093504` (`0c024d41`), delay NOP, **después** hook antiguo8009347c.
+  `80093504` ya consume `80096dd8 + char*8`; el hook anterior llegaba tarde y podía
+  usar el nombre del otro jugador durante una trama. Evidencia acotada
+  `block4-name-consumer-mips.txt`; no se modificó el proyecto Ghidra.
+- Sustitución: eliminada la escritura temprana global del bucle; el MISMO hook
+  de nombre/tinte se mueve a80093474, antes de cada consumidor individual, con
+  guard original0c024d41. No aumenta el número de hooks ni toca cámara/Heat.
+  Regresión usa el sitio realmente registrado y ambos órdenes Gas-O/Bi-O antes
+  de consumir el descriptor: RED134→GREEN15/15 (4.276s), incluido opcode nativo.
+  Fuente `9c7cec678d3ca1122ebf3814744005238003a08bf6bfd7c90620ab4cb55cf635`.
+  Build `gaso-selector-name-consumer` PASS34.113s; ambos revisores del delta
+  favorables tras comprobar la sustitución (ver `block4-selector-verdict.json`).
+  Límite del review: el harness no ejecuta el JAL nativo ni demuestra el tinte
+  tras esa llamada. La nueva toma debe comprobarlo, no extrapolar los tests.
+  Deploy EXE-only `e709c2f8…`, respaldo `deployment-backup-selector-name-consumer`;
+  calibración `block4-consumer-cal` accepted=true (546latidos,0stalls,
+  3247pares audio/0descartes),9imágenes revisadas y catálogo aceptado.
+  Partida `block4-consumer-return` en curso; no aceptación anticipada.
+- La toma final terminó309.897s, `restoration.verified=true` y150saves originales
+  restaurados. Logs: nueva publicación Gas-O al retornar, sin volver a abrir popup;
+  video `_work/recordings/block4-consumer-return/owner.mp4` **accepted=true**,
+  sin rechazos:2033latidos/3tardíos,1stall99ms,jitter12.06ms,59.94084Hz;
+  12191pares audio/3descartes,44057Hz,residuo16.39ms,ventana10.5ms.
+- **Revisión final del selector: PASS técnico.**
+  `_work/gaso/block2/block4-consumer-review.png`: final/victoria Heat, fever en
+  solitario y retorno; primer selector visible en muestra193s (imagen gf17532,
+  t193.400) ya muestra retrato GAS-O, nombre GAS-O y fondo verde; Heat conserva
+  retrato/nombre. Sigue correcto a194/195/196/199/202s, sin reabrir popup.
+  `bag2_record.py frames --tag block4-consumer-return --frame 17532 --span18 --step1`
+  produce37muestras revisadas en `block4-consumer-first-name-frames.png`, todas
+  GAS-O/Heat, sin BI-O. WGC es VFR y puede repetir/saltar fotogramas; no se afirman
+  37imágenes distintas ni latencia calibrada (±2frames sigue estimación).
+  El JAL tardío mutado vuelve a fallar por aserción (consumer-mutation.json).
+- Suite final del código actual: **466tests,1fallo/28errores,153.189s**;
+  mismos29nombres que la corrida previa, ningún nombre nuevo. No es verde global.
+  `block4-consumer-final-full-suite.log` y `block4-full-suite-comparison.json`.
+  Preview aprobado técnicamente solo para P1Gas-O BAG1 A frente a Heat BAG1 A;
+  lados/variantes opuestos cubiertos en host, matriz real sigue en Bloque5.
+  Conformidad del propietario sobre esta corrección todavía pendiente.
+- **Siguiente unidad del Bloque4 (autorizada):** resolver generación y ownership
+  CAUGHT tras reset/load, con prueba host RED→GREEN y evidencia nativa pertinente;
+  añadir trazabilidad positiva VERIFY. Guard canónico0 hasta resolver esas puertas.
+  No repetir calibraciones/tomas del selector mientras e709c2f8 y recursos no cambien.
+  No nuevo snapshot pesado: checkpoint de candidato, no cierre total de Bloque4.
+- Auditoría CAUGHT: el lookup ya verifica los clips auténticos de 0/1/9 por versión
+  y falla cerrado para otros rivales (harness escenario 9). Reset/load invalida
+  registros host pero deja una tupla publicada en guest RAM (comentario de fuente
+  684..686): sigue siendo una limitación real, no lifecycle productizado.
+  No se activa el guard canónico solo para dar por terminado el Bloque 4.
+- Framework pin1a3fc0db303a, `mod_runtime.cpp:2769..2800`: tras restaurar guest RAM,
+  reaplica main writes e invoca los callbacks savestate de plugins activos. No se
+  serializa automáticamente el ownership CAUGHT. Esta lectura es análisis de fuente,
+  no una prueba de carga real. Siguiente unidad: demostrar recuperación segura del
+  binding/arena tras load y generación de tablas; no inventar continuidad del host.
+- `bag2jp_bag1_load_latch.h` registra solo los packs HUD53/54/125/126 y se olvida
+  tras savestate; no autentica generaciones de actor/tablas CAUGHT. No reutilizarlo
+  como una prueba de generación completa. El callback session_reset del framework
+  prohíbe explícitamente mutar guest RAM; no resolver el residuo escribiendo ahí.
+
+## Bloque 3: escenario, HUD y audio re-hit de Heat (2026-11-14, aceptado por el propietario)
+
+- **Sin recompilación ni recalibración en Bloque 3**: el payload desplegado en `BAG2JP-exp-8mb` (`847058C4`, con `stage197` `b663417f` en `0x849800`) coincide con su copia canónica y de build; el código del shim `bag2jp_bag1_stage.c` es `5F19F0ED` en ambas fuentes, compilado en el EXE `ff800b28`. Son entradas diferentes verificadas por separado, no igualdad de bytes entre payload y fuente C.
+- **Toma grabada `block3-stage-c`** (`_work/versus-runs/20261114T172952125209Z-block3-stage-c`, autorización previa del propietario): juego natural en autoplay (Gas-O BAG1 A vs Heat BAG1 A en `GasOBAG1`, `debug_fixtures = {}`, 150 saves y ajustes restaurados).
+  - Grabación WGC `_work/recordings/block3-stage-c/owner.mp4` (`d5eee3454fd7048f…`): `manifest.json` **`accepted: true`** (`2003` latidos, `1` tardío, `0` stalls, jitter p99 `10.97 ms`, `59.941 fps`; `11977` pares audio, `0` descartes, `44055 Hz`, residual p99 `17.29 ms`, ventana `9.52 ms`).
+  - `bag2jp_watch.log` (`801E0104:4`, `801E0108:1`, `801E0109:1`, `801DECC0:2`, `801DECC2:2`) y `_work/gaso/block2/take-c-review.json`:
+    - `0` ataques (`0` líneas `gaso_tank` / `request 202`).
+    - Eventos de puntaje B1ST: `level` `0 -> 1` en `gf10298`, `1 -> 2` en `gf12862` (nunca retrocede), `previous level` sigue al fotograma siguiente, pulso de beat flags y fin de canción `0x40` en `gf15750`.
+    - Ventilador (`801DECC2`): velocidad `0` en nivel 0 (fijo en la intro), rampa a `128` en nivel 1 y a `512` en nivel 2 sostenida hasta el final (giro verificado en RAM; velocidad de rotación no separable en capturas fijas).
+    - Cámara intro (`take-c-sheet-intro.png`, 17.5–27 s): tubo -> paso por el ventilador -> sala -> plano frontal -> `Ready`.
+    - Rótulo HUD `GAS-O` visible y legible; pilares rojos iluminados en niveles altos (`take-c-sheet-song.png`), `1 Player Win` (Gas-O), fever en solitario y retorno limpio al selector.
+    - Límites declarados: pantalla VS sigue con arte de Bi-O (fuera de alcance), velocidad del ventilador juzgada solo por RAM, sin video de referencia BAG1 para cronometrar cámara/ventilador, audio subjetivo requiere escucha humana y latencia estimada ±2 fotogramas.
+- **Resolución del audio re-hit de Heat (sin cambio de código)**:
+  - La comparación continua de PCM de `gaso-clamp-last-heat-bag1` (`e165817c`, `mode1` re-hit `gf7437`) contra `gaso-rehit-mode0-heat-bag1-r2` (`18590587`, `mode0` re-hit `gf8047`) en `re_hit[-200..+300]` (`367,500` muestras) da **`max_abs_diff = 0`** (bit-idéntico).
+  - La diferencia detectada antes en `gaso-rehit-mode0-heat-bag1-r3` (`18590587`, `mode0` re-hit `gf7430`) a `re_hit + 46.18` fotogramas correlaciona **`1.0000`** (`rms_diff = 40.03`, `max |d_re - d_1st| = 389.0`) con `(slide_diag_1st - clamp_1st)` (`20261113T085539682518Z-gaso-slide-diag-heat-bag1`, `23015cb8`, `mode1` vs `mode1` en `1st_hit + 46.18`). En `1st - 670..-590` también ocurre una variante análoga (`|clamp - r2| = 8776.9` vs `|r2 - r3| = 27.0`).
+  - Ghidra MCP (`SLPM_862.19`: `FUN_800342dc`, `0x80025500`, xrefs de `0x8002e478`) y Capstone sobre el volcado RAM `wider-initial-camera-ram.bin` confirman que la tabla `0x8007f180` (66 cues) y el callback de Heat `0x801d66e4` (`0x8003190c`) para los códigos `mode1` `1/4/0x12d/0x3e9` solo actualizan estado/llama (`0x801d9a18+0xc`), nunca disparan cues SPU. La diferencia de `r3` es una variante de voz/SFX elegida por RNG nativo; `gaso_caught_can_continue` (`mode0`) es equivalente en audio a `mode1`.
+- **Cierre:** el propietario aprobó `block3-stage-c` y continuar el Bloque4 («Okay aprobado, continua»). Estado y requisito adicional del selector en la sección vigente superior. La publicación canónica CAUGHT sigue pendiente del lifecycle, no de repetir la conformidad del Bloque3.
+
+## Bloque 2 sobre la base ±870: investigación interna (2026-11-14, estado vigente)
+
+- Encargo: «Si continúa» (empezar el Bloque 2 por la investigación). Objetivo: ataques,
+  CAUGHT y fever de dueto correctos con homes ±870. Check: tomas grabadas y aceptadas, con
+  revisión fotograma a fotograma. Las partidas requieren autorización del propietario.
+- Ghidra MCP (`get_program_info` → `SLPM_862.19`, javaw 63424) + `read_memory` y Capstone
+  local (sin crear funciones en el proyecto):
+  - El clamp nativo `0x8002D81C → FUN_8002CD48` usa `ctl+0x28` como centro y `ctl+0x38`
+    como radio, y solo actúa si `dancer+3` y `ctl+0xC` son distintos de cero.
+  - `0x8002ABE4..0x8002AD44` intercambia home X/Y/Z (`+0x28..+0x34`), radio y `+0x40`
+    entre los controles de ambos lados, **solo si el bailarín es el personaje 10 o 14**
+    (`lbu 4(s1) == 0xA/0xE`) y su raíz X cruza la del rival. b1home ya excluye 10/14; el
+    caso límite es un rival BAG2 10/14 frente a un BAG1, que heredaría ±870. Va a la matriz
+    de pruebas, sin cambio de código.
+- Tanque Gas-O (`bag2jp_gaso_tank.h:528-531, 618-621`): sigue la raíz del rival en cada
+  fotograma, sin depender de la separación. Riesgo bajo; falta comprobarlo en juego.
+- RAM de `go-plus2-autoplay`: en la fever en solitario el juego fija el home del ganador a 0
+  (absoluto, gf16488). El perdedor conserva -870 (en nativo serían -520). **Dueto sin
+  evidencia**: no se sabe si la coreografía usa homes absolutos o los ±870 heredados.
+- Fixture de dueto: `BAG2JP_TEST_P1_DUET` (`at_duet_rng`, solo con traza y guardas nativas)
+  no llegaba al juego, porque `versus_session.DEBUG_ENV_ALLOWLIST` no lo incluía. Añadido
+  con TDD (`test_versus_session_env.py`: RED → GREEN; 5 tests con `test_score_fixture`).
+  Runner `_work/gaso/block2/run_recorded_block2.py --fixture …` (lista blanca, 2 tests).
+- Goldfish (2 revisores) y triaje en `_work/goldfish/triage-block2-duet-fixture-env.md`:
+  - Hallazgo alto: las guardas del dueto exigen Heat en ambos lados con trajes A/B. Con Gas-O
+    el fixture nunca se activaría. Heat BAG1 sigue siendo el personaje 0 (la versión es una
+    bandera aparte), y la toma `20261104T054824756883Z-heat-p1-duet-rng-hook-bag1` (Heat
+    BAG1 A/B) ya registró `duet RNG seed1` y `fever2` en juego.
+  - El mismo fixture fuerza puntuaciones 500000/500100: no es juego natural.
+  - Corregido: `versus_session.build_game_env`/`armed_debug_fixtures` (funciones puras) y
+    `result.json` registra `debug_fixtures`; el runner acepta un único fixture y rechaza
+    `--fixture=`. El test del runner recorre la ruta real `run_recorded_go_plus2` →
+    `run_recorded_dance_center.main`; el mutante «fixture antes de la limpieza» muere.
+    Tests: 8 (env + score fixture) y 2 (runner) OK.
+- Goldfish ronda 2 (`spec-block2-env-builder.md`): aprobado con cambios. `debug_fixtures`
+  se toma ahora del `env` real que recibe `Popen` (test con `Popen` simulado, RED → GREEN,
+  9 tests OK); el test del runner restaura `sys.modules`/`sys.path`. El EXE desplegado
+  `ff800b28` contiene ambos fixtures. El árbol de compilación define
+  `GASO_CAUGHT_CLIP_PUBLISHED 1`: la toma A activa la publicación del clip en juego.
+  Criterios de aceptación de A y B en el triaje.
+- Tomas propuestas (EXE `ff800b28…` ya desplegado, sin rebuild, escenario GasOBAG1):
+  A. Gas-O BAG1 A contra Heat BAG1 A, `--fixture BAG2JP_TEST_GASO_ATTACK`: tanque/CAUGHT y
+     reacción con ±870, correa 199, cierre y selector.
+  B. Heat BAG1 A contra Heat BAG1 B, `--fixture BAG2JP_TEST_P1_DUET`,
+     `--watch-extra 80008548:4`: fever de dueto con ±870. Aceptación: `debug_fixtures`
+     correcto, línea `duet RNG seed1`, `fever2`, grabación aceptada y revisión de posiciones.
+- Tomas autorizadas («Okay continúa»), EXE `ff800b28`, 150 saves y ajustes restaurados en ambas:
+  - **A** `block2-attack-a` (grabación aceptada, 1998 latidos, jitter p99 11.1 ms): fixture
+    de ataque ×4; tanque sobre el rival en X 682/681 (home 870 ± 199) en gf7744 y gf7947;
+    CAUGHT: publicado gf7744, entrada gf7746, la segunda entrada reutiliza el clip tras
+    VERIFY (camino sin log, `gaso_caught.c:401-410`), restaurado gf8165; 0 pérdidas o
+    rechazos. Cues 6906/690a despachados. Correa ±870/199 hasta la liberación nativa; fever
+    en solitario de Heat (home 0) y selector. Muestras de pelvis fuera de 870±199: 12/123
+    (referencia sin ataque 20/123). `_work/gaso/block2/take-a-review.json`, hojas `take-a-sheet-*.png`.
+  - **B** `block2-duet-b` (grabación aceptada, 2020 latidos, 28 pares de audio descartados):
+    `duet RNG seed1` y puntuaciones forzadas 500000/500100 (no es juego natural); `fever2`
+    en f016519. `0x80008548` = `BF54BC7E` en f016519, exactamente 9 `rand` tras la semilla 1.
+    En el dueto los homes siguen en ±870 (radio INT_MAX); la coreografía acerca a los dos
+    bailarines (P1 -157..-493, P2 +391..+662) y en imagen bailan juntos cerca del centro.
+    `take-b-review.json`, `take-b-sheet-duet.png`.
+  - Sin verificar: separación de referencia del dueto nativo con ±520, audio subjetivo y
+    latencia de pantalla (±2 fotogramas estimados).
+- **Conformidad del propietario** con A y B tras ver ambos `owner.mp4` («okay esta bien»,
+  2026-11-14). Incluye el commit local y el snapshot propuestos. No acepta el audio por
+  separado ni convierte en aceptados los candidatos offline (ventilador, cámara, eventos).
+- Commit local `d327e32`. Snapshot refrescado desde el árbol de compilación (opción del propietario):
+  sha256 `0793e2aa…`, 320 MB, sin `.git` ni `build-win-codex`; anterior conservado como
+  `previous-20261114T172611Z`. Incluye `CLIP_PUBLISHED 1` experimental y la música BAG1.
+- Bloque 3, inicio: el payload desplegado (`847058C4`) es el canónico; ventilador y cámara
+  siguen solo offline; el nombre GAS-O del HUD ya se ve en las tomas.
+
+## Referencia GO + 2 s: candidato ±870 (2026-11-14, aceptado por el propietario)
 
 - Corrección del propietario: «la camara que tienes que tomar para la posicion inicial
   correcta debe ser 2 segundos despues de que la palabra Go aparezca». Sustituye la referencia
