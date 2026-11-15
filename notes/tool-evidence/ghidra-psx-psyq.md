@@ -2438,3 +2438,51 @@ Propósito: contrato de acceso a clip CAUGHT separado, BAG2 NTSC-J main SLPM_862
 - Medición: ejecución, preparación/revisión/retrabajo y ahorro no medidos.
 - Siguiente: conservar la autoridad nativa y resolver solo budgets/ubicaciones host;
   no crear ni renombrar funciones, sesiones o datos del proyecto Ghidra.
+
+## 20261115-ghidra-s3a-identity - comprobación de identidad sin lectura nativa
+
+- Tipo: uso real acotado, solo lectura; instancia existente. MCP exacto:
+  `get_program_info()`; sin lectura de memoria ni de funciones.
+- Programa: SLPM_862.19, PSX:LE:32, 1324 funciones, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Propósito: arranque obligatorio del sub-lote S3a (migración de rutas y
+  presupuestos host de `versus_session.py`). El sub-lote no toca direcciones,
+  máscaras, IDs ni gates nativos; por eso no se hizo lectura acotada.
+- Validación independiente: hash y programa coinciden con la entrada
+  20261115-ghidra-harness-config.
+- Dictamen: identidad confirmada; sin utilidad práctica adicional para este
+  sub-lote. Medición: tiempo y ahorro no medidos.
+- Siguiente: lectura acotada solo si un lote posterior toca datos nativos.
+
+## 20261115-ghidra-s3b-view-config - identidad y lectura acotada
+
+- Propósito: verificar por MCP el programa durante S3b, sin cambiar código nativo.
+  Instancia existente; `get_program_info()` primero: SLPM_862.19 (Japón),
+  PSX:LE:32, base 80000000, entrada 80035D98, 1324 funciones, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Consultas exactas: `read_memory(address="8005D3D4", length=4)` devolvió memoria
+  no inicializada (`??`); no prueba el root vivo usado por los wrappers.
+  `read_memory(address="80035D98", length=8)` devolvió `0680023c00cf4224`, sin gaps.
+  Main executable, sin atribuir estos datos a un overlay cargado en partida.
+- Validación independiente: identidad/hash iguales a 20261115-ghidra-s3a-identity;
+  las pruebas host verifican por separado rutas/argv, no semántica MIPS ni gameplay.
+- Resultado: identidad y lectura MCP confirmadas; utilidad práctica limitada a esa
+  comprobación. No se cambian direcciones, funciones ni análisis guardados.
+  Tiempo, ahorro y retrabajo manual no medidos; no se afirman mejoras cuantificadas.
+- Siguiente: conservar evidencia; no repetir estas lecturas sin un nuevo propósito.
+
+## 20261115-ghidra-s4a-recording-config - identidad y lectura acotada
+
+- Propósito: cumplir la verificación MCP durante S4a-prep; no hay cambio nativo.
+  Instancia existente, `get_program_info()` primero: SLPM_862.19 (Japón), main
+  executable PSX:LE:32, base 80000000, entrada 80035D98, 1324 funciones; SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Consulta exacta: `read_memory(address="0x80035d98", length=8)` devolvió
+  `0680023c00cf4224`, sin gaps. No representa un overlay ni estado vivo de partida.
+- Validación independiente: hash/bytes coinciden con 20261115-ghidra-s3b-view-config;
+  el contrato host se verifica aparte mediante pruebas y mutaciones.
+- Resultado: identidad/lectura confirmadas; utilidad limitada a esa comprobación,
+  no certifica migración ni gates. Sin cambios de análisis/sesiones. Tiempo,
+  ahorro y retrabajo manual desconocidos; no se afirman mejoras cuantificadas.
+- Siguiente: continuar consumo host S4a; no hacen falta equivalencias MIPS/funcmatch
+  para este contrato. Grabación, runner y pruebas en partida fuera de autorización.

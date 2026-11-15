@@ -35,60 +35,121 @@ migrados se marcan explícitamente como pendientes.
 | Clave | Significado | Tipo | Unidad | Origen | Fuente local | Validación | Operaciones | Consumidor | Estado |
 |---|---|---|---|---|---|---|---|---|
 | `schema_version` | Versión del esquema TOML que acepta el cargador | entero | schema version | común/local | sí | Entero exactamente 1; el valor local no adelanta un esquema futuro | — | `project_config.py` | base |
-| `repo_root` | Raíz del repo usada para anclar rutas y configuración | ruta | native path | derivado | no | Derivada del propio módulo; configurarla es un error | — | `project_config.py` | base |
-| `build.jobs` | Paralelismo de compilación fijado por el owner | entero | compile jobs | común | no | Entero exactamente 2; override local prohibido | — | `project_config.py`; build (pendiente) | base |
-| `pins.psxrecomp` | Revisión fijada de PSXRecomp | revisión | Git hex prefix | común | no | 7–40 caracteres hexadecimales; override local prohibido | — | `project_config.py`; preflight (pendiente) | base |
-| `pins.recomp_ui` | Revisión fijada de Recomp UI | revisión | Git hex prefix | común | no | 7–40 caracteres hexadecimales; override local prohibido | — | `project_config.py`; preflight (pendiente) | base |
-| `wsl.distribution` | Distribución WSL para comandos envueltos | cadena | distribution name | común/local | sí | Cadena no vacía sin NUL; sin charset porque los nombres registrados varían | — | `project_config.py`; build (pendiente) | base |
-| `paths.work_root` | Raíz de evidencias, logs y fixtures locales | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo | — | `project_config.py`; herramientas host (pendiente) | base |
-| `paths.build_root` | Árbol de build del proyecto | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo | payload-manifest | `project_config.py`; `check_payload_manifest.py` | base |
-| `paths.experimental_install` | Instalación experimental usada en pruebas | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no puede solaparse con la estable al escribir | payload-manifest | `project_config.py`; `check_payload_manifest.py` | base |
-| `paths.stable_install` | Instalación estable protegida | ruta | native path | común/local | sí | Ruta no vacía sin NUL; cualquier destino de escritura que la solape se rechaza | — | `project_config.py`; guardas de escritura (pendiente) | base |
+| `repo_root` | Raíz del repo usada para anclar rutas y configuración | ruta | native path | derivado | no | Derivada del propio módulo; configurarla es un error | workflow, workflow-report, report, report-audio, report-sheet, versus-inspect, versus-session, endings-view, endings-acceptance, dance-capture | `project_config.py`; `check_payload_manifest.py`; `bag2_workflow.py`; `versus_session.py`; `view_config.py` | base |
+| `build.jobs` | Paralelismo de compilación fijado por el owner | entero | compile jobs | común | no | Entero exactamente 2; override local prohibido | workflow, workflow-report | `project_config.py`; `bag2_workflow.py` | base |
+| `pins.psxrecomp` | Revisión fijada de PSXRecomp | revisión | Git hex prefix | común | no | 7–40 caracteres hexadecimales; override local prohibido | workflow, workflow-report | `project_config.py`; `bag2_workflow.py` | base |
+| `pins.recomp_ui` | Revisión fijada de Recomp UI | revisión | Git hex prefix | común | no | 7–40 caracteres hexadecimales; override local prohibido | workflow, workflow-report | `project_config.py`; `bag2_workflow.py` | base |
+| `wsl.distribution` | Distribución WSL para comandos envueltos | cadena | distribution name | común/local | sí | Cadena no vacía sin NUL; sin charset porque los nombres registrados varían | workflow, workflow-report | `project_config.py`; `bag2_workflow.py` | base |
+| `paths.work_root` | Raíz de evidencias, logs y fixtures locales | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo | workflow, workflow-report, report, report-audio, report-sheet, versus-session, endings-view, endings-acceptance, dance-capture | `project_config.py`; `bag2_report.py`; `bag2_workflow.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py` | base |
+| `paths.build_root` | Árbol de build del proyecto | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo | payload-manifest, workflow, workflow-report | `project_config.py`; `check_payload_manifest.py`; `bag2_workflow.py` | base |
+| `paths.experimental_install` | Instalación experimental usada en pruebas | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no puede solaparse con la estable al escribir | payload-manifest, workflow, workflow-report, report, report-audio, report-sheet, versus-inspect, versus-session, endings-view, endings-acceptance | `project_config.py`; `check_payload_manifest.py`; `bag2_report.py`; `bag2_workflow.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py` | base |
+| `paths.stable_install` | Instalación estable protegida | ruta | native path | común/local | sí | Ruta no vacía sin NUL; cualquier destino de escritura que la solape se rechaza | workflow, workflow-report, report-sheet, versus-inspect, versus-session, endings-view, endings-acceptance, dance-capture | `project_config.py`; `bag2_workflow.py`; `bag2_report.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py` | base |
 | `paths.tools_root` | Raíz común de herramientas locales | ruta | native path | común/local | sí | Ruta no vacía sin NUL; sin valor verificado para esta máquina | — | `project_config.py`; herramientas host (pendiente) | base |
 | `inputs.bag1_usa_disc` | Imagen del disco BAG1 USA | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no se exige salvo para la operación que la usa | — | `project_config.py`; importadores (pendiente) | base |
 | `inputs.bag1_usa_extraction` | Extracción completa del disco BAG1 USA | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no se exige salvo para la operación que la usa | — | `project_config.py`; importadores (pendiente) | base |
 | `inputs.bag1_jp_disc` | Imagen del disco BAG1 Japón | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no se exige salvo para la operación que la usa | — | `project_config.py`; importadores (pendiente) | base |
 | `inputs.bag1_jp_extraction` | Extracción completa del disco BAG1 Japón | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no se exige salvo para la operación que la usa | — | `project_config.py`; importadores (pendiente) | base |
 | `inputs.bag1_reference_runtime` | Runtime nativo de referencia para capturas BAG1 | ruta | native path | común/local | sí | Ruta no vacía sin NUL; ejecutarlo requiere autorización de prueba | — | `project_config.py`; referencia nativa (pendiente) | base |
-| `tools.python_report` | Intérprete usado por el reporte del workflow | ruta | native path | común/local | sí | Ruta no vacía sin NUL; su presencia se diagnostica, no se instala | — | `project_config.py`; report (pendiente) | base |
-| `tools.winshot_root` | Directorio del runner de capturas | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no demuestra que el runner esté activo | — | `project_config.py`; harness (pendiente) | base |
-| `tools.build_script` | Script de build instalado | ruta | native path | común/local | sí | Ruta no vacía sin NUL; el script instalado fija su propio árbol y toolchain | — | `project_config.py`; build (pendiente) | base |
+| `tools.audio_probe` | Buscador de plantillas de audio usado por el reporte | ruta | native path | común/local | sí | Ruta no vacía sin NUL; requerida solo para report-audio cuando hay audio que buscar; no demuestra ejecución | report-audio | `project_config.py`; `bag2_report.py` | base |
+| `tools.python_report` | Intérprete usado por el reporte del workflow | ruta | native path | común/local | sí | Ruta no vacía sin NUL; opcional en preflight, requerida para workflow-report; presencia no prueba PIL ni ejecución | workflow-report | `project_config.py`; `bag2_workflow.py` | base |
+| `tools.winshot_root` | Directorio del runner de capturas | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no demuestra que el runner esté activo | versus-session, endings-view, endings-acceptance | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py` | base |
+| `tools.build_script` | Script de build instalado | ruta | native path | común/local | sí | Ruta no vacía sin NUL; el script instalado fija su propio árbol y toolchain | workflow, workflow-report | `project_config.py`; `bag2_workflow.py` | base |
 | `tools.ffmpeg_review` | FFmpeg usado en revisión de video | ruta | native path | común/local | sí | Ruta no vacía sin NUL; sin valor verificado para esta máquina | — | `project_config.py`; revisión (pendiente) | base |
 | `tools.ffmpeg_wgc` | FFmpeg usado en captura WGC | ruta | native path | común/local | sí | Ruta no vacía sin NUL; sin valor verificado para esta máquina | — | `project_config.py`; captura (pendiente) | base |
+| `tools.ffprobe_review` | FFprobe del grabador; sin ubicación común | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no exige existencia al cargar | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `tools.ffmpeg_look` | Script look.py para inspección del grabador | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo; no exige existencia | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `tools.recording_font` | Fuente de etiquetas del video de revisión | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no prueba disponibilidad ni altera texto/estilo | — | `project_config.py`; bag2_record.py (pendiente) | base |
 | `tools.ghidra_launcher` | Lanzador de Ghidra instalado | ruta | native path | común/local | sí | Ruta no vacía sin NUL; su presencia no prueba que MCP responda | — | `project_config.py`; análisis (pendiente) | base |
 | `tools.ghidra_project` | Proyecto Ghidra del binario principal | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no sustituye verificar el programa cargado | — | `project_config.py`; análisis (pendiente) | base |
-| `harness.state_timeout_seconds` | Presupuesto de espera de estado o popup; default actual 25.0 s | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; bool, texto y no finitos prohibidos | — | `project_config.py`; versus_session.py (pendiente); discovery scripts (pendiente) | base |
-| `harness.helper_timeout_seconds` | Deadline del helper PowerShell; default actual 35.0 s | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; no cambia las condiciones de identidad/PID | — | `project_config.py`; versus_session.py (pendiente); discovery scripts (pendiente) | base |
-| `harness.startup_timeout_seconds` | Espera de telemetría al iniciar Session; default actual 40.0 s, no el boot de discovery | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; no acepta estado incompleto al vencer | — | `project_config.py`; versus_session.py (pendiente) | base |
-| `harness.finish_timeout_seconds` | Presupuesto para fin de canción y retorno al selector; default actual 420.0 s | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; conservar predicados de retorno y restauración | — | `project_config.py`; versus_session.py (pendiente); strike_acceptance_batch.py (pendiente) | base |
-| `harness.key_hold_ms` | Duración de pulsación del contrato de input observado; default 100 ms | entero | milliseconds | común | no | Entero exactamente 100; política bloqueada, override local prohibido | — | `project_config.py`; versus_session.py (pendiente); discovery scripts (pendiente) | base |
-| `harness.key_gap_ms` | Separación entre inputs del contrato observado; default 350 ms | entero | milliseconds | común | no | Entero exactamente 350; política bloqueada, override local prohibido | — | `project_config.py`; versus_session.py (pendiente); discovery scripts (pendiente) | base |
-| `harness.menu_fade_seconds` | Margen tras observar el menú (comentario de fade en la fuente); default 1.3 s | número | seconds | común | no | Número finito positivo exactamente 1.3; política bloqueada, override local prohibido | — | `project_config.py`; versus_session.py (pendiente); discovery scripts (pendiente) | base |
+| `harness.state_timeout_seconds` | Presupuesto de espera de estado o popup; default actual 25.0 s | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; bool, texto y no finitos prohibidos | versus-session | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py`; discover_strike_id*.py legado (pendiente) | base |
+| `harness.helper_timeout_seconds` | Deadline del helper PowerShell; default actual 35.0 s | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; no cambia las condiciones de identidad/PID | versus-inspect, versus-session | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py`; discover_strike_id*.py legado (pendiente) | base |
+| `harness.startup_timeout_seconds` | Espera de telemetría al iniciar Session; default actual 40.0 s, no el boot de discovery | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; no acepta estado incompleto al vencer | versus-session | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py` | base |
+| `harness.finish_timeout_seconds` | Presupuesto para fin de canción y retorno al selector; default actual 420.0 s | número | seconds | común/local | sí | Número finito mayor que cero y ≤ 86400; conservar predicados de retorno y restauración | versus-session | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py` | base |
+| `harness.key_hold_ms` | Duración de pulsación del contrato de input observado; default 100 ms | entero | milliseconds | común | no | Entero exactamente 100; política bloqueada, override local prohibido | versus-session | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py`; discover_strike_id*.py legado (pendiente) | base |
+| `harness.key_gap_ms` | Separación entre inputs del contrato observado; default 350 ms | entero | milliseconds | común | no | Entero exactamente 350; política bloqueada, override local prohibido | versus-session | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py`; discover_strike_id*.py legado (pendiente) | base |
+| `harness.menu_fade_seconds` | Margen tras observar el menú (comentario de fade en la fuente); default 1.3 s | número | seconds | común | no | Número finito positivo exactamente 1.3; política bloqueada, override local prohibido | versus-session | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py`; discover_strike_id*.py legado (pendiente) | base |
+| `recording.fps` | FPS solicitado al capturador; default 60 | entero | capture frames/second | común/local | sí | Entero positivo ≤ 240; bool y float prohibidos; techo de cordura host, no gate | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.max_seconds` | Duración máxima de captura; default 900.0 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400; bool, texto y no finitos prohibidos | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.poll_seconds` | Intervalo de muestreo host; default 0.004 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400; no modifica gates de sincronía | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.alive_check_seconds` | Intervalo para comprobar proceso/ventana; default 1.0 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400; no cambia identidad ni aceptación | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.window_wait_seconds` | Presupuesto para encontrar la ventana; default 60.0 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400; timeout no acepta una ventana inválida | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.window_poll_seconds` | Intervalo de búsqueda de ventana; default 0.5 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400 | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.ffmpeg_quit_seconds` | Presupuesto para cerrar FFmpeg; default 30.0 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400; no cambia propiedad ni orden de cierre | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.ffmpeg_extra_seconds` | Margen entero de duración del capturador; default 5 s | entero | seconds | común/local | sí | Entero positivo ≤ 86400; bool y float prohibidos | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.ffmpeg_stop_poll_seconds` | Intervalo de espera de cierre FFmpeg; default 0.1 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400 | — | `project_config.py`; bag2_record.py (pendiente) | base |
+| `recording.process_audio_extra_seconds` | Margen del backend process audio; default 60.0 s | número | seconds | común/local | sí | Número finito positivo ≤ 86400; no cambia reloj/productor/gates | — | `project_config.py`; bag2_record.py (pendiente) | base |
 
 Los campos de política (`build.jobs`, `pins.*`) y el derivado `repo_root` no se
 pueden sobrescribir desde el archivo local. Ningún campo demuestra por sí mismo que
 un disco, montaje, ejecutable o servicio esté disponible.
 
-`Operaciones` indica qué operación declara el registro que necesita el campo; hoy
-solo `payload-manifest` exige `paths.build_root` y `paths.experimental_install`.
+`Operaciones` declara requisitos del registro, no permisos de ejecución.
+`payload-manifest` compara las cuatro copias. `workflow` escribe métricas y
+ejecuta preflight; `workflow-report` además necesita `tools.python_report`.
+`report` lee estado y busca capturas; `report-audio` añade el probe solo cuando
+se solicita búsqueda y existe el WAV; `report-sheet` exige la instalación
+estable para proteger el destino antes de escribir una hoja de capturas.
+El runtime C y los scripts instalados no pasan a consumir TOML por esta tabla.
 
-Los siete campos `harness.*` están **preparados y validados**, pero el harness
-todavía **no los consume**: sus consumidores permanecen marcados `pendiente` y
-no tienen operación activa asignada. Los defaults se copiaron de los lectores
-auditados, sin variar tiempos ni lanzar el juego. Los deadlines son presupuestos
-de espera, no predicados de aceptación. El hold/gap/fade observado es política
-versionada y bloqueada por esquema; no pasa a ser un knob local. Registrar campos
-no elimina los literales de consumidores: falta migración y prueba de equivalencia.
-`discovery scripts` designa `discover_strike_id.py` y `discover_strike_id_p1.py`;
-son lectores legacy pendientes, no herramientas declaradas seguras para ejecutarse.
-Ningún documento local prueba una calibración de hold/gap: «bloqueado» es una
-decisión de política sobre valores observados, no evidencia de calibración.
-`strike_acceptance_batch.py` alcanza los siete campos de forma indirecta mediante
-`vs.Session`/`vs.powershell`; solo el presupuesto de fin tiene literal propio
-(bucle `< 420`, sondeo 0.5 s, capturas dentro del presupuesto), equivalente en
-significado pero no idéntico al de `finish_match`. `versus_session.py` ya acepta
-`--finish-timeout` (default 420.0): al migrar, un argumento CLI explícito prevalece
-sobre el TOML y el default del parser pasa a ser el valor resuelto.
+S4a-prep registra diez defaults host `recording.*` y tres rutas de herramienta,
+todavía **sin operación activa ni consumidor en el grabador**. `bag2_record.py`
+conserva sus literales mientras se prepara la migración de consumo. Los límites
+240 FPS y un día son techos de cordura del esquema, no calibración ni condiciones
+de aceptación. Audio, clocks, PID/HWND, máscaras, formatos y gates quedan fuera
+de estos knobs. Las rutas no tienen default de máquina ni fallback implícito.
+
+Cobertura S1: rutas, pins, distribución WSL y comprobación de jobs del script
+legacy. Defaults numéricos de espera/layout del reporte y otras herramientas
+siguen siendo candidatos de la auditoría semántica ampliada; no se declara
+migración integral de todos los valores por cerrar las rutas de este lote.
+
+S3a migró el harness de versus. `versus_session.py` resuelve una vez por ejecución
+un `HarnessSettings` inmutable (operación `versus-session`): instalación
+experimental protegida físicamente como destino `experimental`, `tools.winshot_root`,
+catálogo `versus-navigation/catalog.json` y runs `versus-runs` bajo
+`paths.work_root` (rol `work`), más los siete `harness.*`. `--action inspect` usa
+solo `versus-inspect` (identidad del proceso y deadline del helper). Los deadlines
+son presupuestos de espera, no predicados de aceptación. El hold/gap/fade observado
+es política versionada y bloqueada por esquema; no pasa a ser un knob local, y
+ningún documento local prueba su calibración. Las guardas resuelven ancestros y
+enlaces existentes, pero no eliminan carreras de filesystem. `--finish-timeout` explícito
+prevalece sobre el TOML; el default del parser es el valor resuelto y
+`bag2_versus.ps1` solo reenvía `-FinishTimeout` si el llamador lo enlaza.
+`strike_acceptance_batch.py` recibe los mismos settings, usa el presupuesto de fin
+resuelto en su bucle propio y declara por sesión el fixture
+(`BAG2JP_TEST_STRIKE_ATTACK` o `BAG2JP_TEST_HEAT_STRIKE_DUEL`) y el calendario
+VRAM, sin sustituir `subprocess.Popen`; el entorno heredado sigue filtrado por
+`DEBUG_ENV_ALLOWLIST`. Las esperas 60/30/60, cierre 15000 ms/2 s, sondeo 0.5 s,
+intervalo de capturas 20 s, cola 65536 y layout de hoja siguen como candidatos de
+auditoría sin registrar. `discover_strike_id.py` y `discover_strike_id_p1.py` son
+lectores legacy que ya fallaban al importar (`vs.SELECT_ROOTS` ausente) y ahora
+tampoco encuentran `GAME`/`REPO`/`TIMEOUT`/`WINSHOT`; no se ejecutan, borran ni
+copian, y su migración o retiro queda pendiente de decisión.
+
+El batch y el driver consumen estas claves a través de `resolve_settings`/`Session`,
+no con lecturas propias del TOML. Un rechazo de guarda del directorio de run o de
+batch sale con código 2 antes de crear nada; una sesión activa se rechaza con
+código 1 sin escribir. `copy_current` exige inicio propio y `mtime` posterior para
+cuatro logs del driver y las copias del batch; audio/RAM/SPU del driver conservan
+sus controles legacy. El batch registra fixtures y calendario VRAM programado,
+no demuestra por ese registro que cada captura haya ocurrido.
+
+S3b: los wrappers de endings y Dance View reciben JSON de `view_config.py`, adaptador
+de `load_config`/`export_config`/`assert_write_target`; PowerShell no analiza TOML.
+`endings-view` y `endings-acceptance` requieren instalación experimental, estable,
+work y helpers. `dance-capture` conserva `ExpectedExe` explícito y requiere work y
+estable; exige `tools.winshot_root` solo si falta algún override `KeyTool`/`ShotTool`.
+Los overrides explícitos, incluidos `.<separador>helper.ps1`, prevalecen sin perder
+su texto de ejecución; no hay fallback de máquina. Tags relativos y
+`Output` se anclan a work; rutas absolutas solo se admiten dentro de work y sin
+solapar estable. El padre pasa al hijo destino absoluto, overlay seleccionado y
+hashes, identidad de archivos y destinos efectivos: una divergencia bloquea el hijo
+antes de sus efectos. Acceptance exige una salida nueva, por lo que no reutiliza
+backups preexistentes; las operaciones de archivos usan rutas literales (incluidos
+corchetes), sin interpretación de comodines. No es una garantía contra carreras.
+Son guardas de configuración, no permisos para ejecutar una partida. Los tiempos
+de input, esperas, direcciones y estados nativos de estos scripts permanecen
+versionados en su fuente; no consumen los valores `harness.*` del contrato versus.
 
 Precedencia de los `inputs.*`: la configuración local selecciona los insumos de las
 herramientas host. Los valores equivalentes de `source_layout.regions` en los
