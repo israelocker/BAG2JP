@@ -81,9 +81,9 @@ este barrido no concede por sí solo ninguna disposición semántica.
 | Consumidor/familia | Estado real |
 |---|---|
 | Resolutor y checker de manifiestos | Entregados en `7fefc07` / `28fc1e9` |
-| Workflow/report | S1 entregado: rutas/pins/WSL/jobs y guardas; 101 pruebas dirigidas OK, Goldfish aplicado |
+| Workflow/report | S1 entregado en `46d528c`: rutas/pins/WSL/jobs y guardas; 101 pruebas dirigidas OK, Goldfish aplicado |
 | Audio probe | Clave `tools.audio_probe` y ruta local verificada; requisito solo al buscar audio existente |
-| Harness/PowerShell/captura | Pendientes de análisis semántico y migración |
+| Harness/PowerShell/captura | S3a entregado: driver/batch/wrapper consumen el resolver; 108 tests harness + 113 workflow OK; Goldfish SIN HALLAZGOS BLOQUEANTES |
 | Importadores/perfiles/herramientas de paquetes/instalador | Pendientes por lotes |
 | Bash instalado fijo / bootstrap del harness | Exigen contrato y verificación propios; no migrados |
 
@@ -145,6 +145,102 @@ integridad del inventario acreditan esta unidad, no el código workflow/report W
 Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
 El owner aprobó ejecutar el plan ampliado con «Si continúa» el 2026-11-15.
 Análisis/migración host siguen por lotes; no autoriza partidas ni cambios externos.
+
+### S2a: disposición contextual de la familia del harness
+
+Se trazaron GAME→`paths.experimental_install`, WINSHOT→`tools.winshot_root`,
+CATALOG y carpetas de runs→`paths.work_root`; repo_root sigue derivado. Además de
+`versus_session.py`, hay tres lectores de producción: `discover_strike_id.py`,
+`discover_strike_id_p1.py` y `strike_acceptance_batch.py`, más dos módulos de tests.
+Algunos capturan las rutas al importar: retirar globals sin migrar lectores rompería
+esa API. Los wrappers discover también citan SELECT_ROOTS, ausente del módulo
+actual; es indicio de API legacy, no prueba de desuso ni permiso para borrarlos.
+
+El primer mapa quedó en `2b25d3f`; después se completó la lectura del runner,
+sus tres lectores y tres módulos de pruebas. Disposiciones versionadas por hash,
+con candidatos y excepciones: [auditoría de esta familia](plans/pending/host-configuration-harness-audit.json).
+`versus_navigation.py` sigue revisado parcialmente como dependencia de guards,
+no se declara toda su implementación auditada. La auditoría global de 471 archivos
+continúa incompleta. No se ejecutó ni modificó el código del harness.
+
+Sus direcciones/capacidad de watches/allowlist y gates de revisión no se vuelven
+knobs libres. El catálogo vigente comprueba runtime/grafo/imágenes/evidencia; no
+se inventa un gate automático de hashes de scripts donde hoy solo se reportan como
+procedencia. Las rutas de helpers son relativas a su raíz configurada; los nombres
+de archivos de protocolo no necesitan una clave distinta por cada filename.
+
+Omisión Goldfish de esta continuación S2a: solo análisis/evidencia y nota/digests,
+sin código ejecutable versionado ni política de la lista cerrada; auto-revisión
+documental declarada, no presentada como otra revisión en frío.
+
+### Preparación numérica S3: esquema, no activación del consumidor
+
+Se registraron siete `harness.*` en el TOML común/diccionario, pasando de 24 a
+31 campos: cuatro deadlines (25/35/40/420 segundos, tope 86400) y hold/gap/fade observados y bloqueados
+(100 ms / 350 ms / 1.3 s). Se preservan valores observados en fuentes; ninguno
+se conecta aún a `versus_session.py` ni tiene operación activa asignada.
+Los presupuestos admiten números finitos positivos (no bool/texto, NaN/inf ni
+enteros que desborden la representación flotante). Los tres valores de input son
+política bloqueada: valor común exacto y sin override local. Un valor válido por
+esquema no demuestra por sí solo soporte del timeout por una API de plataforma.
+
+Pruebas: siete RED antes del registro → siete GREEN; suite host dirigida 108 OK,
+discovery de workflow 110 OK y cuatro mutantes muertos por aserción en copias.
+El baseline del harness es 63 tests, todos con fixtures/mocks, sin proceso del juego.
+Primer intento de agruparlos desde `tools/test` dio un fallo de importación
+(`tools` fuera de sys.path): se conservó el log y se corrigió solo el comando,
+con `PYTHONPATH` apuntando al repo; no se relajó ni modificó un test para hacerlo pasar.
+Logs en `_work/configuration/harness-*.log` y `harness-config-mutations/`.
+
+Próximo: migrar la lectura por ejecución y sus consumidores de forma coherente,
+sin global mutable para seleccionar overlay. Los scripts discovery no se usan como
+base del engine: `SELECT_ROOTS` falta y sus flujos no tienen el aislamiento ni la
+grabación de la vía vigente. Conservarlos como legacy hasta tratar sus límites,
+sin borrado, lanzamiento, ampliación de allowlist o aceptación visual implícita.
+Otros budgets/layouts/capturas quedan nombrados como candidatos en la auditoría,
+no registrados ni certificados por haber preparado estos siete.
+
+Goldfish del esquema numérico/auditoría (2026-11-15): dos revisores en frío sobre
+15 entradas congeladas por hash; 0 BLOCKER, 6 SHOULD-FIX, varios NIT. Corregidos:
+tope de 86400 s para presupuestos (antes 1e300 pasaba), aserciones por causa
+exacta, variantes de tipo en la política bloqueada, test unresolved≠missing,
+«calibrado» → «observado y bloqueado» (no hay registro de calibración de hold/gap),
+cobertura indirecta del batch y precedencia CLI `--finish-timeout` > TOML.
+Registrado como riesgo legacy, sin corregir aquí: `run_case` sustituye el
+`subprocess.Popen` global e inyecta fixtures fuera del allowlist; su corrección
+pertenece a S3a. RED 44 subpruebas → GREEN; 3 mutantes nuevos muertos por aserción.
+Registro: `_work/goldfish/harness-config-prep/` (`reviewers.md`, `triage.md`,
+`corrections.sha256.json`). Veredicto de revisor: no es aprobación del
+propietario ni permiso de despliegue.
+
+### S3a: versus session consume la configuración host (entregado)
+
+Driver, batch y wrapper toman rutas y presupuestos del resolver único, por run e
+inmutables. `HarnessSettings` resuelto por `versus-inspect`/`versus-session`;
+juego rol `experimental`, catálogo/runs rol `work`; guardas antes de efectos.
+`Session(run, settings, *, fixtures=...)` con `DECLARED_FIXTURE_ALLOWLIST` y
+`fixtures` de solo lectura; el batch declara fixture y calendario VRAM por sesión,
+sin sustituir `subprocess.Popen`; el entorno heredado sigue filtrado. `--finish-timeout`
+explícito gana al TOML; default del parser = valor resuelto; el wrapper lo reenvía
+solo si está enlazado. `assert_process_safe` se retiró (solo legacy lo usaba).
+
+Evidencia: harness 108 tests OK (antes 97); workflow dirigido 113 OK; discovery de
+workflow 113 OK. Mutantes en copias: 31/31 muertos por aserción (reporte en
+`_work/configuration/versus-session-mutations/`, incluye `provenance.json` con HEAD
+y hashes). `versus_session.py` pasó de CRLF a LF a propósito. Sin partida ni deploy.
+
+Goldfish S3a (2026-11-15): dos revisores en frío sobre 20 entradas congeladas por
+hash; 0 BLOCKER. Hallazgos MENOR corregidos: exit 2 en rechazo de guarda (A1),
+test del sink de presupuesto (A2), reenvío condicionado del wrapper (A3), registro
+de `debug_fixtures` (A4), atribución de consumidores en el diccionario (A5),
+reasignación de `Session.fixtures` (B1), mezcla de evidencia entre sesiones (B2),
+registro de fixture/VRAM armado (B3), mutantes que sobrevivían (B4), `KeyError` por
+`[controller]` ausente y negativa por sesión activa fuera del `try` (B5). DUDAS
+refutadas y documentadas: `versus-inspect` exige el deadline del helper (A6) y el
+guard experimental en la inspección de solo lectura es intencional (B6); nota de
+locale de `[double]` en PowerShell y guard no race-safe (B7). Triaje/respuestas y
+hashes posteriores: `_work/goldfish/versus-session-s3a/`. Veredicto de revisor:
+no es aprobación del propietario ni permiso de despliegue.
 
 
 ## Fuentes vigentes

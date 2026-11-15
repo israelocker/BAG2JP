@@ -5,11 +5,107 @@ tags: ["tools", "evidence"]
 summary: "Historial de Ghidra MCP y soporte PSX/PsyQ; no certifica identificación automática."
 related: ["notes/assets.md", "AGENTS.md"]
 created: "2026-11-06"
-updated: "2026-11-14"
+updated: "2026-11-15"
 doc_kind: evidence
 ---
 
 # Ghidra / PSX / PsyQ — historial
+
+## 20261115-ghidra-standards-recheck — consultas de los auditores documentales
+
+- Tipo: uso acotado reportado por subagentes; sin análisis/instalación ni partidas.
+- Ambos informes conservan MCP `get_program_info()` → `SLPM_862.19`, main PSX JP,
+  SHA-256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  Auditor personajes: `get_function_by_address(0x800125fc)` → función
+  `800125fc..8001262b`, confirma existencia, no semántica/lifecycle. Auditor escenarios:
+  `read_memory(0x800555a8,8)` → `98 00 88 00 a4 00 98 00`; índice u16 1=136,
+  compatible con duración stock citada. No overlay de escenario verificado.
+- Evidencia: `_work/retro/standards-recheck/{characters,stages}.md`; contraste de
+  referencias con fuentes documentales en esos informes. La primaria no presenta
+  esos leads como prueba de ejecución/aceptación ni repite consultas sin pregunta.
+  Auditor workflow omitió MCP por restricción documental y lo declaró; sin efecto
+  sobre el uso efectivo de MCP por los otros auditores y las consultas previas de
+  esta sesión. Captura/FFmpeg/intérprete no ejecutados: ningún cambio de media/código.
+- Dictamen: inconcluso para comportamiento; identidad/bytes acotados, no utilidad
+  universal. Tiempo, retrabajo y ahorro no medidos. Reutilizar mismos inputs y
+  confirmar consumidores en la tarea de implementación, no por esta revisión.
+
+## 20261115-ghidra-retro-standard — contraste documental CAUGHT
+
+- Tipo: uso real acotado para contrastar una afirmación del nuevo estándar.
+- MCP `get_program_info()` confirmó `SLPM_862.19`, main PSX JP, SHA-256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`;
+  `read_memory(address=0x80051897,length=1)` devolvió `4e`, sin gaps. No overlay
+  seleccionado ni cambios de análisis. Version instalada registrada: Ghidra12.1.4.
+- Contraste: inventario Block5 existente y fuente `assets/disc_files/SLPM_862.19`
+  (comparación directa de hash/byte en evidencia `_work/retro/duet-entry35.json`).
+  Demuestra el byte de routing request123→78, no aptitud de un clip ni reproducción.
+- Dictamen: útil para evitar confundir slots BAG1/BAG2 en la norma. Tiempo de
+  preparación/ejecución/retrabajo y ahorro no medidos. No nuevo juego/disassembly:
+  sin parche ni cambio de comportamiento. Reutilizar con el mismo hash/contexto.
+- Consulta posterior del owner sobre distancia: mismo main JP, MCP
+  `read_memory(0x80051918,12)` = `82 82 82 82 82 56 82 82 82 82 82 82` y
+  `read_memory(0x8002ba18,4)` = `17 b6 00 0c` (JAL0x8002d85c original). Contraste
+  con `b1home_pair`/`b1v_home_hook`: el gate admite tabla130, excluye id>=11 e
+  IDs10/14 de personajes; no es filtro de mapa Gas-O. Esto demuestra origen de
+  guard/tabla, no ejecución del hook ni aceptación visual de cada escenario.
+  Tiempo/ahorro no medidos; sin partidas ni cambios de fuente.
+
+## 20261115-ghidra-block5-inventory — ruta CAUGHT BAG2 por rival
+
+- get_program_info: SLPM_862.19, SHA ea5a1668…. read_memory(0x80051897,1)=4e:
+  tabla 0x8005181c manda request123 al slot78 (reconfirma nota F2). read_memory
+  (0x8005168f,1)=00 en este programa, distinto del 70 citado en la nota F2; no se
+  interpreta aquí (posible otro binario/contexto), queda por contrastar.
+- Útil: confirma que ningún rival stock tiene ruta CAUGHT nativa. El formato de 19
+  pistas se midió con motion_codec, no con Ghidra. Tiempo/ahorro no medidos.
+
+## 20261115-ghidra-process-game — identidad original para la toma
+
+- get_program_info primero: SLPM_862.19 JP/main,PSXLE32,1324funciones,
+  SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  read_memory(0x8002d06c,length16) devuelve
+  c0ffbd272400b3af219880003400b7af,sin gaps; proyecto/análisis intactos.
+- Útil como identidad/seamCAUGHT obligatorio, no nuevo matching ni parcheMIPS.
+  Toma real confirma recoveredside2/gf8361/P2anim1 en trace, luego retirada y
+  selector; audio nativo verificado por el grabador, no atribuido a Ghidra.
+  Tiempo/ahorro no medidos. Resultado de toma y conformidad en notes/gaso-import.md.
+
+## 20261115-ghidra-process-audio-adapter — identidad y seam original
+
+- MCP get_program_info confirmó SLPM_862.19 JP/main, PSX LE32,1324funciones,
+  SHA256ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  read_memory(0x8002d06c,length16) sin gaps:
+  c0ffbd272400b3af219880003400b7af. No cambios de análisis ni funciones.
+- Útil para identidad/seam CAUGHT original obligatorio; no prueba de audio Win32.
+  API de host contrastada con docs/ABI previas y ensayos propios independientes;
+  funcmatch/PsyQ/offline disassembly no pertinentes: ningún matching/patchMIPS.
+  Tiempo/ahorro no medidos; siguiente1toma experimental tras host/review.
+
+## 20261114-ghidra-block3-rehit-audio - origen del sonido re-hit en Heat y despachador SPU
+
+- Propósito: comprobar si el modo1 nativo de Heat dispara algún cue SPU en el re-hit que `mode0` (`gaso_caught_can_continue`) pudiera omitir.
+- MCP stdio (`_work/gaso/probe_call.py`, `SLPM_862.19`, sin modificar análisis ni crear funciones):
+  - `get_xrefs_to` sobre `0x8002e478` (`_work/gaso/block2/xrefs-2e478.json`, 28 llamadores en main).
+  - `decompile_function_by_address` sobre `0x800342dc` (`dec-800342dc.c`), `0x8002e2d0`, `0x8002e478`, `0x8003190c`.
+  - `read_memory` sobre `0x80025500` (1024 B, `mem-80025500.json`) y `0x80054fe4` / `0x80031900`.
+- Validación independiente: Capstone sobre las tablas y callbacks de Heat/Gas-O en el volcado RAM `wider-initial-camera-ram.bin` y comparación continua de WAVs (`clamp` vs `r2` bit-idénticos `max_abs_diff = 0` en 367,500 muestras; `clamp_re - r3_re` correlaciona `1.0000` con `slide_diag_1st - clamp_1st` en `mode1` vs `mode1`).
+- Resultado: útil; descartó falta de cues en `mode0` y probó que la diferencia de `r3` es una variante RNG nativa. Tiempo no medido.
+
+## 20261114-ghidra-block2 - correa, intercambio de lados y fever sobre ±870
+
+- Propósito: riesgos del Bloque 2 (ataques/CAUGHT/dueto) con homes ±870.
+- MCP por el puente stdio (`_work/gaso/probe_call.py`, javaw 63424): `get_program_info`
+  → `SLPM_862.19`; `get_xrefs_to` 0x8005F820 (1 PARAM en FUN_8001E0F4), 0x8005F848 (0),
+  0x8002CD48 (llamada en 0x8002D81C, sin función definida); `get_function_by_address`
+  0x8002D818/0x8002AD1C → FUNCTION_NOT_FOUND; `read_memory` 0x8002D500/880,
+  0x8002AA40/512, 0x8002AC40/512 (salidas en `_work/gaso/block2/`).
+- Validación independiente: Capstone sobre los mismos bytes (ver capstone.md).
+- Resultado: útil. El clamp usa ctl+0x28/0x38 con banderas dancer+3 y ctl+0xC; en
+  0x8002ABE4..AD44 hay un intercambio de home/radio entre lados solo para los personajes 10/14.
+  No se crearon funciones ni se modificó el proyecto. Tiempo no medido.
+- Siguiente: el código de fever del overlay 005 no está en el programa principal; el dueto se
+  comprobará en juego.
 
 ## 20261114-ghidra-initial-anchor — offset nativo y referencia READY
 
@@ -2183,3 +2279,177 @@ Propósito: contrato de acceso a clip CAUGHT separado, BAG2 NTSC-J main SLPM_862
 - Dictamen: útil para confirmar identidad y límite de alcance; no diagnostica por sí solo
   la pausa. Sin equivalencia nueva que justifique repetir funcmatch, ni nueva grabación que
   justifique inspección FFmpeg. Tiempo/ahorro no medidos. Pendiente evidencia viva autorizada.
+
+## 20261114-ghidra-block4-selector — 2026-11-14 UTC — retorno al selector Gas-O
+
+- Tipo: consultas MCP de solo lectura con instancia GUI existente; sin cambios de análisis.
+- Ghidra12.1.4; `D:/Dev/Tools/ghidra-mcp-python/python.exe _work/gaso/probe_call.py`:
+  `get_program_info {}`, `read_memory {address:0x8003190c,length:148}` y
+  `decompile_function_by_address {address:0x8001f874}`. Cada conexión pide info primero.
+- Main japonés SLPM_862.19, PSX LE32, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe;
+  sin overlay007 seleccionado en el proyecto. Salidas `block4-*-mcp.json` y
+  `block4-program-info.json` en `_work/gaso/block2/`.
+- Resultado: el loader usa tabla8005d410 y CdRead para cargar recursos. No prueba por
+  sí mismo la invalidación del retrato. La lectura3190c era del contexto CAUGHT previo
+  y no añadió información pertinente al preview: irrelevante para ese defecto.
+- Contraste: regresión host ejecuta callbacks de producción (RED4/6→GREEN12/12);
+  la recarga efectiva y el renderer quedan para la toma WGC autorizada.
+- Dictamen: útil para confirmar binario/costura de carga; inconcluso para el retorno
+  nativo aislado. Tiempo/ahorro no medidos. No funcmatch: no se buscan equivalentes BAG1.
+
+## 20261114-ghidra-block4-capture-identity — 2026-11-14 UTC — ciclo captura/entrada
+
+- Tipo: lectura MCP real con instancia GUI existente, Ghidra12.1.4; sin editar proyecto.
+- Puente `D:/Dev/Tools/ghidra-mcp-python/python.exe _work/gaso/probe_call.py`:
+  get_program_info primero; `read_memory {address:0x8002d4a0,length:48}` y
+  `decompile_function_by_address {address:0x8002d85c}`. Main SLPM_862.19 JP/PSXLE32,
+  SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Evidencia `_work/gaso/block2/lifecycle-entry-seam-mcp.json` y
+  `lifecycle-controller-init-mcp.json`: la inicialización escribe controller+18=-1,
+  un valor reinicializado, no una identidad de carga. Lectura bounded del tramo
+  de adopción de slot conserva instrucciones; no se crean funciones ni overlays.
+- Contraste independiente: regresión host de callbacks reales demuestra aceptación
+  indebida tras cambiar el atacante de la captura; nuevo guard revoca identidad/tablas.
+  No se infiere generación de bytes iguales, reloj de frames ni ownership savestate.
+- Dictamen: útil para descartar el contador de init como generación; evidencia viva
+  de recuperación sigue pendiente. Tiempo/ahorro no medidos. No funcmatch/Capstone
+  nuevo: no se buscan equivalentes ni hay bytes fuera del main que lo requieran.
+
+### Seguimiento de la misma investigación: callers de init
+
+- `get_program_info` primero en cada conexión del mismo puente; `get_xrefs_to`
+ 8002d85c→1caller8002ba18/FUN8002b5bc; 8002b5bc→4callers en8001e0f4
+  (8001e424/430/43c/448). Salidas `lifecycle-{init,pair-init}-xrefs-mcp.json`.
+- Corrección de alcance: xrefs del main no enumeran005 ni prueban un único evento
+  de init en todo el juego; scan/capstone de005 confirma otros12JAL directos.
+  Este nuevo dato evita fundamentar generación únicamente en fase3main.
+- Costura existente8002ba18 se puede investigar sin nuevo layout de memoria;
+  no está implementado un observador de generación. Sin cambios al proyecto,
+  ahorro no medido; el ensayo previo se amplía, no se invalida su lectura de main.
+
+## 20261114-ghidra-native-init-review — observador host, sin editar análisis
+
+- Uso real: puente instalado `D:/Dev/Tools/ghidra-mcp-python/python.exe
+  _work/gaso/probe_call.py`, Ghidra12.1.4 existente. Cada conexión pide
+  `get_program_info` primero; consulta acotada `read_memory
+  {"address":"0x8002ba08","length":32}`. Identidad completa guardada aparte
+  con `get_program_info {}`. No reinicio, instalación ni creación de funciones.
+- Programa main JP `SLPM_862.19`, PSX:LE:32, base80000000/entrada80035d98,
+  SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  Resultado sin gaps: argumentos a0=s2/a1=s1/a2=sp+16 y word0c00b617 del JAL
+  en8002ba18; overlay005 no se presenta como cargado en este programa main.
+- Evidencia `_work/gaso/block2/lifecycle-native-init-review-{mcp,program}.json`.
+  Contraste independiente: fixture host compara word con EXE JP original y
+  sitio opt-in/AOT existente; revisión Goldfish del candidato separada.
+- Dictamen: útil para confirmar la costura exacta de observación; no demuestra
+  recuperación de ownership ni ejecución en partida. Ejecución/preparación y
+  ahorro no medidos. Reusar bytes/xrefs históricos mientras no cambien entradas.
+
+## 20261115-ghidra-slot1-native-empty — origen nativo de empty_raw
+
+- Propósito: autenticar la tupla vacía de slot1 para recuperar ownership CAUGHT
+  tras load sin journal ni MODMEM. Uso real: namespace MCP `tools.ghidra` en Code
+  Mode, `get_program_info` primero (JP `SLPM_862.19`, SHA256 ea5a1668…1efe,
+  1324 funciones). Decompilación de 800125fc/8001262c/800126a4/80031d3c/
+  800319fc/800326d4/80032a40, xrefs de los tres helpers y disassembly acotada de
+  80031d3c (60 instrucciones). Sin crear/renombrar funciones ni comentarios.
+- Hallazgo: los constructores del actor fijan +0x10 = DFS de motions y llenan
+  raw[] con FUN_800125fc (`[size][payload]...` hasta size0; raw[i]=&payload_i).
+  raw[0]=M+4, raw[1]=M+8+size0; payload con primer word 0 da length0/meta0.
+  FUN_800326d4 reubica/extiende y comparte tablas con el compañero, sin escribir
+  +0x10 y conservando raw[0]; FUN_800319fc copia el +0x10 del principal;
+  FUN_80032a40 usa otra estructura (+0xac). Evidencia transcrita
+  `_work/gaso/block2/slot1-recovery-ghidra.json`.
+- Validación independiente: harness host con DFS nativo, 25/25 mutantes muertos
+  por aserción y dos revisores Goldfish que contrastaron la derivación.
+- Dictamen: útil; permitió autenticar `empty_raw` por derivación nativa en vez de
+  journal (sin cambio de MODMEM/cookie). No demuestra comportamiento en partida.
+  Tiempo ~10 min de consultas; ahorro no medido. Respuestas MCP crudas no
+  guardadas: se transcribieron las líneas relevantes.
+
+## 20261115-ghidra-recovery-recording — preparación de toma guard1
+
+- Pregunta: verificar sesión/programa relevantes antes del save/load grabado.
+  MCP get_program_info: SLPM_862.19 JP, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  disassemble_function(address=0x80031d3c,offset=0,limit=24): constructor de
+  actor existente; 24 instrucciones, sin modificación de proyecto/funciones.
+- Contraste: evidencia de derivación DFS del ensayo anterior y host38/91 ya
+  verificados, reutilizados sin repetir. Lectura de main.cpp del framework
+  determina la vía F7 del host; no atribuir esa UI a la función PSX.
+- Resultado: útil para verificar identidad/contexto; no nueva demostración de
+  recuperación ni aceptación en partida. Tiempo de consultas no medido;
+  ahorro no medido. Siguiente: toma con runtime94922aba y gates del grabador.
+
+## 20261115-ghidra-process-audio-feasibility — verificación obligatoria acotada
+
+- MCP get_program_info: SLPM_862.19 JP, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe,
+  1324funciones. disassemble_function(0x8002d06c,offset0,limit8) devuelve
+  FUNCTION_NOT_FOUND: no crear/renombrar función para remediarlo.
+- read_memory(0x8002d06c,length32) sí responde sin gaps; prólogo
+  c0ffbd272400b3af219880003400b7af3c00bfaf3800beaf3000b6af2c00b5af.
+  Corresponde al seam nativo observado para CAUGHT; proyecto/análisis intactos.
+- Útil para identidad/bytes originales y cumplimiento de sesión; no nueva
+  evidencia sobre audio Windows. Esa API se contrastó por SDK/docs oficiales
+  y prueba host aislada, no se atribuye a Ghidra. Tiempo/ahorro no medidos.
+
+## 20261115-ghidra-config-standard — límite entre config host y dato nativo
+
+- Tipo: uso real acotado, solo lectura; Ghidra 12.1.4 / MCP, instancia existente.
+- Consultas exactas: `get_program_info()` primero y
+  `read_memory(address="0x80051897", length=1)` después.
+- Entrada: SLPM_862.19, Japón, ejecutable principal (no overlay), PSX LE32,
+  image_base 0x80000000, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Resultado: identidad correcta, 1324 funciones; byte `4e`, sin gaps. Es el dato
+  nativo citado en la investigación previa de configuración, no una ruta ni un
+  ajuste libre que deba trasladarse al TOML host. Proyecto/análisis intactos.
+- Contraste independiente: coincide con el byte y hash de la investigación
+  anterior resumida en la entrega base. No se infiere significado adicional del
+  byte ni equivalencia de funciones a partir de esta lectura.
+- Dictamen: útil solo para verificar identidad/lectura y el límite de autoridad;
+  irrelevante para demostrar ausencia de hardcodes host (eso exige revisar fuentes).
+- Medición: ejecución, preparación/revisión/retrabajo y referencia no medidos;
+  ahorro no medido. No se abrió otra instancia ni se instaló/configuró nada.
+- Siguiente: conservar el dato bajo autoridad nativa; auditar consumidores host
+  por separado conforme al plan de migración.
+
+## 20261115-ghidra-harness-config — datos de observación frente a ajustes host
+
+- Tipo: uso real acotado, solo lectura; instancia existente, Ghidra 12.1.4 según
+  registro instalado. MCP exacto: `get_program_info()` primero;
+  `read_memory(address="0x8005D3E0", length=4)` después.
+- Programa: SLPM_862.19 Japón, main PSX LE32, base 0x80000000, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Resultado: identidad correcta; lectura `?? ?? ?? ??`, gap 8005d3e0–8005d3e3 por
+  memoria sin inicializar. No es un fallo de MCP ni una lectura de la partida viva.
+- Propósito: delimitar el watch RESULT_STATE del harness respecto a presupuestos
+  de tiempo configurables. El nombre/papel del watch viene de las fuentes y la
+  evidencia previa; esta consulta no prueba su valor ni semántica de runtime.
+- Evidencia: consultas anteriores y auditoría por hash
+  `plans/pending/host-configuration-harness-audit.json`. Contraste independiente:
+  el programa/base/hash coinciden con la referencia original; falta inicialización
+  runtime por diseño, no se inicia una partida para suplirla.
+- Dictamen: inconcluso para estado/valor nativo actual; útil solo para verificar
+  identidad, alcance y límite de la lectura. No justifica convertir direcciones o
+  gates en knobs libres ni afirma utilidad general de Ghidra para rutas host.
+- Medición: ejecución, preparación/revisión/retrabajo y ahorro no medidos.
+- Siguiente: conservar la autoridad nativa y resolver solo budgets/ubicaciones host;
+  no crear ni renombrar funciones, sesiones o datos del proyecto Ghidra.
+
+## 20261115-ghidra-s3a-identity - comprobación de identidad sin lectura nativa
+
+- Tipo: uso real acotado, solo lectura; instancia existente. MCP exacto:
+  `get_program_info()`; sin lectura de memoria ni de funciones.
+- Programa: SLPM_862.19, PSX:LE:32, 1324 funciones, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Propósito: arranque obligatorio del sub-lote S3a (migración de rutas y
+  presupuestos host de `versus_session.py`). El sub-lote no toca direcciones,
+  máscaras, IDs ni gates nativos; por eso no se hizo lectura acotada.
+- Validación independiente: hash y programa coinciden con la entrada
+  20261115-ghidra-harness-config.
+- Dictamen: identidad confirmada; sin utilidad práctica adicional para este
+  sub-lote. Medición: tiempo y ahorro no medidos.
+- Siguiente: lectura acotada solo si un lote posterior toca datos nativos.
