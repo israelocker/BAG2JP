@@ -12,22 +12,46 @@ doc_kind: reference
 
 # Configuración
 
-## Configuración host: especificación aprobada, implementación pendiente
+## Configuración host: base y piloto en curso
 
-El owner eligió «Host primero» y aprobó diseñar configuración común/local,
-cargador y diccionario de datos, y después aprobó la
-[especificación escrita](docs/superpowers/specs/2026-11-15-host-configuration-design.md).
-Los archivos operativos `config/project.toml`/`project.local.toml` y el cargador
-**aún no existen**; las rutas actuales siguen en sus consumidores/documentación.
-No confundir esta propuesta con settings vivos ni con datos nativos de perfiles.
-Siguiente: revisión del [plan de base/piloto](plans/pending/host-configuration-foundation.md)
-y elección de método antes de código. Primer lote: resolver/diccionario y checker
-de manifiestos de lectura; workflow/harness/captura/perfiles siguen en roadmap, no
-migrados por crear TOML. El script Bash instalado tiene root fijo y requiere su
-lote explícito; no se da por configurable cambiando solo Python.
-Omisión Goldfish de esta unidad documental: solo spec/plan y sistema de referencia, fuera
-de la lista cerrada; auto-revisión de alcance, tipos/unidades, precedencia,
-bootstrap, permisos y preservación de perfiles/CLI, no prueba de implementación.
+El owner eligió «Host primero», aprobó el diseño común/local + cargador +
+diccionario, la [especificación escrita](docs/superpowers/specs/2026-11-15-host-configuration-design.md)
+y el [plan de base/piloto](plans/archive/host-configuration-foundation.md), y pidió
+ejecutarlo directamente aquí.
+
+Estado real (15-11): existen `config/project.toml`, `config/project.local.example.toml`
+y el local ignorado con 13 valores verificados; `tools/workflow/project_config.py`
+resuelve y valida la configuración, y `docs/data-dictionary.md` documenta cada campo
+con su consumidor real. `tools/bag1import/check_payload_manifest.py` ya deriva sus
+cuatro copias de la configuración (4/4 OK, exit 0 en esta máquina) sin perder
+`--package` explícito ni los códigos 0/1/2. Suites: 62 pruebas host en verde.
+Workflow, harness, captura, importadores y perfiles **siguen sin migrar**: son
+lotes posteriores del roadmap, no consecuencia de crear TOML. El script Bash
+instalado tiene root y toolchain fijos y requiere su propio lote.
+
+No confundir esta base con settings vivos ni con datos nativos de perfiles.
+`repo_root` no se configura; el `.gitignore` solo cubre el local por defecto, no
+un `--local-config` alternativo. La configuración no demuestra la identidad de la
+instalación estable ni autoriza operaciones, despliegues o partidas. `inspect` no
+exige discos ni herramientas; cada operación futura exigirá solo sus claves.
+
+Goldfish de dos rondas, ambas **CON HALLAZGOS** y aplicadas:
+
+1. Tareas 1-2 (`_work/goldfish/host-config-foundation/`): guardas de
+   estable/prefijo/destino vacío sin ejercitar, `_is_within` roto con raíz de
+   unidad y exportación sin el archivo usado. Corregidos con casos nuevos y
+   cuatro mutantes muertos.
+2. Tareas 3-5 (`_work/goldfish/host-config-pilot/`): el diccionario declaraba
+   «pendiente» un consumidor ya migrado y su propio test lo exigía; `check()`
+   abortaba toda la ejecución con un manifiesto TOML inválido; faltaba columna de
+   operaciones, comparación exacta de unidades y controles de rutas de máquina en
+   el TOML común y la plantilla. Corregidos con tres mutantes muertos más.
+
+Límites declarados: identidad de la instalación estable, symlink roto en el local
+por defecto, `--local-config` alternativo no cubierto por `.gitignore`, el CLI de
+pruebas lee el TOML real del repo a propósito y `wsl.distribution` sin charset
+(refutado). Revisor: no es aprobación del propietario ni permiso de despliegue.
+
 
 ## Fuentes vigentes
 
