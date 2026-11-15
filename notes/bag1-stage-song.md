@@ -1,12 +1,12 @@
 ---
 id: bag1-stage-song-heat
-title: "Escenarios y canciones BAG1: Heat y Strike"
+title: "Escenarios y canciones BAG1: contrato compartido y evidencia"
 tags: ["bag1", "heat", "stage", "song"]
-summary: "Receta compartida Heat/Strike, fuentes JP, audio y evidencia delimitada; campaña y escucha pendientes."
+summary: "Checklist por fases: cámaras, recursos, eventos por puntaje, props, render y audio; evidencia Heat/Strike/Gas-O sin aceptación universal."
 related: ["notes/bag1-character.md", "notes/character-pipeline.md", "notes/character-import-testing.md"]
 created: "2026-10-30"
-updated: "2026-11-06"
-edited: "2026-11-06"
+updated: "2026-11-15"
+edited: "2026-11-15"
 doc_kind: reference
 ---
 
@@ -35,6 +35,12 @@ doc_kind: reference
    El reporte conserva `experimental=true`; su texto fijo «stock sound bank» es
    obsoleto cuando `native_sfx_bank0=true`: comprobar bytes, no ese texto.
 4. Revisar referencias externas/CLUT/UV, cámara, efectos, luces y lista vacía.
+   Completar el [contrato por fases](#contrato-y-checklist-de-aceptación-por-escenario)
+   antes de declarar importación completa; los valores del ejemplo Strike no son
+   parámetros universales ni una autorización de usar cámaras BAG2 en otro mapa.
+   **Requisito obligatorio:** identificar e importar las interacciones y eventos
+   del escenario que avanzan con el puntaje (`level` vs `prev_level`); no basta
+   con la geometría estática ni la pista de audio.
    `test_stage_port.py` comprueba estructura, banco0 y preservación del DBI Heat;
    la prueba aritmética de sprites no demuestra fidelidad GTE/cámara en juego.
 5. Integrar candidato como fila `kind=3` conservando filas aceptadas:
@@ -77,7 +83,381 @@ Las partidas Strike anteriores al port de escenario usaban **Heat BAG2** como
 escenario/canción. No prueban Strike BAG1. Los candidatos visuales iniciales
 conservaban audio/SFX BAG2; fueron sustituidos por las revisiones descritas abajo.
 
+## Contrato y checklist de aceptación por escenario
+
+Detalle incorporado el15-11 al contrastar casos Heat/Strike/Gas-O. Es requisito
+documental de cada importación, no afirmación de cobertura ni un nuevo conversor.
+Guardar esta ficha en la nota/perfil **existente** del escenario, sin crear otra
+guía paralela. Cada fila debe declarar **aplica / no aplica con evidencia /
+desconocido** y distinguir requisito, implementación, evidencia nativa, test host,
+prueba en juego y conformidad del owner, con hashes/revisión y límites. Un caso
+aceptado no rellena celdas de otro escenario/región/modo.
+
+### Identidad, formato y geometría
+
+- Identificar juego, región/disco, ID, módulo/base, hashes, callbacks y acceso
+  nativo campaña/VS por variante. Layout normal, especial o jefe no son sinónimos.
+  Robo-Z gigante/helicóptero y disponibilidad VS siguen preguntas del owner por
+  verificar en Gas-O; no inventar acceso, desbloquear mapas ni certificar campaña
+  por una prueba VS/Ending View.
+- Mapear miembros, orden/cursor del loader, tipos de nodos, instancias/referencias,
+  transforms, colas, chart, bancos de cámara y lista de animaciones. No truncar cola
+  ni vaciar animaciones porque el mapa estático ya aparezca. Justificar conservación
+  stock/lista vacía y cualquier recurso no interpretado; son límites, no equivalencia.
+- Registrar unidades y escala efectiva de escenario/props/actores frente a cámara.
+  Contrastar transformaciones y render nativo; ×1.5, flattening y nodos de un ejemplo
+  no se aplican por analogía. Si dos notas discrepan, identificar revisiones/inputs
+  antes de diagnosticar un defecto del candidato actual.
+
+### Cámaras: posición, trayectoria y transiciones son comprobaciones distintas
+
+| Fase aplicable | Qué debe quedar inventariado y revisado |
+|---|---|
+| Presentación → READY → GO | Banco, disparador, trayectoria completa, encuadre y enlace al combate |
+| Baile/combate | Bancos/controlador, movimientos y cambios de plano con actores y entorno activos |
+| Entrada/solo/fever/salida | Selección real de pistas, duración/ritmo y continuidad al entrar y volver |
+| Final y retorno | Cámara durante poses/resultados y salida sin heredar estado indebido |
+
+Por fila registrar formato/consumidor, claves, ojo/objetivo cuando corresponda,
+tiempo nativo, ritmo, duración, interpolación y condiciones de cambio. No asumir
+que los últimos tres componentes son ángulos: en el banco Gas-O comprobado son
+objetivo xyz. Antes de transformar, verificar tamaño, rangos y preservación de
+datos que no deben cambiar. Al adaptar distancia, hacerlo respecto al objetivo
+con la convención demostrada, no escalando seis valores a ciegas.
+
+Comparar recorrido completo y enlaces con instantes/cámara equivalentes; un buen
+fotograma o una fórmula host no prueban fidelidad de movimiento/GTE. Registrar
+distancia/velocidad/tramos estáticos como adaptaciones **solo donde fueron
+aprobadas**; conservar la adaptación Gas-O ya aceptada sin convertirla en regla
+universal ni revocarla para imponer exactitud temporal nueva. Otros desacuerdos
+de fidelidad quedan pendientes de decisión, no se resuelven copiando cam95.
+Alcance concreto Gas-O: [Bloque3 aceptado](gaso-import.md#bloque-3-escenario-hud-y-audio-re-hit-de-heat-2026-11-14-aceptado-por-el-propietario),
+toma `block3-stage-c`; allí constan payload/runtime, recorrido del intro y límites
+de temporización/ventilador. Esa aceptación acotada no certifica todas las pistas.
+
+### Texturas, recursos dinámicos y render
+
+- Trazar miembro→descriptor→imagen/CLUT/tpage/UV, incluidos atlas comunes y sprites;
+  un TIM local no necesariamente contiene todas las dependencias. Verificar bpp,
+  flags reales, coordenadas, ocupación VRAM y consumidores/MoveImage antes de retarget.
+- Revisar uploads/copias y paletas animadas durante las fases relevantes, con ambos
+  actores y mods aplicables. Separar simulación estática de VRAM observada; una
+  imagen rara no demuestra descarga/corrupción de texturas. Un negativo solo cubre
+  los recursos/rangos inspeccionados, no los comprimidos o indirectos omitidos.
+- Distinguir culling de pantalla, profundidad/GTE, clipping, ordenación OT y VRAM.
+  Comparar cámara/fase/tiempo equivalentes y revisar todo el trayecto, incluidas
+  caras tardías. Para una corrección respaldada, conservar materiales/transforms
+  y superficies ajenas; regenerar el inventario del **candidato**. No subdividir
+  todas las caras ni introducir bias global por el arreglo local del cartel GAS.
+  Mantener la mejora de estructuras Strike aplazada; este estándar no la reactiva.
+- Separar luces de escenario y actor; documentar estado/objetivo, interpolación,
+  reloj y accesos indexados. No reponer el override facial Strike rechazado.
+  Para partículas/sprites: emisor, trigger, lifetime, recursos/mezcla, ABI y proyección
+  deben estar identificados; revisar aparición, evolución y retirada. Tests
+  aritméticos aislados no prueban render integrado ni autorizan forzar efectos.
+
+### Entorno por puntuación y props
+
+Aplicar el contrato de la sección siguiente, ya obligatorio: para cada estado o
+efecto anotar fuente de puntuación/actor(es), umbrales nativos, adaptación BAG2
+aprobada, condición, callback, recursos y resultado visible esperado. Probar antes,
+en y después de cada transición pertinente; los umbrales Heat o best-score Gas-O
+no son universales. Nivel correcto en RAM no demuestra que ocurrió cada efecto.
+
+Comprobar identidad/residencia y variante antes del shim; no afectar el mapa stock
+de la misma casilla. Demostrar orden productor→update→prev conforme al consumidor
+nativo, no imponer un orden por la descripción de otro mapa. Cubrir primer beat,
+fin, reset/revancha y negativos stock/otra entrada/sin shim donde aplique.
+
+Por prop dinámico registrar inicialización, estado/transform, reloj/delta,
+disparadores, topes/wrap y salida. Probar todas las ramas de accesos reubicados y
+contrastar original/candidato en intérprete cuando sea la costura adecuada: «cero
+referencias sin mapear» no prueba LUI/globals en otra rama. El ventilador Gas-O
+enseñó ese proceso; sus divisores/nodos no son estándar para otros props. Velocidad
+en RAM y cadencia visual requieren evidencia distinta; declarar lo que no se pudo ver.
+
+### Música, SFX, opciones y flujo completo
+
+- Por región/opción registrar identidad de canción, archivo/canal/extents, hashes,
+  tabla nativa de duración, chart/arranque/final y edición CD aprobada. Duración de
+  WAV/FLAC no equivale al fin lógico de batalla; 44100Hz no acredita origen CD.
+  No elegir tema por nombre de carpeta ni copiar cortes/fades de otro escenario.
+- Por SFX identificar emisor/evento→cue→banco/muestra, tono/tiempo y reproducción
+  real junto a música, ambos actores y fever. Separar bytes, disparo y escucha
+  humana. La frase fija de un reporte no prevalece sobre el banco efectivo; copiar
+  un banco no prueba que se use ni que sus recursos estén en el paquete activo.
+- Separar versión del personaje por lado, región global de modelos, región global
+  de escenarios y opción musical existente: [autoridad regional](regional.md).
+  Probar selección/carga real y vuelta a stock; variante ausente no equivale a
+  variante idéntica. No añadir un selector ni inferir estado vivo del default.
+- Para el layout probado revisar P1/P2, mixtos/opuestos y parejas aplicables,
+  home/leash/centrado, zoom y cámara por fase. La implementación BAG1 común y sus
+  exclusiones están en el [pipeline](character-pipeline.md); no imponer ±870 ni
+  separación fija de pantalla a encuentros especiales sin verificar sus gates.
+- Exigir canción/fever/final/retorno del flujo aplicable y [grabación/revisión](character-import-testing.md).
+  Campaña, VS y Ending View conservan evidencia y alcances separados. No deducir
+  aceptación auditiva, online o de todos los niveles de una partida terminada.
+  Toda prueba nueva conserva autorización, ajustes/tarjetas y aceptación del owner.
+
+## Requisito obligatorio: eventos e interacciones del escenario según el puntaje (2026-11-06)
+
+- **Regla general de importación de escenarios BAG1 a BAG2:**
+  Al importar cualquier escenario de BAG1 a BAG2 no basta con portar la geometría 3D, texturas, cámaras y pista de audio. Los escenarios de BAG1 son interactivos y dinámicos: evolucionan con eventos visuales y ambientales que se disparan según el avance de la puntuación de los jugadores (por ejemplo, en el escenario de Heat, la rotura progresiva de paneles y ventanas desde el interior en llamas hacia la vista nocturna de la ciudad al alcanzar 15.000 y 45.000 puntos; en Strike, el avance progresivo de luces, elementos mecánicos y dinamismo del entorno conforme sube el puntaje).
+- **Lógica nativa en BAG1:**
+  En BAG1, la función de actualización del escenario (`update`, e.g. `0x801DDC60` en Strike JP, `FUN_801d...` en Heat) compara en cada ciclo el nivel de puntuación actual (`level`, en Strike JP `0x8006F638`, en Heat `0x80068714`) frente al nivel previo (`prev_level`, en Strike JP `0x8006EACC`, en Heat `0x800979D0`). Si `level > prev_level`, se activan los eventos de transformación del entorno correspondientes al nuevo nivel.
+- **Adaptación requerida en BAG2JP:**
+  El motor de BAG2 calcula el nivel de baile (`0x8005141C`) con sus propias tablas y umbrales. La receta histórica siguiente describe las costuras Heat/Strike; cada escenario debe demostrar su propio contrato y orden de consumo, no copiar esas globales sin verificar. Para que el escenario importado reaccione, es imprescindible:
+  1. Que `b1s_vblank` (`bag2jp_bag1_stage.c`) adapte la puntuación de BAG2 al formato de nivel esperado por el escenario BAG1 y lo escriba en el shim de comunicación (`B1S_SHIM + 8`).
+  2. Que el guard del escenario en `b1s_vblank` no descarte el escenario (p. ej. `psx_mod_read_byte(stage) > 1` descarta otros escenarios que no sean 0 o 1).
+  3. Que el DBI o trampolín invoque el `update` nativo y gestione `level`/`prev_level` con el orden demostrado para ese escenario (en el shim histórico: `+8`/`+9`). No acreditar todos los efectos por observar solo esos dos bytes.
+- **Incidencia observada en Strike BAG1 (revisión 2026-11-06):**
+  Durante la prueba en vivo de duelo ordenado (`_work/versus-runs/20261106T043419201749Z-ordered-heat-heat-strike-strike`), el propietario observó y reportó: *«el escenario de strike no esta avanzando, recuerda que mientras mas puntaje haces el escenario va teniendo eventos, lo mismo paso con la importación del escenario de heat, se habia importado bien, pero faltaba la interacción del escenario cuando iba subiendo su puntaje, ponlo en una nota que cuando importas los escenarios de bag1 a bag2 tambien tienes que importar esas interacciones del escenario con el puntaje»*.
+  El escenario de Strike cargó su geometría y música, pero está estático frente a la puntuación. Esta interacción con el puntaje queda registrada como requisito mandatorio pendiente de implementación para Strike y para todo futuro escenario BAG1.
+
+- **Incidencia resuelta: Pasillos laterales y celdas ausentes (2026-11-06):**
+  - Observación: En el modelo original de BAG1 (`ST_STRI.DFS` archivo 5, 44 huesos), los huesos 0 a 39 utilizaban 10 mallas maestras (tipo 1) en Z=+29607 y 30 referencias relativas (tipo 2) a Z=-29589, -9857 y +9875 para instanciar los pasillos a lo largo de Z. La explicación inicial atribuyó las secciones ausentes a una falta global de soporte tipo2 en BAG2. **Conclusión retirada:** la lectura posterior de `0x80022660` contiene `case 2` (véase «Prueba pendiente: estructuras laterales durante solos»). El éxito de flattening en ese candidato no demuestra tal limitación universal ni resuelve los huecos/culling posteriores.
+  - Solución: Se implementó `flatten_type2=True` en `tools/bag1import/model_bag1_to_bag2.py` y se configuró en `tools/bag1import/profiles/stages/strike.json`. Esto expande cada nodo tipo 2 en una malla independiente tipo 1 con su propia copia de geometría.
+  - Validación: Reempaquetado del DFS de Strike (334.816 bytes, 44 nodos tipo 1), actualización de payload `bag1_alt.bin`, compilación y prueba en vivo con captura de pantalla (`strike-stage-flattened-run-v6`). Los pasillos, las rejas de las celdas de la prisión, el suelo continuo y las luces del techo ahora se renderizan perfectamente en ambos lados flanqueando a los bailarines.
+
 ## Strike: audio profile candidate (2026-11-06)
+
+### Prueba pendiente: estructuras laterales durante solos
+
+- El propietario confirmó que el escenario funciona en la prueba en vivo con
+  autoplay, pero observó desaparición/reaparición de estructuras laterales durante
+  cámaras de solo; indica que también ocurría en BAG1. No demuestra descarga de texturas.
+- Autorizó una prueba A/B temporal en experimental: identificar la estructura y
+  la condición de descarte, evitar solo ese descarte conservando límites seguros,
+  comparar el mismo solo con/sin cambio, artefactos y rendimiento. No mover geometría
+   ni aumentar memoria para esta prueba. El candidato siguiente es experimental.
+- MCP recuperado con el cliente local instalado, sin reiniciar Ghidra ni cambiar
+  configuración: `20261106-ghidra-008` en `notes/tool-evidence/ghidra-psx-psyq.md`.
+  `get_program_info` confirmó ejecutable JP y hash; juego preservado.
+- La lectura nueva de `0x80022660` incluye `case 2`: el éxito del flattening no
+  demuestra que BAG2 carezca globalmente de soporte tipo2, como se afirmó antes.
+- Siguiente: trazar dibujado por fotograma, reproducir el solo y contrastar culling
+  frente a clipping/orden/VRAM antes de editar. A/B todavía no ejecutada.
+- Ensayo `20261106-ghidra-009`: excluidos render de personajes (`0x8002c404`),
+  inicialización (`0x8003318c`), cámara, texto y entradas como condiciones del
+  descarte buscado. Extracción Capstone complementaria en
+   [su registro](tool-evidence/capstone.md); no identifica aún el render del escenario.
+
+- Avance posterior `20261106-ghidra-010` / `20261106-capstone-002`: lectura MCP
+  de `0x80030458` y contraste exacto de 2048 bytes con el ejecutable JP identifican
+  el bucle real de visibilidad por grupo. El descarte por posición proyectada sigue
+  a comprobaciones independientes de profundidad y flags GTE.
+- Fixture reversible `bag2jp_stage_visibility_test.h`: sustituye únicamente
+  `0x80030590: 0243001b` por `0800c175` (salto a aceptación `0x800305d4`),
+  con seis palabras de guarda y restauración solo de la modificación propia.
+  No evita los rechazos de profundidad `0x80030578` ni GTE `0x80030588`.
+  Desactivado salvo variable `BAG2JP_TEST_STAGE_VISIBILITY=1`; archivo temporal
+  `bag2jp_stage_visibility.mode` alterna 0/1 únicamente con Strike BAG1 cargado.
+- Prueba host rojo→verde y regresión audio: dos tests pasan mediante
+  `py -3.13 -m unittest tools.test.test_stage_visibility_fixture tools.test.test_bag1_stage_audio`.
+  Build de dos jobs: `_work/workflow/20261106T091234997208Z-strike-visibility-fixture`;
+  exe experimental SHA256 `55673109f093a71f37b94c55c37fcb98f10a606e25cd9d67655ca6bca0516254`.
+  Payload y estable sin cambios; exe previo respaldado en
+  `_work/stage_import/strike/visibility-build-backup/BAG2JP.exe`.
+- Calibración visual del nuevo runtime revisada en
+  `_work/versus-runs/20261106T091409672509Z-strike-visibility-calibration`;
+  cinco imágenes vinculadas al catálogo. Restauración verificada de settings,
+  controles, estado de mods y 21 saves. A/B mediante `_work/strike_visibility_ab.py`
+  completada en `_work/versus-runs/20261106T091810099713Z-strike-visibility-ab`.
+- Resultado A/B: el log confirma aplicación (`result=1`) y restauración (`result=2`),
+  pero **comparación visual inválida**: Start no congeló Fever. Las fases avanzaron
+  de1/5/6 a1/7/0 y1/7/3; `ab-compact.png` muestra cámaras/posturas diferentes.
+  No acredita mejora, regresión ni causalidad del descarte. Duración total257,51s;
+  ajustes/controles/mods y21 saves restaurados con hashes verificados; archivo
+  temporal eliminado por el driver. Fixture permanece desactivado por defecto.
+- Próximo paso: obtener captura comparable de la misma cámara/fotograma mediante
+  un control de pausa o repetición verificado antes de repetir A/B. No repetir el
+  intento con Start en Fever ni tratar éxito del harness como aceptación visual.
+- Validación humana posterior: `_work/versus-runs/20261106T092907543033Z-strike-live-autoplay`,
+  Player vs Player/autoplay ambos, Strike BAG1, descarte original activo (sin bypass).
+  El propietario confirma que persisten los huecos visuales y aporta seis imágenes;
+  no hay aceptación visual. Las imágenes no distinguen por sí solas descarte,
+  clipping, orden de polígonos o texturas. Esta partida no evalúa el bypass.
+  Cierre del harness460,102s; restauración verificada de controles/settings/mods y21 saves.
+
+### Incidencia separada: pose durante la presentación inicial
+
+- Auditoría posterior del pecho (solo lectura):
+  `_work/stage_import/strike/current-chest-audit.json`, script
+  `_work/audit_current_strike_chest.py`. Payload instalado/canónico idénticos,
+  SHA256 `58f25584e6850dd37956802c0e5b2299d7aefcceac1a28750d4cc3aab08689e9`.
+  Las dos llamadas de copia `DBI+12+0x2358/0x23d4` siguen anuladas en73/74/145/146.
+  Modelos109/110/181/182 y TIM de los cuatro packs idénticos al backup del ensayo
+  histórico del pecho (`chest_audit/candidate/runtime-before`); cambios en DBI A
+  y bancos SEDT. No respalda pérdida del parche ni sustitución del modelo/textura.
+- `_work/stage_import/strike/vram-rectangle-audit.json`: sin solapamientos directos
+  entre rectángulos TIM estáticos del escenario209 y pack73. No demuestra ausencia
+  de relocación/copia/animación de paletas durante ejecución. La hoja histórica
+  `chest_audit/chest-before-after.png` muestra corrección del atlas/emblema, no una
+  malla de armadura añadida. La discrepancia visual reportada sigue abierta.
+- Iniciada captura `_work/strike_stage_chest_vram_probe.py` usando debug existente,
+  cuatro dumps6000/7200/8400/9600 con confirmación en log de esta partida antes de
+  copiarlos. Sin cambio de assets ni bypass; comparación de atlas/paletas pendiente.
+- Resultado de esa captura: run `20261106T095426567529Z-strike-stage-chest-vram`,
+  cuatro dumps confirmados, cierre171,975s/restauración21 saves y ajustes verificada.
+  `chest-vram-comparison.json` y `chest-vram-phase-summary.json`: f6000 es anterior
+  a carga de Strike (último trace ch0, fase377/380/0), no evidencia de corrupción.
+  En f7200/8400/9600 ambos atlas tienen cero píxeles distintos; CLUTs exactas en
+  7200/9600. En8400 difieren30 palabras de CLUT del TIM4; TIM5 exacto. No se observan
+  las copias destructivas de360 palabras. Pendiente atribuir la diferencia de paleta,
+  no asumir corrupción ni aceptación visual. Captura final oscura dice Dance Viewer:
+  no tratar este cierre como aceptación de canción/retorno.
+- El propietario propone Dance View para comparar pose por pose; se adopta como
+  siguiente aislamiento de pecho/presentación. Boot del probe histórico falló por
+  guard que exigía `strike_p1/p2=bag2` cuando ambos ya son bag1; preparación previa
+  al try dejó ajustes temporales, restaurados manualmente desde
+  `viewer-run/20261106T045814/baseline`, hashes originales verificados/sin juego abierto.
+  Wrapper `_work/strike_viewer_current.py` acepta bag1 o bag2 sin modificar el script
+  histórico; segundo boot iniciado. No afirmar visor abierto hasta resultado.
+- Segundo boot confirmado: Dance View PID19820, evidencia
+  `_work/character_import/strike/viewer-run/20261106T045944`, sesión en
+  `_work/character_import/strike/viewer-session.json`. Selección Down/S/S llega
+  a Strike BAG1; clip0 confirmado visualmente como NEUTRAL, cámara0/speed30.
+  `clip-0-1793959289949833300/review-small.png` muestra el emblema S visible.
+  No prueba que todas las poses/materiales estén correctos ni explica intermitencia.
+  Mantener sesión abierta para revisión; ajustes temporales aún pendientes de
+  restaurar mediante `py -3.13 _work/strike_viewer_current.py close` tras coordinar
+  con el propietario. No restaurar bajo proceso activo ni confundir salida de boot
+  con cierre del juego. No modificación de modelos/animaciones/runtime en este paso.
+- Aclaración posterior del propietario (2026-11-06): la protección del pecho falla
+  **sin ninguna pose seleccionada**, no durante la reproducción de NEUTRAL. Captura
+  fresca `probe-1793959590516897500.png` en el mismo directorio; watch f024281:
+  root19, mode4, viewerFFFF. Comparar FFFF frente a clip0 sin cambiar cámara/costume;
+  el éxito visual de NEUTRAL no acepta el estado sin selección.
+- Nueva incidencia autorizada: Dance View con Strike BAG1 carga el escenario BAG1
+  pero el propietario escucha la canción Strike BAG2; debe usar también la canción
+  BAG1. El log de la sesión solo contiene `activate` y ningún `song ...strike_game`.
+  `b1m_filter` exige extensión BUST2_01, sector/canal del perfil y shim/modelo
+  importado; todavía no se identifica cuál falla en el visor. No ampliar canales ni
+  sustituir audio globalmente sin observar esas entradas. La sesión PID19820 sigue
+  abierta; coordinar cierre antes de reconstruir/desplegar instrumentación.
+- Continuación verificada: PID19820 cerrado con restauración de ajustes/saves.
+  Diagnóstico opt-in `BAG2JP_TEST_VIEWER_AUDIO=1` (32 combinaciones como máximo)
+  en `bag2jp_bag1_stage.c`: run `viewer-run/20261106T051542` muestra modelo ID1,
+  shim correcto, XA37083/canal1 dentro de37082..64242, pero perfil nulo porque el
+  root del visor es **0x19**, no **0x13**. Los watches imprimen hexadecimal; no
+  confundir `19` con el root decimal19 del combate. Corrección mínima permite
+  root0x19 SOLO con mode4 y conserva shim/modelo/ID/canal/extensión existentes.
+- Regresión del audio: fallo de aserción PCM al reproducir root0x19/mode4 antes
+  de corregir, luego dos tests audio/visibilidad verdes (3,855s). Primer intento
+  de test diagnóstico falló por símbolo ausente; stub produjo después la aserción
+  esperada, antes de implementación. Revisión contra backup de esta fase sin
+  cambios ajenos. Consumidores compartidos: filtro, duración y fixture de
+  visibilidad (este último sigue opt-in/off; no se acepta el bypass previo).
+- Build `20261106T101904477460Z-strike-viewer-bag1-song` pasó en28,492s;
+  exe experimental SHA256 `f59c6809b459f3601d26e3a4a938c0b557a7baca700380fa01cd94fca4d614b3`.
+  Nueva sesión PID20508/run `viewer-run/20261106T052003`: log confirma perfil1,
+  apertura `strike_game.flac` y duración136→129s. Aceptación auditiva humana
+  pendiente; no afirmar canción completa/fin/retorno ni todos los modos aceptados.
+- Pecho reproducido sin selección (`viewerFFFF`) en
+  `viewer-run/20261106T051542/probe-1793960292235549000.png`; NEUTRAL en
+  `viewer-run/20261106T052003/clip-0-1793960489006315100/01.png` sí muestra S.
+  Comparación CPU-VRAM6000/7200 del primer run: ambos atlas y ambas CLUTs
+  exactamente iguales a los TIM BAG1, cero copias destructivas360words
+  (`chest-vram-comparison.json`). No prueba todos los frames ni determina causa
+  geométrica; no reaplicar parche TIM histórico. Se conserva RAM6000 para trazar
+  estado/bind transforms. Intento posterior `clip0` falló al salir el visor a
+  root0x21; no se trató como captura NEUTRAL válida. Cierre/restauración verificados.
+- La sesión de ese ensayo PID20508 quedó abierta para escucha y comparación, con ajustes
+  temporales/copias de tarjetas. Cerrar mediante
+  `py -3.13 _work/strike_viewer_audio_probe.py close` tras coordinar; no restaurar
+  bajo proceso activo. Véase la continuación de referencia nativa abajo.
+- Continuación 2026-11-06: PID20508 ya había salido al retomar. Ausencia de
+  BAG2JP comprobada; `_work/restore_closed_strike_viewer.py` preservó logs finales
+  y restauró ajustes y hashes de partidas originales. El RAM6000 es solo2MB;
+  contiene player pointer `0x8025C3F8`, fuera del volcado. No permite diagnosticar
+  sus transformaciones (`ram-inventory.json`, Ghidra014).
+- Referencia BAG1, tras corrección del propietario: cargar explícitamente
+  Options → Memory Card → Load Data → YES; captura `LOAD OK!`
+  `native-combat-runs/20261106T053152/view-1793961416449012300.png`.
+  Antes de cargar, Dance View estaba bloqueado: el intento anterior acabó en
+  selección de1P y no constituye evidencia del visor. Después de cargar, abrir
+  Dance View y seleccionar Strike/A. Sin seleccionar pose, **también falta la S**
+  en el pecho (`view-1793961574554742900.png`, crop conservado); con NEUTRAL
+  sí aparece (`view-1793961614670690400.png`). Comparación inspeccionada:
+  `unselected-vs-neutral.png` en ese mismo directorio. Es evidencia del runtime
+  BAG1 de referencia, no una nueva captura de hardware PS1 ni causa geométrica
+  demostrada. No cambiar textura/modelo para corregir una supuesta regresión
+  del port a partir de este caso.
+- Decisión pendiente: conservar este estado nativo sin pose o autorizar una
+  desviación visual deliberada para mostrar siempre la protección. Sin cambios
+  de assets/código en esta continuación. Referencia PID41832 queda abierta para
+  revisión; journal `native-combat-session.json`, cierre/restauración mediante
+  `py -3.13 _work/character_import/strike/native_combat_probe.py close` cuando
+  termine el propietario. Música del candidato BAG2 sigue pendiente de escucha;
+  agujeros durante solos y pose inicial intermitente siguen independientes.
+- Decisión del propietario: en BAG2 la protección debe verse también parado
+  (sin pose, visor `FFFF`), sin forzar NEUTRAL ni cambiar bailes.
+  Diagnóstico 2026-11-06 (sin cambios de assets/runtime aceptados):
+  - Volcados 8 MB (opt-in `BAG2JP_RAM_DUMP_SIZE=8mb`, exe experimental
+    `aee1a47c…`): `viewer-run/20261106T054637` (sin pose = WAIT slot71) y
+    `20261106T055110` (NEUTRAL). Mismos nodos con matriz válida en ambos
+    estados; se descarta la hipótesis de matrices nulas.
+  - Los paquetes GT3 de la placa (tpage 0x1B, CLUT 0x3C) se generan en ambos
+    estados con coordenadas de pantalla actualizadas: la parte inferior está en
+    el nodo1 y la zona de la S en los nodos 9/10. Los emisores (`80027fc8`…,
+    Capstone sobre RAM) ordenan cada triángulo en la OT por la suma de z de dos
+    vértices: el orden es por polígono, sin z-buffer.
+  - WAIT tiene un ciclo de respiración exacto de 88 frames: pelvis (b0) de -2,1°
+    a -16,8° en x, pecho (b1) de -0,4° a +11,6°, cuello (b8) de -0,3° a +8,6°
+    (`run_strike_wait_cycle.py`, run `20261106T061013`). La S aparece y
+    desaparece según la fase del ciclo; la ventana exacta de fase no está
+    resuelta.
+  - Se comparó con el WAIT de un personaje BAG2 de serie (ch8, run
+    `20261106T061818/stock-wait-2`, `_work/compare_wait_breathing.py`). La
+    amplitud de pelvis, pecho y cuello es **igual** a la de Strike; solo cambia el ritmo:
+    Strike tiene 45 frames con paso 2 y el de serie 55 frames con paso 3 (≈2× más lento). Esto
+    contradice la hipótesis de que la respiración de BAG2 es más suave. Causa
+    probable: la S de los nodos 9/10 queda ordenada detrás de la piel del torso
+    en algunas fases.
+  - Herramienta: `tools/bag1import/motion_codec.py` (formato leído de
+    FUN_800126f8/800128b4/80012850, Ghidra015) hace un round-trip exacto de 104
+    motions por volcado. Regresión: `tools/test/test_motion_codec.py`.
+  - Pendiente de decisión del propietario: (a) sesgo de profundidad o adelantar
+    los polígonos de la placa (causa raíz, sin tocar la animación) o (b) ralentizar
+    o suavizar el WAIT de Strike (no corrige la oclusión).
+
+- Ensayo humano con bypass confirmado:
+  `_work/versus-runs/20261106T094126581420Z-strike-live-autoplay`,
+  `visibility-activation.log` y `visibility-trial.txt`. El propietario informa
+  que los huecos persisten durante cámaras de solo y también la pose inicial
+  como caminando. Omitir el descarte lateral de pantalla no basta para corregir
+  los huecos; no demuestra por sí solo cuál de clipping/orden/texturas los causa.
+  No aceptar ni promover el bypass. Cierre323,359s, restauración verificada de
+  controles/settings/mods y21 saves; control temporal eliminado por el driver.
+- En ese mismo ensayo el propietario señala ausencia de la protección del pecho
+  previamente esperada y aporta captura. Posible discrepancia de modelo/costume o
+  paquete, sin causa demostrada. Antes de restaurar nada: contrastar versión y
+  hashes realmente cargados con historial de la protección; preservar trabajo previo.
+  No atribuirlo automáticamente al bypass ni reintroducir un parche histórico
+  eliminado sin comprobar su propósito y la decisión del propietario.
+
+- El propietario observa ocasionalmente una pose adelantada/no erguida en
+  cualquiera de los dos lados. No atribuirla exclusivamente a Strike ni forzar
+   postura de pie sin contrastar el papel nativo de la presentación.
+- Reconfirmado por el propietario en la partida `20261106T092907543033Z-strike-live-autoplay`:
+  unas presentaciones muestran a Strike erguido y otras con una pierna levantada,
+  como caminando. Evidencia visual aportada por el propietario; incidencia abierta,
+  no corregida ni aceptada. No atribuir intermitencia a reinicio sin medir frame/matrices.
+- Evidencia existente, no nueva partida:
+  `_work/versus-runs/20261106T081736509909Z-strike-live-autoplay/bag2jp_anim_trace.log`,
+  líneas1299..1323. En f6599 P1 usa anim73/req104 y P2 anim71/req106;
+  en f7037 P2 pasa a anim72/req103, vuelve a71 en f7362.
+  Al entrar en fase1/3/3 (f7484) quedan73/71; ambos pasan a0 en f7490,
+  reciben req0 en f7490/7491 y continúan con anim6/req1 en f7622/7623.
+- Esto acredita transición de identificadores, **no** frame local, matrices,
+  postura visual correcta ni descarte de un fallo intermitente de reinicio.
+  Roles compartidos71=stand/source60 y72/73=appeal/source62; el perfil Strike
+  no los sobrescribe. Igualar todos a stand ocultaría el papel de appeal.
+- Próxima comprobación: correlacionar fotograma de presentación/transición con
+  request, frame local y final de source62; comparar los dos lados y control BAG2.
+  Sin cambio de animaciones ni aceptación nueva.
+
+### Continuación de la evidencia de audio
 
 - Implemented in `bag2jp_bag1_stage.c`: shared Heat/Strike music profiles, isolated
   XA channels, decoder switching, per-song duration override/restoration. Heat keeps
@@ -120,6 +500,18 @@ conservaban audio/SFX BAG2; fueron sustituidos por las revisiones descritas abaj
   Run en vivo `20261106T004800028681Z-strike-15row-selector` recorrió el carrusel, seleccionó la
   fila 5 independientemente del personaje (Strike BAG2 elegido en character select), y verificó
   la carga de `entry 209 -> BAG1` y la música `strike_game.flac`. 21 tarjetas restauradas e intactas.
+
+## Strike: mejoras aplazadas (decisión del propietario 2026-11-06)
+
+Propietario: «Descartalo por ahora, que sea un punto de mejora para el futuro cuando
+tengamos todos los personajes importados». No se trabaja en ellas hasta entonces:
+- **S del pecho en WAIT/Dance View sin pose**: la S parpadea según la fase del ciclo de
+  respiración (88 frames) por ordenación por polígono en la OT. BAG1 nativo se comporta
+  igual y el WAIT de un personaje BAG2 de serie (ch8) tiene la misma amplitud. Opción
+  recomendada al retomar: sesgo de profundidad o adelantar los polígonos de la placa
+  (nodos 9/10). Diagnóstico completo arriba, en las secciones del pecho.
+- **Texturas huecas del escenario de Strike durante solos**: ver «Prueba pendiente:
+  estructuras laterales durante solos». El bypass de límites de pantalla no basta.
 
 ## Strike: candidato visual experimental (2026-11-05)
 
