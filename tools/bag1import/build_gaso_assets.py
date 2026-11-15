@@ -9,9 +9,10 @@ Generates candidate containers for entries:
   - 90: Model A P2 (Gas-O B2 model + 001.bin + accessory)
   - 161: Model B P1 (Gas-O A4 model + 001.bin + accessory)
   - 162: Model B P2 (Gas-O B4 model + 001.bin + accessory)
+  - 17: Solo fever choreography (BAG1 Gas-O fever dances, stock Bi-O member 1)
 
-Source disc region comes from the profile's source_layout.regions (usa or jp):
-its extraction root and pack directories; model directories are shared.
+Extraction roots come from the shared host configuration. The profile retains
+regional pack directories, shared model directories and announcer source region.
 
 Uses exact documented seams:
   - Models converted via model_bag1_to_bag2.convert()
@@ -24,27 +25,34 @@ Uses exact documented seams:
   - DFS containers packed via rebuild_dfs_members.build_container()
 
 Usage:
-    py -3.13 tools/bag1import/build_gaso_assets.py [--region usa|jp] [--out-dir DIR]
+    py -3.13 tools/bag1import/build_gaso_assets.py [--local-config TOML] [--region usa|jp] [--out-dir DIR]
 """
 import argparse
 import hashlib
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/bag1import"))
+sys.path.insert(0, str(ROOT))
+
+from tools.workflow.project_config import ConfigError, ProjectConfig, load_config, require_paths
 
 from model_bag1_to_bag2 import convert, check_bag2
 from preserve_announcer import append_cue, cue_record, rename_cue, replace_cue
 from rebase_cues import rebase_sedt
 from rebuild_dfs_members import build_container, read_members
-from tim_retarget import retarget
+from tim_retarget import retarget, paste_native_glyphs
 from patch_gaso_dbi import patch_gaso_dbi
 from vab_budget import Vab, fit_voice_budget
+from anim_remap_gaso import build_fever
+from animlib import anim_list
 
 PROFILE = ROOT / "tools/bag1import/profiles/gaso.json"
 STOCK_BIO_DIR = ROOT / "_work/stage_import/gaso/stock_bio_entries"
+STOCK_FEVER_DIR = ROOT / "assets/archive/characters/bi_o/choreography_a"
 MOTIONS = ROOT / "_work/gaso/test_001.bin"
 DEFAULT_OUT = {
     "usa": ROOT / "_work/character_import/gaso/candidate",
@@ -54,12 +62,19 @@ VOICE_MEMBER = 6
 BODY_MEMBERS = (4, 5)
 
 
-def region_sources(region: str) -> tuple[Path, dict, dict]:
-    """Extraction root, pack directories and model directories for one disc region."""
-    layout = json.loads(PROFILE.read_text(encoding="utf-8"))["source_layout"]
+def region_sources(region: str, *, config: ProjectConfig | None = None,
+                   profile: dict | None = None) -> tuple[Path, dict, dict]:
+    """Resolve host extraction location; retain regional layout authority in the profile."""
+    if region not in ("usa", "jp"):
+        raise ConfigError(f"Unsupported Gas-O source region: {region}")
+    config = load_config() if config is None else config
+    extraction, = require_paths(config, (f"inputs.bag1_{region}_extraction",))
+    if not extraction.is_dir():
+        raise ConfigError(f"Gas-O {region} extraction root is not a directory: {extraction}")
+    layout = (json.loads(PROFILE.read_text(encoding="utf-8")) if profile is None else profile)["source_layout"]
     source = layout["regions"][region]
     models = {costume: layout[costume]["model_directory"] for costume in ("costume_a", "costume_b")}
-    return ROOT / source["extraction"], source["pack_directories"], models
+    return extraction, source["pack_directories"], models
 
 
 def write_entry(out_dir: Path, name: str, members: list[bytes]) -> None:
@@ -68,8 +83,28 @@ def write_entry(out_dir: Path, name: str, members: list[bytes]) -> None:
     print(f"Built {name}: {len(data)} bytes, sha {hashlib.sha256(data).hexdigest()[:12]}")
 
 
-def build(region: str, out_dir: Path) -> None:
-    extraction, pack_dirs, model_dirs = region_sources(region)
+def build_hud_texture(source: bytes, reference: bytes, label: dict) -> bytes:
+    """Place stock BAG2 glyphs inside the existing BAG1 name artwork area."""
+    glyphs = label['glyphs']
+    if ''.join(glyph['character'] for glyph in glyphs) != label['text']:
+        raise ValueError('HUD glyph sequence does not match label text')
+    target = tuple(label['target_rect'])
+    for area in label['source_rect'].values():
+        if not (area[0] <= target[0] < target[2] <= area[2]
+                and area[1] <= target[1] < target[3] <= area[3]):
+            raise ValueError('HUD label must remain inside native name artwork')
+    return paste_native_glyphs(retarget(source, reference), [
+        ((ROOT / glyph['source']).read_bytes(), tuple(glyph['rect'])) for glyph in glyphs
+    ], target, [glyph.get('spacing_after', 0) for glyph in glyphs])
+
+
+def build(region: str, out_dir: Path, *, config: ProjectConfig | None = None) -> None:
+    """Build candidates; host extraction requirements are checked before output creation."""
+    config = load_config() if config is None else config
+    profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+    extraction, pack_dirs, model_dirs = region_sources(region, config=config, profile=profile)
+    announcer = profile["announcer"]
+    names_root, names_dirs, _ = region_sources(announcer["source_region"], config=config, profile=profile)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Bi-O reference members:
@@ -92,9 +127,6 @@ def build(region: str, out_dir: Path) -> None:
 
     rebased_voice, moved = rebase_sedt(packs["a_p1"][VOICE_MEMBER], 0x1800, 0x6900)
     assert moved == 11, f"Expected 11 cues rebased, got {moved}"
-    profile = json.loads(PROFILE.read_text(encoding="utf-8"))
-    announcer = profile["announcer"]
-    names_root, names_dirs, _ = region_sources(announcer["source_region"])
     names = read_members((names_root / names_dirs["costume_a"] / "P_GAS_A1.DFS").read_bytes())[0]
     names = names[announcer["source_member"]]
     merged_voice = rebased_voice
@@ -120,7 +152,9 @@ def build(region: str, out_dir: Path) -> None:
 
     for key, entry in (("a_p1", 53), ("a_p2", 54), ("b_p1", 125), ("b_p2", 126)):
         body1 = retarget(packs[key][BODY_MEMBERS[0]], bio_body1_ref)
-        body2 = retarget(packs[key][BODY_MEMBERS[1]], bio_body2_ref)
+        # A per-draw runtime override uses this native-size BAG2 label, not the
+        # stock Bi-O UV slot (which contains Gas-O body pixels).
+        body2 = build_hud_texture(packs[key][BODY_MEMBERS[1]], bio_body2_ref, profile['hud_name'])
         costume, side = key.split("_")
         if side == "p1":
             members = [bio_portrait, gaso_dbi_p1, body1, body2, merged_voice, vs_banks["p1"]]
@@ -142,15 +176,27 @@ def build(region: str, out_dir: Path) -> None:
                                         (161, "B", "b", "p1"), (162, "B", "b", "p2")):
         write_entry(out_dir, f"entry_{entry}_model_{costume}_{side}.dfs",
                     [converted[label], motions, converted["accessory"]])
-    print(f"All 8 Gas-O {region} candidate DFS containers built in {out_dir}.")
+
+    # Solo fever: BAG1 Gas-O fever dances; member 1 (choreography data) stays stock.
+    stock_fever = [(STOCK_FEVER_DIR / name).read_bytes() for name in ("000.bin", "001.bin")]
+    fever = build_fever(anim_list(model_a[1]), len(anim_list(stock_fever[0])))
+    solo_entry = profile["target_entries"]["fever_choreography"][0]
+    write_entry(out_dir, f"entry_{solo_entry}_choreography_a.dfs", [fever, stock_fever[1]])
+    print(f"All 9 Gas-O {region} candidate DFS containers built in {out_dir}.")
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
+    """Select one configuration snapshot for the requested build."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--region", choices=("usa", "jp"), default="usa")
     parser.add_argument("--out-dir", type=Path)
-    args = parser.parse_args()
-    build(args.region, args.out_dir or DEFAULT_OUT[args.region])
+    parser.add_argument("--local-config", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        config = load_config(local_config=args.local_config)
+        build(args.region, args.out_dir or DEFAULT_OUT[args.region], config=config)
+    except ConfigError as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":
