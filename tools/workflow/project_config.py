@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass, replace
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -26,7 +27,8 @@ class FieldSpec:
     local_override: bool
     role: str
     operations: tuple[str, ...] = ()
-    expected: int | None = None
+    expected: int | float | None = None
+    maximum: float | None = None
 
 
 @dataclass(frozen=True)
@@ -34,7 +36,7 @@ class ProjectConfig:
     """An immutable resolved host configuration."""
 
     repo_root: Path
-    values: Mapping[str, Path | str | int]
+    values: Mapping[str, Path | str | int | float]
     origins: Mapping[str, str]
     input_hashes: Mapping[str, str | None]
     input_files: Mapping[str, str | None]
@@ -59,8 +61,23 @@ def _field_registry() -> Mapping[str, FieldSpec]:
                  "bag1_reference_runtime"):
         fields[f"inputs.{name}"] = FieldSpec("path", "native path", True, "input")
     for name in ("audio_probe", "python_report", "winshot_root", "build_script",
-                 "ffmpeg_review", "ffmpeg_wgc", "ghidra_launcher", "ghidra_project"):
+                  "ffmpeg_review", "ffmpeg_wgc", "ghidra_launcher", "ghidra_project",
+                  "ffprobe_review", "ffmpeg_look", "recording_font"):
         fields[f"tools.{name}"] = FieldSpec("path", "native path", True, "tool")
+    # Host capture budgets; native acceptance thresholds never enter this registry.
+    for name in ("max_seconds", "poll_seconds", "alive_check_seconds", "window_wait_seconds",
+                 "window_poll_seconds", "ffmpeg_quit_seconds", "ffmpeg_stop_poll_seconds",
+                 "process_audio_extra_seconds"):
+        fields[f"recording.{name}"] = FieldSpec("number", "seconds", True, "host_budget", maximum=86400.0)
+    fields["recording.fps"] = FieldSpec("integer", "capture frames/second", True, "host_budget", maximum=240)
+    fields["recording.ffmpeg_extra_seconds"] = FieldSpec("integer", "seconds", True, "host_budget", maximum=86400)
+    for name in ("state_timeout_seconds", "helper_timeout_seconds", "startup_timeout_seconds",
+                 "finish_timeout_seconds"):
+        # One day is a sanity ceiling far below threading.TIMEOUT_MAX on every platform.
+        fields[f"harness.{name}"] = FieldSpec("number", "seconds", True, "host_budget", maximum=86400.0)
+    fields["harness.key_hold_ms"] = FieldSpec("integer", "milliseconds", False, "policy", expected=100)
+    fields["harness.key_gap_ms"] = FieldSpec("integer", "milliseconds", False, "policy", expected=350)
+    fields["harness.menu_fade_seconds"] = FieldSpec("number", "seconds", False, "policy", expected=1.3)
     workflow = ("repo_root", "paths.work_root", "paths.stable_install", "paths.build_root",
                 "paths.experimental_install", "tools.build_script", "pins.psxrecomp",
                 "pins.recomp_ui", "build.jobs", "wsl.distribution")
@@ -85,6 +102,11 @@ def _field_registry() -> Mapping[str, FieldSpec]:
                                "paths.stable_install", "tools.winshot_root"),
         # Explicit dance helper arguments may satisfy the tool dependency instead.
         "dance-capture": ("repo_root", "paths.work_root", "paths.stable_install"),
+        "recording-record": ("repo_root", "paths.work_root", "paths.stable_install") + tuple(
+            key for key in fields if key.startswith("recording.")),
+        "recording-finalize": ("repo_root", "paths.work_root", "paths.stable_install",
+                               "tools.ffmpeg_review", "tools.ffprobe_review", "tools.recording_font"),
+        "recording-frames": ("repo_root", "paths.work_root", "paths.stable_install", "tools.ffmpeg_look"),
     }
     for operation, keys in requirements.items():
         for key in keys:
@@ -133,7 +155,7 @@ def _resolve_path(value: str, root: Path, key: str) -> Path:
         raise ConfigError(f"{key}: cannot resolve path") from exc
 
 
-def _validate_layer(data: dict, root: Path, *, local: bool) -> dict[str, Path | str | int]:
+def _validate_layer(data: dict, root: Path, *, local: bool) -> dict[str, Path | str | int | float]:
     fields = _flatten(data)
     if not local and "schema_version" not in fields:
         raise ConfigError("common: schema_version is required")
@@ -145,8 +167,25 @@ def _validate_layer(data: dict, root: Path, *, local: bool) -> dict[str, Path | 
         if local and not spec.local_override:
             raise ConfigError(f"{key}: local policy override is forbidden")
         if spec.kind == "integer":
-            if spec.expected is None or type(value) is not int or value != spec.expected:
-                raise ConfigError(f"{key}: expected integer {spec.expected}")
+            if spec.expected is not None:
+                if type(value) is not int or value != spec.expected:
+                    raise ConfigError(f"{key}: expected integer {spec.expected}")
+            elif (type(value) is not int or value <= 0
+                  or (spec.maximum is not None and value > spec.maximum)):
+                raise ConfigError(f"{key}: expected a positive integer up to {spec.maximum:g}")
+        elif spec.kind == "number":
+            finite = False
+            if type(value) in (int, float):
+                try:
+                    finite = math.isfinite(value)
+                except OverflowError:
+                    pass
+            if (not finite or value <= 0
+                    or (spec.maximum is not None and value > spec.maximum)
+                    or (spec.expected is not None and value != spec.expected)):
+                exact = f" exactly {spec.expected}" if spec.expected is not None else ""
+                bound = f" up to {spec.maximum:g}" if spec.maximum is not None else ""
+                raise ConfigError(f"{key}: expected a positive finite number{bound}{exact}")
         elif not isinstance(value, str) or not value.strip() or "\0" in value:
             raise ConfigError(f"{key}: expected a nonempty string")
         elif spec.kind == "revision" and not re.fullmatch(r"[0-9a-fA-F]{7,40}", value):
@@ -187,6 +226,36 @@ def load_config(*, repo_root: Path | None = None,
              "schema": str(schema_file)}
     return ProjectConfig(root, MappingProxyType(values), MappingProxyType(origins),
                          MappingProxyType(hashes), MappingProxyType(files))
+
+
+def recording_overrides(config: ProjectConfig, *, environ: Mapping[str, str] | None = None,
+                        fps: int | None = None, max_seconds: float | None = None,
+                        game_dir: Path | None = None) -> ProjectConfig:
+    """Snapshot the recorder's documented CLI/environment interfaces, without fallbacks.
+
+    Explicit empty WGC disables the configured candidate, as in the legacy interface.
+    Explicit relative CLI/env paths retain their CWD meaning; TOML paths remain repo-based.
+    """
+    values, origins = dict(config.values), dict(config.origins)
+    environment = dict(os.environ if environ is None else environ)
+    name = "BAG2JP_FFMPEG_WGC"
+    if name in environment:
+        key = "tools.ffmpeg_wgc"
+        raw = environment[name]
+        values.pop(key, None)
+        if raw:
+            values[key] = _resolve_path(raw, Path.cwd(), key)
+        origins[key] = f"environment:{name}" if raw else f"environment:{name}:disabled"
+    arguments = {key: value for key, value in (("fps", fps), ("max_seconds", max_seconds))
+                 if value is not None}
+    if arguments:
+        overridden = _validate_layer({"recording": arguments}, config.repo_root, local=True)
+        values.update(overridden)
+        origins.update(dict.fromkeys(overridden, "cli"))
+    if game_dir is not None:
+        values["paths.experimental_install"] = _resolve_path(str(game_dir), Path.cwd(), "--game-dir")
+        origins["paths.experimental_install"] = "cli"
+    return replace(config, values=MappingProxyType(values), origins=MappingProxyType(origins))
 
 
 def require_paths(config: ProjectConfig, keys: Sequence[str]) -> tuple[Path, ...]:
@@ -273,6 +342,11 @@ def assert_write_target(config: ProjectConfig, target: Path, *, role: str) -> Pa
     if (_is_within(physical_stable, candidate) or _is_within(candidate, physical_stable)
             or _is_within(stable, lexical) or _is_within(lexical, stable)):
         raise ConfigError(f"{raw}: overlaps the protected stable installation {stable}")
+    try:
+        if candidate.is_file() and candidate.stat().st_nlink > 1:
+            raise ConfigError(f"{raw}: write target has multiple hard links")
+    except OSError as exc:
+        raise ConfigError(f"Cannot inspect write target: {raw}") from exc
     return candidate
 
 

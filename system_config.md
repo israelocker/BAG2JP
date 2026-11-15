@@ -311,6 +311,123 @@ corresponde a los mutantes listados, no a alternativas sustituidas tras dar ERRO
 audio/RAM/SPU conservan sus controles legacy. Calendario VRAM registrado significa
 programado, no necesariamente observado en juego. Estos límites no son aceptación.
 
+### S4a-prep: contrato host del grabador (checkpoint histórico `1058670`)
+
+Estado en ese checkpoint: se separa la preparación de S4a; el grabador combina captura, clocks,
+audio y cierre; registrar primero el contrato permite revisar el esquema compartido
+sin mezclarlo con esa reescritura. No cambia autoridad ni permisos. **S4a no está
+entregado**: `bag2_record.py` conserva los bytes de `a0f3935` (SHA-256
+`88f7d437aa081c6072c6663ccfe6ca4b076449e5bb8be5f9113b882a2c4bf594`).
+
+Se preparan diez `recording.*` (FPS/duración y presupuestos host) y tres rutas:
+`tools.ffprobe_review`, `tools.ffmpeg_look`, `tools.recording_font`. Los defaults
+viven en TOML y se contrastan con el inventario del grabador. Las rutas no tienen
+valor común; ninguna operación activa exige estas claves. El futuro consumidor
+deberá preservar CLI explícita y `BAG2JP_FFMPEG_WGC` con provenance, sin fallback
+oculto. PID/HWND, audio, gates, máscaras, formatos y orden de cierre quedan fuera.
+240 FPS y un día son techos de cordura del esquema, no calibración ni gates.
+No se modificó el overlay local ignorado.
+
+Evidencia: `_work/configuration/s4a-recording-inventory.json` (40 entradas,
+extracción acotada, no exhaustiva) y `s4a-recording-inventory-addendum.json`
+(dos literales inline de window poll/process audio con fuente/hash).
+`_work/configuration/s4a-prep-final-tests-v2/`: 119 workflow, incluidos 6 tests
+nuevos; 55 recording OK reutilizados tras comparar ocho fuentes/tests sin cambios
+con `a0f3935`. `_work/configuration/s4a-prep-final-mutations/`: baseline verde y
+37/37 assertion-killed en copias; inputs canónicos sin cambios. Ronda original
+28/28 preservada, sin pretender cobertura integral.
+Comando nuevo desde la raíz: `py -3.13 -m unittest tools.workflow.test_recording_config`.
+Suites e invocaciones exactas quedan en el reporte. El preflight pasó:
+`_work/workflow/20261115T163501481593Z-s4a-recorder-config/`, solo drift conocido.
+
+Herramientas: Ghidra MCP verificó binario y lectura acotada del entrypoint; utilidad
+limitada a identidad, no prueba de configuración. Las pruebas host usan medios
+sintéticos/fixtures y procesos propios; no son una nueva toma del juego. No se
+ejecuta runner ni captura de partida; no hay material nuevo que inspeccionar con
+ffmpeg-skill. Inventario/hashes/mutación son deterministas, sin modelo local.
+Sin build/deploy de runtime, settings, tarjetas ni herramientas instaladas editadas.
+La suite host compila un fixture C aislado en WSL; no construye el runtime.
+
+Goldfish S4a-prep, 2026-11-15: dos revisores fríos A/B CON HALLAZGOS. Snapshot
+original de 16 archivos y respuestas literales en `_work/goldfish/recording-config-prep/`;
+SHA-256 del manifiesto revisado:
+`894194d0587fae5fc7991806c0e18022e77e953d7c487f0b7e71104f1edccec9`.
+A1/B1/B2 confirmados: expectativas enteras independientes, valores/orígenes de
+todos los campos en overlays y ausencia de las tres rutas en el TOML distribuido.
+Alternativas incorrectas pasaban las seis pruebas originales; ahora fallan por
+aserción en copias. NIT de inventario corregido con addendum, sin sobrescribir
+el original. Se añaden mutantes de rama numérica. Un ensayo intermedio tuvo
+34 kills y un mutante con FAIL+ERROR (no puntuado): se reforzó el contrato de error
+ConfigError y se repitieron los mismos 37 mutantes, no se sustituyó ese mutante.
+Las pruebas UNC originales quedan preservadas; la ronda final usa rutas relativas
+para no necesitar resolver shares. Un verificador asumió un módulo inexistente y
+no ejecutó pruebas; su fallo se conserva, la evidencia válida es v2.
+Sin segunda revisión; los revisores no certificaron ejecución, hashes, baseline
+histórico íntegro ni disponibilidad de herramientas. Opcional inválido sí bloquea
+la carga global; opcional ausente no activa ni se exige por una operación.
+Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+
+Siguiente: S4a consumo real del resolver por `bag2_record.py`, pruebas de
+precedencia, operaciones y guardas antes de efectos, conservando backend/audio/
+clocks/metadata/cierre; después S4b. No autoriza grabación ni partida.
+
+### S4a: consumidor del grabador (verificación host)
+
+`bag2_record.py` consume el resolver mediante `RecordingSettings` inmutable y las
+operaciones `recording-record`, `recording-finalize`, `recording-frames`. Se usan
+las diez claves host preparadas, sin campos nuevos. `--local-config` elige overlay;
+CLI explícita gana al TOML, y `BAG2JP_FFMPEG_WGC` mantiene su precedencia documentada
+con origen registrado. Su valor vacío/inexistente desactiva ese candidato: auto
+solo puede pasar al gdigrab configurado, no a una ruta de máquina ni a PATH.
+Entorno y archivos se resuelven por ejecución, no mediante global mutable.
+
+Decisiones acotadas: `--game-dir` explícito conserva su identidad de fuente de
+solo lectura fuera del experimental por defecto; no escribe allí. Una API Python
+con argumentos explícitos los valida y vincula a la provenance de esa ejecución.
+Las herramientas se requieren condicionalmente, con existencia de archivo, antes
+de efectos; WGC no necesita gdigrab y review no procesa un override WGC ajeno.
+Las escrituras quedan bajo work/recordings con guardas para aliases de directorio
+y artefactos; no se promete seguridad frente a carreras. La fuente seleccionada
+se copia como `clock-font.ttf`: el filtro no interpola una ruta host arbitraria.
+`session.json` y `manifest.json` guardan configuración/orígenes/hashes efectivos.
+
+Preservados PID/HWND, backends, clocks, audio, codecs, overlays y cierre: audio
+arranca antes del vídeo y se detiene después. Los tests legacy conservan sus
+aserciones de rechazo/aceptación; solo se adaptan al objeto settings explícito.
+Inventario AST `_work/configuration/s4a-consumer-inventory.json`: 11 funciones
+cambiadas, 26 funciones/clases y constantes nativas retenidas idénticas al baseline.
+No equivale a prueba de equivalencia íntegra. Estilo de labels, span/step y
+truncación diagnóstica siguen candidatos documentados; `look.py` instalado elige
+sus propias dependencias PATH, frontera externa pendiente de S7, sin editarlo aquí.
+
+Evidencia: `_work/configuration/s4a-consumer-final-tests/` y los ensayos retenidos
+`s4a-consumer-mutations/`, `s4a-consumer-video-margin/` (28 mutantes en copias,
+baseline verde, kills por aserción sin ERROR; inputs canónicos sin cambios).
+Comando nuevo: `py -3.13 -m unittest tools.test.test_bag2_record_config` desde raíz.
+El primer ensayo persistido falló por un fixture que sustituía recordings fuera
+del contrato real; se corrigió el fixture, no se relajó la guarda. Sus hashes se
+tomaron después de los tests mientras se editaba: no identifican esa ejecución.
+La ronda v2 y la final separada preservan los resultados posteriores; el reporte
+final distingue pruebas nuevas de workflow/harness reutilizados por hash.
+Resultado: 73 recording OK (18 nuevos + 55 legacy), 119 workflow y 108 harness
+OK reutilizados tras comparación de inputs. El verificador final salió 1 al
+previsualizar Unicode en consola cp1252, después de guardar exit 0/log/hash del
+test; validación separada de esos resultados e inputs en `runner-status.json`.
+No se presenta ese fallo de consola como ejecución exitosa del verificador.
+
+Preflight: `_work/workflow/20261115T165909846253Z-s4a-recorder-consumer/`, drift
+conocido solamente. Ghidra MCP verificó identidad y entrypoint, no configuración
+ni captura. FFmpeg se usa en tests con medios sintéticos; no hay toma del juego
+que revisar con ffmpeg-skill ni permiso para runner/recording real. Inventario,
+hashes y mutación son deterministas; no requieren modelo local. No se editan
+settings, tarjetas, overlay ignorado ni herramientas instaladas; no build/deploy
+del runtime. La compilación C aislada de la suite host no construye el juego.
+Documentación FFmpeg consultada: escaping de filtros en `ffmpeg-all.html`, §32.2;
+la copia con basename fijo evita introducir niveles de escaping host.
+
+Goldfish: revisión fría pendiente sobre snapshot separado e inmutable. No es
+aceptación de captura ni permiso de partida. Después de cerrar S4a, continúa S4b.
+
 ## Fuentes vigentes
 
 - `patches/BAG2JP-game.toml`: configuración reproducible del título, no todos los
