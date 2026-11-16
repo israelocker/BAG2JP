@@ -8,7 +8,7 @@ created: "2026-11-15"
 updated: "2026-11-16"
 doc_kind: digest
 source: "system_config.md"
-source_sha256: "fdee4285d9e014d9d723b94fb93138caa7d78beb1320ab0d998aacbc2e03dc7e"
+source_sha256: "294db64d3c4374fe42f1fced78ac0fa7290b7d15653f1a768b55522dfb34579b"
 ---
 
 # Configuración: estado mínimo

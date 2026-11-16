@@ -8,7 +8,7 @@ created: "2026-11-15"
 updated: "2026-11-16"
 doc_kind: digest
 source: "plans/pending/host-configuration-migration.md"
-source_sha256: "589f720e1f7d7fadfaf0f1fd61d1d3653cf52abfcbe2738278a01fc5d4385bda"
+source_sha256: "b508d0d156a8084a931e144dee6e431ab3850bea60f991f3b2a9b117c40ab63e"
 ---
 
 # Ampliación de configuración central
