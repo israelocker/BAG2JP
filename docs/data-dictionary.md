@@ -40,7 +40,7 @@ migrados se marcan explícitamente como pendientes.
 | `pins.psxrecomp` | Revisión fijada de PSXRecomp | revisión | Git hex prefix | común | no | 7–40 caracteres hexadecimales; override local prohibido | workflow, workflow-report | `project_config.py`; `bag2_workflow.py` | base |
 | `pins.recomp_ui` | Revisión fijada de Recomp UI | revisión | Git hex prefix | común | no | 7–40 caracteres hexadecimales; override local prohibido | workflow, workflow-report | `project_config.py`; `bag2_workflow.py` | base |
 | `wsl.distribution` | Distribución WSL para comandos envueltos | cadena | distribution name | común/local | sí | Cadena no vacía sin NUL; sin charset porque los nombres registrados varían | workflow, workflow-report, heat-character-prepare, heat-stage-prepare, heat-test-package | `project_config.py`; `bag2_workflow.py`; `heat_test_launch.py` | base |
-| `paths.work_root` | Raíz de evidencias, logs y fixtures locales | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo | workflow, workflow-report, report, report-audio, report-sheet, versus-session, endings-view, endings-acceptance, dance-capture, recording-record, recording-finalize, recording-frames, native-capture, character-workspace, heat-character-prepare, heat-stage-prepare | `project_config.py`; `bag2_report.py`; `bag2_workflow.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py`; `recording_config.py`; `character_workflow.py`; `heat_test_launch.py` | base |
+| `paths.work_root` | Raíz de evidencias, logs y fixtures locales; base de las rutas declaradas `_work/...` de perfiles/catálogo | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo | workflow, workflow-report, report, report-audio, report-sheet, versus-session, endings-view, endings-acceptance, dance-capture, recording-record, recording-finalize, recording-frames, native-capture, character-workspace, heat-character-prepare, heat-stage-prepare | `project_config.py`; `bag2_report.py`; `bag2_workflow.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py`; `recording_config.py`; `character_workflow.py`; `heat_test_launch.py` | base |
 | `paths.build_root` | Árbol de build del proyecto | ruta | native path | común/local | sí | Ruta no vacía sin NUL; relativa anclada al repo | payload-manifest, workflow, workflow-report | `project_config.py`; `check_payload_manifest.py`; `bag2_workflow.py` | base |
 | `paths.experimental_install` | Instalación experimental usada en pruebas | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no puede solaparse con la estable al escribir | payload-manifest, workflow, workflow-report, report, report-audio, report-sheet, versus-inspect, versus-session, endings-view, endings-acceptance, heat-test-package | `project_config.py`; `check_payload_manifest.py`; `bag2_report.py`; `bag2_workflow.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py`; `recording_config.py`; `heat_test_launch.py` | base |
 | `paths.stable_install` | Instalación estable protegida | ruta | native path | común/local | sí | Ruta no vacía sin NUL; cualquier destino de escritura que la solape se rechaza | workflow, workflow-report, report-sheet, versus-inspect, versus-session, endings-view, endings-acceptance, dance-capture, recording-record, recording-finalize, recording-frames, native-capture, character-workspace, heat-character-prepare, heat-stage-prepare, heat-test-package | `project_config.py`; `bag2_workflow.py`; `bag2_report.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py`; `recording_config.py`; `character_workflow.py`; `heat_test_launch.py` | base |
@@ -60,7 +60,7 @@ migrados se marcan explícitamente como pendientes.
 | `inputs.heat_bag1_members` | Miembros DFS extraídos de BAG1 Heat (PLAYER*_P_HEAT*) | ruta | native path | común/local | sí | Directorio con los diez archivos BAG1 leídos directamente por el adaptador; no valida su contenido ni todos los inputs transitivos | heat-character-prepare | `project_config.py`; `heat_test_launch.py` | base |
 | `inputs.bag2_cue` | Imagen .cue del disco BAG2 Japón para make-mod | ruta | native path | común/local | sí | Ubicación de máquina (archivo local); debe ser un archivo; solo la exige el paso explícito `--package` | heat-test-package | `project_config.py`; `heat_test_launch.py` | base |
 | `tools.psx_asset_tools` | Checkout de psx-asset-tools (make-mod) | ruta | native path | común/local | sí | Ubicación de máquina (archivo local); debe ser un directorio; solo lo exige el paso explícito `--package` | heat-test-package | `project_config.py`; `heat_test_launch.py` | base |
-| `inputs.bag1_reference_runtime` | Runtime nativo de referencia para capturas BAG1 | ruta | native path | común/local | sí | Ruta no vacía sin NUL; ejecutarlo requiere autorización de prueba | — | `project_config.py`; referencia nativa (pendiente) | base |
+| `inputs.bag1_reference_runtime` | Runtime nativo de referencia para capturas BAG1 (S5b1: lectura/firma/cache/plan/prepare/CLI de character_workflow, no init-profile ni otros lectores) | ruta | native path | común/local | sí | Ruta no vacía sin NUL; lector exige archivo existente; ejecutarlo requiere autorización de prueba | — | `project_config.py`; `character_workflow.py`; referencia nativa (pendiente) | base |
 | `tools.audio_probe` | Buscador de plantillas de audio usado por el reporte | ruta | native path | común/local | sí | Ruta no vacía sin NUL; requerida solo para report-audio cuando hay audio que buscar; no demuestra ejecución | report-audio | `project_config.py`; `bag2_report.py` | base |
 | `tools.python_report` | Intérprete usado por el reporte del workflow | ruta | native path | común/local | sí | Ruta no vacía sin NUL; opcional en preflight, requerida para workflow-report; presencia no prueba PIL ni ejecución | workflow-report | `project_config.py`; `bag2_workflow.py` | base |
 | `tools.winshot_root` | Directorio del runner de capturas | ruta | native path | común/local | sí | Ruta no vacía sin NUL; no demuestra que el runner esté activo | versus-session, endings-view, endings-acceptance | `project_config.py`; `versus_session.py`; `strike_acceptance_batch.py`; `view_config.py` | base |
@@ -200,6 +200,49 @@ prepare y estado de character_workflow.py; settings resueltos una vez, salidas
 guardadas y provenance en estado/manifiesto. No migra lectores de perfiles,
 caché/init-profile ni builders Gas-O/Heat. El llamador directo de write_state
 debe aportar protected_inputs si desea proteger inputs de un perfil que no recibe.
+
+### S5b2: catálogo y assets declarados
+
+`character_workflow.py` resuelve las rutas declaradas de perfiles y catálogo cuyo
+primer componente es `_work` contra `paths.work_root`, sin clave nueva; el resto
+sigue relativo al repo. Rechaza rutas absolutas/ancladas, `..`, alias de puntos o
+espacios finales y toda resolución física que salga del proyecto o de la raíz de
+trabajo. `load_profile`, `_workspace_inputs`, `_profile_signature` y el CLI
+`validate-profile` comparten esa resolución; `init_profile`, los perfiles, las cachés
+y los lectores de paquete siguen sin migrar.
+
+### S5b3: política de animación
+
+`animation_policy.load_policy(path, project, config)` resuelve cada entrada de
+`input_evidence.file` mediante `resolve_declared_input` contra `paths.work_root` y
+compara `file_sha` contra el sha256 declarado, con el mensaje intacto
+"Animation policy input changed; re-verify original tables". No hay fail-open:
+`project=None` con evidencia o `config` sin proyecto lanza error; una política sin
+evidencia sigue cargando sin proyecto. Roles, `native_variant` y `adapt_events`
+intactos. Consumidores: `anim_remap.py`, `anim_remap_strike.py`, `anim_remap_gaso.py`.
+
+### S5b4: init-profile y destinos de caché
+
+`character_workflow.init_profile` acepta `config`, exige
+`config.repo_root == project.resolve()` y resuelve archive/source/runtime/catalog
+mediante `_operator_input` (ruta absoluta verbatim si declara fuera del repo; lo
+resto vía `resolve_declared_input`). `record_cache` rechaza sobrescribir un JSON
+legacy que no sea caché y protege los inputs reales del lector, la configuración y
+detecta colisión por hardlink. Consumidor: CLI `init-profile`.
+
+### S5b5: lector de paquete de etapa
+
+`build_stage_package` añade `package_paths` (resuelve `source`/`common`/`exe`/`stock`
+del `profile['package']`) y `main_exe_path` (`_work/mainexe/slpm.bin`);
+`build_from_project` carga config una vez, valida `config.repo_root` y expone
+`--project`/`--local-config`. Ningún paquete se genera.
+
+### S5b6: regional y caught
+
+`build_regional_variants` valida cada segmento de ruta con `_trusted_segment` (rechaza
+absoluto/ancla/vacío/`.`/`..`/alias de puntos-espacios finales) antes de construir la
+ruta de origen por región. `build_caught_bank` ya usaba `resolve_declared_input` con
+`CONTRACT` y `OUTPUT` fijos.
 
 ### S5a: lector regional de Gas-O (parcial)
 

@@ -2,17 +2,44 @@
 id: system-config-digest
 title: "Configuración host: autoridades y estado"
 tags: ["digest", "config", "migration"]
-summary: "S5a workspace, builder Gas-O y adaptadores Heat cerrados en host. Esquema de 56 campos; S5b perfiles/caches/init pendiente, sin juego."
+summary: "Control conciliado: 495 archivos por lote, 9 alcances host históricos; 22/471 con disposición acotada (4,67 %, no avance global). Esfuerzo/ETA aún sin baseline."
 related: ["system_config.md", "docs/data-dictionary.md", "plans/pending/host-configuration-migration.md"]
 created: "2026-11-15"
 updated: "2026-11-16"
 doc_kind: digest
 source: "system_config.md"
-source_sha256: "ac62879612681b92efa5d35196331c5b9e8ef15973903ba727b98a4c2e3a4bf5"
+source_sha256: "e0dc337aa2597baade492f54df58e69cf4c8db7a1934918aae0d6d65661efdcd"
 ---
 
 # Configuración: estado mínimo
 
+- Control actual en la primera sección de la fuente y en el inventario existente:
+  471 originales +24 incorporados =495, cada archivo con lote principal, estado,
+  alcance/restante y evidencia. Nueve alcances host entregados, doce grupos pendientes;
+  no equivalen a tareas de igual esfuerzo ni a 42,86 % de avance global.
+- Disposiciones acotadas de consumidores iniciales: 22/471 (4,67 %): 12 entregados,
+  5 parciales, 2 pendientes, 3 sin cambio host identificado históricamente.
+  Otros 19 son soporte registrado y 430 sin revisión consolidada. Treinta archivos
+  con bytes cambiados no equivalen a treinta archivos totalmente migrados.
+- Reusar evidencia por alcance/hashes; deriva exige análisis de impacto, no rerun
+  global. Heat V6 conserva 169 inputs; otros manifiestos tienen deriva compartida.
+  F0/S1/workspace aquí solo comparados contra commit. No se repitieron suites.
+- S5b: 19 JSON preservados. S5b1 lector runtime implementado y verificado host:
+  snapshot central único, sin fallback, 68 tests (67 PASS/1 skip), 3 mutantes.
+  Goldfish limitado (segundo intento no utilizable; no dos conformes).
+  Siguiente revisión catálogo/assets; S5b entero no cerrado ni ETA global.
+- S5b2 catálogo/assets declarados: rutas `_work/...` de perfil/catálogo se resuelven
+  contra `paths.work_root` (sin clave nueva, byte-idéntico con la raíz por defecto),
+  con guardas de absolutas, `..`, alias de puntos/espacios y contención física.
+  81 tests acotados (80 PASS, 1 skip), 5 mutantes causales; Goldfish utilizable
+  `CON HALLAZGOS`, 4 confirmados/corregidos y 1 refutado, sin segunda ronda.
+  Heat/Strike siguen detenidos por deriva de hashes previa; `init-profile`,
+  perfiles, cachés y lectores de paquete sin migrar.
+- Se retira ~60 %. Avance ponderado/ETA quedan desconocidos hasta baselinar esfuerzo,
+  capacidad. Fecha límite: 17-11-2026 a las 12:00 del mediodía, America/Lima (UTC−5);
+  lunes hasta las 22:00, martes 09:00–12:00 (3 horas), sin suponer jornada nocturna;
+  cada sublote tendrá presupuesto, tiempo real/retrabajo y aviso
+  de riesgo al consumir el presupuesto, sin ampliación silenciosa.
 - Autoridad: resolutor único `tools/workflow/project_config.py`, TOML común con
   defaults/política, local ignorado para ubicaciones verificadas, diccionario con
   significado/tipo/unidad/origen/validación/permisos/operaciones/consumidores.
@@ -44,7 +71,7 @@ source_sha256: "ac62879612681b92efa5d35196331c5b9e8ef15973903ba727b98a4c2e3a4bf5
    Rutas literales, overrides relativos intactos y salida acceptance nueva.
    Goldfish A/B CON HALLAZGOS, corregidos sin segunda revisión; pruebas y mutantes
    posteriores: 19 vistas + 113 workflow + 108 harness OK, 24 mutantes en copias.
-   Snapshot original y respuestas preservados; siguiente S4a grabador (solo host).
+   Snapshot original y respuestas preservados; S4a posterior figura abajo.
    Sin partida/build/deploy ni edición de herramientas instaladas.
 - S4a-prep `1058670` registró diez defaults recording y tres rutas; no migró consumidor.
 - S4a consumidor usa settings inmutables, CLI/entorno con provenance y operaciones

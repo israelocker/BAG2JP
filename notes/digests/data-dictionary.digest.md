@@ -8,10 +8,13 @@ created: "2026-11-15"
 updated: "2026-11-16"
 doc_kind: digest
 source: "docs/data-dictionary.md"
-source_sha256: "1658e8ca746699f69d00d0ad800d48e8a4fdd15ee6fca152b4e00fc424b14041"
+source_sha256: "46f63768e3ad3c720d1678616798f698acd8b1c5081e60d7d554137580d1bffc"
 ---
 
 # Diccionario: antes de consumir claves
+
+- `inputs.bag1_reference_runtime`: lector character_workflow S5b1 exige archivo
+  existente sin fallback al perfil, snapshot único; no init-profile ni otros lectores.
 
 - `gaso-source-usa/jp`: cada lector exige solo su clave, y que la raíz sea un
   directorio existente (sin validar identidad por hash);
@@ -65,3 +68,8 @@ source_sha256: "1658e8ca746699f69d00d0ad800d48e8a4fdd15ee6fca152b4e00fc424b14041
   payload stage. Árboles copiados/escritos rechazan links/reparse; no garantía
   contra carreras, automount distinto o internals de empaquetador. Helpers S5b/S7
   no se declaran migrados ni se garantiza completar conversiones.
+- S5b2: `paths.work_root` es también base de las rutas declaradas `_work/...` de
+  perfiles y catálogo en character_workflow.py, sin clave nueva. Con la raíz por
+  defecto la resolución es byte-idéntica; guardas cubren absolutas, `..`, alias de
+  puntos/espacios y contención física. `init-profile`, perfiles, cachés y lectores
+  de paquete siguen fuera del alcance migrado.
