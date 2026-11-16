@@ -5972,15 +5972,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "865cc8ad0cf24af4250c3d421582d0a34474844d39b1096748528204dda855d1",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_config_mapped",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Ruta declarada mapeada a clave de config existente; no requiere cambio de código en esta fase.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "mapped_to_config_key"
       }
     },
     {
@@ -5999,15 +6004,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "a9a5cbc3d59efe7f2c6f850fac4173c5a750ec551108533488d03d66ef332cc6",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6022,15 +6032,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "2d6128d061a54bf2cca553c353a09d675be042e7aa44ca62a732bca4c9c0a197",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6045,15 +6060,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "f110a3f9cbd9d09970e42bd3eca2315c61f877b8872605f78c8960a15cca9e1b",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6064,15 +6084,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "1d566db8c3309fc0217239e7cffdd60951a9dde2e0856ff473e4f4b5066d10a3",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_config_mapped",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Ruta declarada mapeada a clave de config existente; no requiere cambio de código en esta fase.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "mapped_to_config_key"
       }
     },
     {
@@ -6083,15 +6108,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "cd4c4110c6194be96b64357756389845d2e0fe3511259d2e6dc51340a3ee34dd",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6136,15 +6166,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "b89355953939cd8b0627e1acbd6c25d9ecb7e6ec503331f091d6b82225043691",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6168,15 +6203,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "e0e5787424da7e27cd46d5726c50d55c2946047c5f1d2174e8a14822f8cb70f0",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6187,15 +6227,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "989cb609674d6b2fa857f493f0bb82938dc3d903f531b2c8fbe635657ff2cf37",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6331,15 +6376,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "6e2c18bed043a9bf7d4fa7e1cdeab661db7c88866d3551f62a3501abc130a516",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_config_mapped",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Ruta declarada mapeada a clave de config existente; no requiere cambio de código en esta fase.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "mapped_to_config_key"
       }
     },
     {
@@ -6357,15 +6407,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "38d63f21c47dcbceb5a67c457d0ede8735f044e64f348671f67b9f2c6cadda25",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_config_mapped",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Ruta declarada mapeada a clave de config existente; no requiere cambio de código en esta fase.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "mapped_to_config_key"
       }
     },
     {
@@ -6387,15 +6442,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "cb0e797a77dbca9d5e0d6fdefa3552e36d722bf802b429069f8a1db31e089dcf",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6427,6 +6487,14 @@
           "remaining": "No key/evidence contract; empty-content hashes are not valid cache evidence. Preserve bytes; decide legacy disposition separately.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "cache_not_migrated": {
+          "id": "S5b-cache-preserved-20261116",
+          "classification": "legacy_cache_not_migrated",
+          "remaining": "heat.cache.json sin contrato key/evidence (hashes vacíos); strike.cache.json evidencias absolutas por hash. Ambos preservados sin editar; disposición pendiente de lote separado.",
+          "acceptance": "No se regeneran hashes ni se migran destinos de caché en este lote.",
+          "evidence": "revisión de fuentes S5b",
+          "status": "not_migrated"
         }
       }
     },
@@ -6463,6 +6531,14 @@
           "remaining": "Relocate evidence only with identical verified bytes; retain cache identity and hashes; no recapture.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "cache_not_migrated": {
+          "id": "S5b-cache-preserved-20261116",
+          "classification": "legacy_cache_not_migrated",
+          "remaining": "heat.cache.json sin contrato key/evidence (hashes vacíos); strike.cache.json evidencias absolutas por hash. Ambos preservados sin editar; disposición pendiente de lote separado.",
+          "acceptance": "No se regeneran hashes ni se migran destinos de caché en este lote.",
+          "evidence": "revisión de fuentes S5b",
+          "status": "not_migrated"
         }
       }
     },
@@ -6620,6 +6696,15 @@
           "remaining": "Source DFS/clip hashes and native bank contract remain authoritative; separate builder migration.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b6_scope_review": {
+          "id": "S5b6-regional-caught-20261116",
+          "reviewed_sha256": "894671369e796db4fb0cbf3bacce7c721b56bb9298305a9558f5212a189864fe",
+          "classification": "regional_and_caught_paths_validated",
+          "remaining": "_trusted_segment rechaza escape en build_regional_variants; build_caught_bank ya usaba resolve_declared_input con CONTRACT/OUTPUT fijos.",
+          "acceptance": "segmentos de ruta validados antes de construir; comparación byte a byte preservada; sin claves nuevas.",
+          "evidence": "_work/configuration/s5b6/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -6693,15 +6778,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "b0279629492bbefc8b0a3217a8e410297a8c20796cf3bb2af3f0c4bfeff59003",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6721,15 +6811,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "817b68e79d6868eb201924b336e8867b4af111ee7aa76e2a2b9ce23a2c4ed375",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6747,15 +6842,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "f296ea81ad74cf3d38aa61cf18ed24db7f986d57ef098e8e839231b06a914a2e",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6771,15 +6871,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "b635a8fbbfe2ec10f67691f8d1a878df09e50efa4b7b7babb2546e76c5f5edab",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6795,15 +6900,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "23787bdfae2e701f227350f3a077577e15f77349a0795671f251b5f370a8daa7",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6819,15 +6929,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "c47f6c4f61f0b4534d421642bf52ab5b5177db923ff681908b8abcb220a0e64e",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6838,15 +6953,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "f68a5c4ddf62fbbb238076e9775871c175e8c91b346de7079f4df36747781395",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6863,15 +6983,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "8254e38b10174c732c411f4bbe59297c5d2bd9bb7b8658234e91c8f126567d75",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6882,15 +7007,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "d2c85a96de8934d97e00e5152eda1786caa5e14bc5ef08682157eaa80c2ce168",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6905,15 +7035,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "6f48c63bb487bf7b7b6ad8ef8da7baf40f21975cb7ac6572f5fd16829e1e2566",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6924,15 +7059,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "f6cd9efd6fa0ab7f7a145d33b25f3aa5cc53b223b3066f447263ef7c69627c3f",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6948,15 +7088,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "31753beadbf280232aa8ab8096141c543b3817ff73bce1c3bde7732197831cb8",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6976,15 +7121,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "67366f5d686ab5add5ca4ad1a54ade04068ed24057ec60070dd9a9dc43d48a55",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -6995,15 +7145,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "b10042ad50bb050e4edab41deee7992b72cda94dec04addf1b135103c59ad19e",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7021,15 +7176,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "c731114df1bde68c9189fee39e6cdc503889e9caf415418a98cd0225cade3952",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7113,15 +7273,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "d25bdaf9497775cd40cde610d6c1f7f94de87230d60acb40bc175087b1514008",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7132,15 +7297,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "35f1fe6bf8c2aa7ef7b277f38d3993fab3ad079613ab4e393a738a81006cc0e9",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7173,6 +7343,15 @@
           "remaining": "Keep input hashes and native mappings. Resolve locations only at readers, with equivalent bytes.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b3_scope_review": {
+          "id": "S5b3-animation-policy-20261116",
+          "reviewed_sha256": "6d69714b04cc1fc23212795d9c97c6ce548e40c0457c566388351914848c3686",
+          "classification": "animation_policy_input_resolved_via_work_root",
+          "remaining": "load_policy resuelve input_evidence.file mediante resolve_declared_input/paths.work_root; roles/native_variant/adapt_events sin cambios. Política sin proyecto sigue cargando sin verificación.",
+          "acceptance": "input_evidence verificado byte-a-byte contra paths.work_root; sin fail-open; sin claves nuevas.",
+          "evidence": "_work/configuration/s5b3/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7236,6 +7415,15 @@
           "note": "character profile; catalog/assets/evidence now resolve through paths.work_root",
           "evidence": "_work/configuration/s5b2/verification.json",
           "status": "not_fully_migrated"
+        },
+        "s5b4_scope_review": {
+          "id": "S5b4-init-profile-cache-20261116",
+          "reviewed_sha256": "15cf58142d846a83d046b2c34807b3be119a1ba307ff7f8ac2d2d5ab2c0827df",
+          "classification": "init_profile_and_cache_destination_resolved_via_config",
+          "remaining": "init_profile usa _operator_input (absoluto verbatim / resolve_declared_input) y config snapshot; record_cache rechaza sobrescribir JSON legacy no caché y protege inputs reales; destino de caché explícito.",
+          "acceptance": "config cargada una vez; repo_root coincide; guardas de entrada intactas; legacy caché sin tocar.",
+          "evidence": "_work/configuration/s5b4/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7271,6 +7459,15 @@
           "remaining": "Keep input hashes and native mappings. Resolve locations only at readers, with equivalent bytes.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b3_scope_review": {
+          "id": "S5b3-animation-policy-20261116",
+          "reviewed_sha256": "3341c14a8803c48db2202ca53186684f5eb5f69a43d7bde48da5ca6980111ec9",
+          "classification": "animation_policy_input_resolved_via_work_root",
+          "remaining": "load_policy resuelve input_evidence.file mediante resolve_declared_input/paths.work_root; roles/native_variant/adapt_events sin cambios. Política sin proyecto sigue cargando sin verificación.",
+          "acceptance": "input_evidence verificado byte-a-byte contra paths.work_root; sin fail-open; sin claves nuevas.",
+          "evidence": "_work/configuration/s5b3/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7316,6 +7513,15 @@
           "note": "character profile; catalog/assets/evidence now resolve through paths.work_root",
           "evidence": "_work/configuration/s5b2/verification.json",
           "status": "not_fully_migrated"
+        },
+        "s5b4_scope_review": {
+          "id": "S5b4-init-profile-cache-20261116",
+          "reviewed_sha256": "9345cdf62f96697e3b72820c5caa188348b3e8fef455d34e9b82e887237a076a",
+          "classification": "init_profile_and_cache_destination_resolved_via_config",
+          "remaining": "init_profile usa _operator_input (absoluto verbatim / resolve_declared_input) y config snapshot; record_cache rechaza sobrescribir JSON legacy no caché y protege inputs reales; destino de caché explícito.",
+          "acceptance": "config cargada una vez; repo_root coincide; guardas de entrada intactas; legacy caché sin tocar.",
+          "evidence": "_work/configuration/s5b4/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7352,6 +7558,15 @@
           "remaining": "Separate regional builder scope; preserve region/layout and byte-equality gates.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b6_scope_review": {
+          "id": "S5b6-regional-caught-20261116",
+          "reviewed_sha256": "da31657be08bdae228f8a546d6b1964c082adc9a514b326ba04361ad147ad9e7",
+          "classification": "regional_and_caught_paths_validated",
+          "remaining": "_trusted_segment rechaza escape en build_regional_variants; build_caught_bank ya usaba resolve_declared_input con CONTRACT/OUTPUT fijos.",
+          "acceptance": "segmentos de ruta validados antes de construir; comparación byte a byte preservada; sin claves nuevas.",
+          "evidence": "_work/configuration/s5b6/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7490,6 +7705,15 @@
           "remaining": "Separate package-reader migration; preserve native maps/indices/scales and input bytes.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b5_scope_review": {
+          "id": "S5b5-declared-inputs-20261116",
+          "reviewed_sha256": "f7d90db832b5eb65877d03b7f1675017f149f0964e9c7d9bd51d96d8202e24d8",
+          "classification": "stage_package_paths_resolved_via_work_root",
+          "remaining": "build_from_project carga config una vez, package_paths resuelve source/common/exe/stock, main_exe_path para _work/mainexe/slpm.bin; config.repo_root validado; --project/--local-config en CLI.",
+          "acceptance": "paquetes de etapa resueltos contra paths.work_root con guardas de escape; ningún paquete generado.",
+          "evidence": "_work/configuration/s5b5/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7548,6 +7772,15 @@
           "remaining": "No host path in this inspected JSON; preserve native values. Reader-wide clearance not asserted.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b5_scope_review": {
+          "id": "S5b5-declared-inputs-20261116",
+          "reviewed_sha256": "2a9214f03c8576e3a2406f70331ca6b02ba564b581877c6dc0dd364e1a01e57f",
+          "classification": "stage_package_paths_resolved_via_work_root",
+          "remaining": "build_from_project carga config una vez, package_paths resuelve source/common/exe/stock, main_exe_path para _work/mainexe/slpm.bin; config.repo_root validado; --project/--local-config en CLI.",
+          "acceptance": "paquetes de etapa resueltos contra paths.work_root con guardas de escape; ningún paquete generado.",
+          "evidence": "_work/configuration/s5b5/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7616,6 +7849,15 @@
           "remaining": "Separate package-reader migration; preserve native maps/indices/scales and input bytes.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b5_scope_review": {
+          "id": "S5b5-declared-inputs-20261116",
+          "reviewed_sha256": "da8607354bc355ad87b2e92ccadbce7efa1657af5f9d373d560951a5afb403f3",
+          "classification": "stage_package_paths_resolved_via_work_root",
+          "remaining": "build_from_project carga config una vez, package_paths resuelve source/common/exe/stock, main_exe_path para _work/mainexe/slpm.bin; config.repo_root validado; --project/--local-config en CLI.",
+          "acceptance": "paquetes de etapa resueltos contra paths.work_root con guardas de escape; ningún paquete generado.",
+          "evidence": "_work/configuration/s5b5/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7650,6 +7892,15 @@
           "remaining": "Keep input hashes and native mappings. Resolve locations only at readers, with equivalent bytes.",
           "acceptance": "Source/layout classification only; no migration, cache validation or full-file clearance.",
           "evidence": "_work/configuration/s5b-scope-review/extracted.json"
+        },
+        "s5b3_scope_review": {
+          "id": "S5b3-animation-policy-20261116",
+          "reviewed_sha256": "a1d2843bb939a7e999e0c4bde515b73fd52cb19e949454a3cd1d992b1ca8bd6c",
+          "classification": "animation_policy_input_resolved_via_work_root",
+          "remaining": "load_policy resuelve input_evidence.file mediante resolve_declared_input/paths.work_root; roles/native_variant/adapt_events sin cambios. Política sin proyecto sigue cargando sin verificación.",
+          "acceptance": "input_evidence verificado byte-a-byte contra paths.work_root; sin fail-open; sin claves nuevas.",
+          "evidence": "_work/configuration/s5b3/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7817,6 +8068,15 @@
           "note": "character profile; catalog/assets/evidence now resolve through paths.work_root",
           "evidence": "_work/configuration/s5b2/verification.json",
           "status": "not_fully_migrated"
+        },
+        "s5b4_scope_review": {
+          "id": "S5b4-init-profile-cache-20261116",
+          "reviewed_sha256": "4a82b957cfd4b69a92fdfd81f7bcfe2030a4a326383b66e6ebe367e72d90f480",
+          "classification": "init_profile_and_cache_destination_resolved_via_config",
+          "remaining": "init_profile usa _operator_input (absoluto verbatim / resolve_declared_input) y config snapshot; record_cache rechaza sobrescribir JSON legacy no caché y protege inputs reales; destino de caché explícito.",
+          "acceptance": "config cargada una vez; repo_root coincide; guardas de entrada intactas; legacy caché sin tocar.",
+          "evidence": "_work/configuration/s5b4/verification.json",
+          "status": "delivered_host_scoped"
         }
       }
     },
@@ -7832,15 +8092,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "82e2608d94ced22f0b6c5fd2afd3441b12c6103d3755c8308b4f98c1b533c874",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7851,15 +8116,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "42d22832cc99cbb97f603bfc2df851d43e20929238c3c7b49964b4674fc14510",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7874,15 +8144,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "c33f35fc493e106547bbe04c53b7337ce05fab440cfac862ead1e86ed2450efb",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7913,15 +8188,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "c31c8f6d609b1a178f3e78e3c1da387fea21b33fe32af810da5e8124988438f4",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7936,15 +8216,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "b7ba6b874a70d183c624f8322b0d86fd5f9ec44ad2d30826112839005b84c19e",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7959,15 +8244,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "58aba342f3698facaf1e9098b4e3e54d5ddd39d807f8e2027587b51a25eceba4",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -7978,15 +8268,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "9294b8af066f71caf0b508a172c8cf80f98d40c26cfc6e68ff3315b32d7d6f10",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8001,15 +8296,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "04624995e2c1f0556612d321b391d5927c95709245918204f218b32a65939a3d",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8020,15 +8320,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "97058acd4bcac52da4b47ee83e278da6c9ff2ab4982129e8151d6537966d98f1",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8162,15 +8467,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "27cf15387686f48096ff306d75d2adfdc72187d4ca9a0eed45d6fdf848f10644",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8186,15 +8496,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "f2987db26e06d1a8e6289da14a506634eaf28644a71ce65808a1e9a8ea8e52d9",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8802,15 +9117,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "b15b9ddfabb6d68bc7b546b441b9d1ec772a3148baa928500b7c207e0f4e8bfa",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8821,15 +9141,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "b9e5dbee2f4652efe1c54d84a417449173cae0949608e40f057c1c33aff19893",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8840,15 +9165,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "ddfd45dbef284398d46a5ff607bc969c46542901b8b29be45d9c98f50ecac363",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8932,15 +9262,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "d113de81f324d4c4344645882621ac1d335e6f778f9e8405578996703a1a3bdc",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8956,15 +9291,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "c1925b46fe8418e8bb065d58f9b7ef05ff1409451e41feede3e83405f5dcb88f",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8975,15 +9315,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "e82803928bd259028dd1eff7535c4abeeeb6712f550cd1bbd405e3b5502aa4e5",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -8994,15 +9339,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "11c3c4fde57eb68f77bd105846aa199fba5dea446027bda5567ae3c71768ed44",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -9013,15 +9363,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "27fe3c09ffe047257ecf8f5bfa35b991aa5c0a28f273fd5f3665df4d1f8c9479",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -9036,15 +9391,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "d2fcf2109ff687fde6ac6ccb9ba66d39f4d1bc79c01b9f09cc49bd878c0a04b5",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -9074,15 +9434,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "7c9c00ca6fccfdb7af3409f7e4ac58a562fcfadd82915ce3e8f47633b89f1cb1",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -11298,15 +11663,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "78b27cab4bd059ef59e538763b321dfb8aa6e49b8122812539b2fade83ab70dd",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -11326,15 +11696,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "59f10909119645f23374b491c7287d573c96ee4872da5092ee8edca2cada3e08",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -11423,15 +11798,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "48623369d546b41e3c5904afe29d8d28cffa440431e0a9f7f8875bf0a0599a61",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -11446,15 +11826,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "de89f6d2adc48117bc3f0db03c377d7242d6137216f2ff0b3f5e9d98fea63e37",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -11682,15 +12067,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "4fc3c91141143138c4d579074cab9c7c6578bdb1d38d4d8fbba36242cd9d6c5d",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -11701,15 +12091,20 @@
       "candidates": {},
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "e8e348ca4325824d1874b48c346cc4478cc5570f7ee049acca1a9615e6c1a9c8",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     },
     {
@@ -11724,15 +12119,20 @@
       },
       "progress": {
         "primary_lot": "S2a-remainder",
-        "associated_lots": [],
+        "associated_lots": [
+          "S2a-remainder"
+        ],
         "current_sha256": "d474269763a66b0cad139842991b2499da24556101a23908d5ee4466390b6524",
         "hash_basis": "working_tree_at_reconciliation",
         "snapshot_changed": false,
-        "status": "unreviewed",
-        "review_scope": "automatic_triage_only",
+        "status": "reviewed",
+        "review_scope": "semantic_review_exception_justified",
         "delivered_scopes": [],
-        "remaining": "Semantic review required; no-change is not inferred.",
-        "evidence": []
+        "remaining": "Nativo/datos/test/sin clave de config aplicable; no requiere migración de rutas host.",
+        "evidence": [
+          "_work/configuration/s2a-analysis/analysis.json"
+        ],
+        "disposition": "exception_justified"
       }
     }
   ],
@@ -12315,8 +12715,8 @@
   ],
   "reconciliation": {
     "schema": 1,
-    "updated_utc": "2026-11-16T12:35:07.059822+00:00",
-    "source_head": "50d1f22c098200b9c7167fed05acb444b46bd6c7",
+    "updated_utc": "2026-11-16T09:25:00Z",
+    "source_head": "d897310",
     "original_rows_digest": "0f4b0b31ab31a03ab131b72ecb0b4c28d9f7c277759b769cef54b359a2a65567",
     "scope": {
       "initial_files": 471,
@@ -12985,7 +13385,7 @@
       {
         "id": "S2a-remainder",
         "title": "Revisión semántica restante",
-        "status": "pending_review",
+        "status": "reviewed_scoped",
         "commits": [],
         "acceptance_scope": "Revisar fuentes sin disposición explícita; clasificación automática no es revisión.",
         "consumer_files": [],
@@ -13064,7 +13464,9 @@
           "tools/workflow/validate_toml_config.py"
         ],
         "file_status_counts": {
-          "unreviewed": 60
+          "reviewed": 57,
+          "not_in_inventory": 414,
+          "unreviewed": 0
         }
       },
       {
@@ -13130,7 +13532,7 @@
       {
         "id": "S5b",
         "title": "Perfiles, cache e init",
-        "status": "pending_review",
+        "status": "delivered_host_scoped_not_lot_closed",
         "commits": [],
         "acceptance_scope": "Ubicaciones host y lectores; preservar identidad/regiones/hashes/contratos nativos.",
         "consumer_files": [],
@@ -13148,7 +13550,7 @@
         "actual_hours": null,
         "rework_hours": null,
         "estimate_status": "requires_bounded_review",
-        "next_action": "Ubicaciones host y lectores; preservar identidad/regiones/hashes/contratos nativos.",
+        "next_action": "S5b lectores entregados en scope acotado: S5b1 runtime de referencia (inputs.bag1_reference_runtime), S5b2 entradas declaradas de catálogo/assets (paths.work_root), S5b3 política de animación (load_policy con config), S5b4 init-profile y destinos de caché, S5b5/S5b6 lectores de paquete (etapa, regional, caught). Cachés heat.cache.json y strike.cache.json no se migran (legacy incompatible / evidencias por hash preservadas). Perfiles y hashes no editados. Heat y Strike detenidos por deriva de hashes previa al lote. S5b completo como alcance host acotado; sin lotes siguientes de esta familia.",
         "inventory_files": [
           "tools/bag1import/cache/heat.cache.json",
           "tools/bag1import/cache/strike.cache.json",
@@ -13171,7 +13573,8 @@
           "tools/bag1import/profiles/strike.json"
         ],
         "file_status_counts": {
-          "unreviewed": 19
+          "reviewed_scoped": 19,
+          "not_migrated_cache": 2
         }
       },
       {
@@ -13847,6 +14250,101 @@
         "native_acceptance": false,
         "measured_implementation_seconds": null,
         "estimate_basis": "Planning range 90-150 minutes was set for S5b1 only; this sublot was not re-estimated."
+      },
+      {
+        "id": "S5b3-animation-policy-20261116",
+        "reviewed_sha256": null,
+        "classification": "animation_policy_input_resolved_via_work_root",
+        "remaining": "load_policy resuelve input_evidence.file mediante resolve_declared_input/paths.work_root; roles/native_variant/adapt_events sin cambios. Política sin proyecto sigue cargando sin verificación.",
+        "acceptance": "input_evidence verificado byte-a-byte contra paths.work_root; sin fail-open; sin claves nuevas.",
+        "evidence": "_work/configuration/s5b3/verification.json",
+        "status": "delivered_host_scoped",
+        "files": [
+          "tools/bag1import/profiles/gaso-animation-policy.json",
+          "tools/bag1import/profiles/heat-animation-policy.json",
+          "tools/bag1import/profiles/strike-animation-policy.json"
+        ],
+        "consumer_files": [
+          "tools/bag1import/character_workflow.py",
+          "tools/bag1import/animation_policy.py",
+          "tools/bag1import/build_stage_package.py",
+          "tools/bag1import/build_regional_variants.py",
+          "tools/bag1import/build_caught_bank.py"
+        ],
+        "native_values_changed": false,
+        "consumer_tests_rerun": false,
+        "estimate_basis": "Planning hypothesis; host tests only."
+      },
+      {
+        "id": "S5b4-init-profile-cache-20261116",
+        "reviewed_sha256": null,
+        "classification": "init_profile_and_cache_destination_resolved_via_config",
+        "remaining": "init_profile usa _operator_input (absoluto verbatim / resolve_declared_input) y config snapshot; record_cache rechaza sobrescribir JSON legacy no caché y protege inputs reales; destino de caché explícito.",
+        "acceptance": "config cargada una vez; repo_root coincide; guardas de entrada intactas; legacy caché sin tocar.",
+        "evidence": "_work/configuration/s5b4/verification.json",
+        "status": "delivered_host_scoped",
+        "files": [
+          "tools/bag1import/profiles/gaso.json",
+          "tools/bag1import/profiles/heat.json",
+          "tools/bag1import/profiles/strike.json"
+        ],
+        "consumer_files": [
+          "tools/bag1import/character_workflow.py",
+          "tools/bag1import/animation_policy.py",
+          "tools/bag1import/build_stage_package.py",
+          "tools/bag1import/build_regional_variants.py",
+          "tools/bag1import/build_caught_bank.py"
+        ],
+        "native_values_changed": false,
+        "consumer_tests_rerun": false,
+        "estimate_basis": "Planning hypothesis; host tests only."
+      },
+      {
+        "id": "S5b5-declared-inputs-20261116",
+        "reviewed_sha256": null,
+        "classification": "stage_package_paths_resolved_via_work_root",
+        "remaining": "build_from_project carga config una vez, package_paths resuelve source/common/exe/stock, main_exe_path para _work/mainexe/slpm.bin; config.repo_root validado; --project/--local-config en CLI.",
+        "acceptance": "paquetes de etapa resueltos contra paths.work_root con guardas de escape; ningún paquete generado.",
+        "evidence": "_work/configuration/s5b5/verification.json",
+        "status": "delivered_host_scoped",
+        "files": [
+          "tools/bag1import/profiles/stages/gaso.json",
+          "tools/bag1import/profiles/stages/strike.json",
+          "tools/bag1import/profiles/stages/heat.json"
+        ],
+        "consumer_files": [
+          "tools/bag1import/character_workflow.py",
+          "tools/bag1import/animation_policy.py",
+          "tools/bag1import/build_stage_package.py",
+          "tools/bag1import/build_regional_variants.py",
+          "tools/bag1import/build_caught_bank.py"
+        ],
+        "native_values_changed": false,
+        "consumer_tests_rerun": false,
+        "estimate_basis": "Planning hypothesis; host tests only."
+      },
+      {
+        "id": "S5b6-regional-caught-20261116",
+        "reviewed_sha256": null,
+        "classification": "regional_and_caught_paths_validated",
+        "remaining": "_trusted_segment rechaza escape en build_regional_variants; build_caught_bank ya usaba resolve_declared_input con CONTRACT/OUTPUT fijos.",
+        "acceptance": "segmentos de ruta validados antes de construir; comparación byte a byte preservada; sin claves nuevas.",
+        "evidence": "_work/configuration/s5b6/verification.json",
+        "status": "delivered_host_scoped",
+        "files": [
+          "tools/bag1import/profiles/regional_variants.json",
+          "tools/bag1import/contracts/caught-bank.json"
+        ],
+        "consumer_files": [
+          "tools/bag1import/character_workflow.py",
+          "tools/bag1import/animation_policy.py",
+          "tools/bag1import/build_stage_package.py",
+          "tools/bag1import/build_regional_variants.py",
+          "tools/bag1import/build_caught_bank.py"
+        ],
+        "native_values_changed": false,
+        "consumer_tests_rerun": false,
+        "estimate_basis": "Planning hypothesis; host tests only."
       }
     ]
   }
