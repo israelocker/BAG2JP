@@ -428,6 +428,211 @@ la copia con basename fijo evita introducir niveles de escaping host.
 Goldfish: revisión fría pendiente sobre snapshot separado e inmutable. No es
 aceptación de captura ni permiso de partida. Después de cerrar S4a, continúa S4b.
 
+### S4b: lectores de referencia y run_match_and_attack.py (verificación host)
+
+`run_match_and_attack.py` migra al resolver central: la ruta FFmpeg de captura nativa
+BAG1 antes hardcodeada (`D:\ffmpeg\bin\ffmpeg.exe`) ahora se resuelve desde la clave
+`tools.ffmpeg_native` del registro FIELDS, sin valor de máquina en el TOML común.
+La clave está documentada en `docs/data-dictionary.md` con operación `native-capture`
+y consumidor `bag1native/run_match_and_attack.py` marcado `(pendiente)` porque su
+ejecución requiere el juego real (no autorizado). `bag1_mem.py` y `attack_bot.py`
+conservan sus constantes de RAM nativa; ninguna ruta de máquina se agregó al TOML.
+
+Pruebas de host: `tools/test/test_bag1_native_ffmpeg.py` verifica que `ffmpeg_native()`
+resuelve desde el config, rechaza configuración faltante antes de cualquier efecto,
+y que no queda ningún literal de ruta de máquina en el fuente. 81 pruebas de grabación
+y native OK (18.445s). Preflight S4b-reference-readers pasó sin drift.
+
+No hay cambios de juego, captura, build, deploy, settings, saves, overlay local ni
+herramientas instaladas. `tools.ffmpeg_native` queda `unresolved` hasta que el owner
+configure la ubicación verificada en `config/project.local.toml`.
+
+### S5a piloto workspace (parcial, 2026-11-15)
+
+`character_workflow.py` migra únicamente `plan`/`prepare` y `write_state` a las
+claves existentes repo_root/work_root/stable_install. La operación registrada es
+`character-workspace`; siguen 45 campos, sin TOML nuevo ni cambios del overlay local.
+El CLI acepta `--local-config`, resuelve una vez y pasa el mismo objeto inmutable.
+Estado y manifiesto se guardan bajo work/character-import/slug, con provenance.
+CLI precomprueba ambas salidas antes de escribir; rechaza tipo directorio, hardlinks,
+aliases de estable y coincidencias con inputs/configuración. La API `write_state`
+sin perfil protege config y los `protected_inputs` que su llamador debe suministrar.
+El CLI compara también ambos destinos físicos: estado y manifiesto deben diferir.
+Las APIs modificadas documentan su contrato y anotan parámetros/resultados.
+No hay garantía TOCTOU ni transacción entre manifiesto y estado.
+
+Inventario S2a de los cuatro fuentes en
+`_work/configuration/s5a-workspace-final/inventory.json`: Gas-O conserva PROFILE,
+stock/MOTIONS/defaults y glyph/extraction de perfiles; Heat conserva rutas VM,
+knobs STAGE y generación/deploy legacy. No se ejecutan esos scripts destructivos.
+Rutas de perfiles/caché/init-profile permanecen pendientes: **no es S5a completo**.
+Validación nativa, regiones, hashes, acceptance y assets no cambian.
+
+Pruebas desde raíz: `py -3.13 -m unittest tools.test.test_character_workflow
+tools.test.test_character_workspace_config` (38 declarados: 37 ejecutados OK y uno
+omitido por privilegio Windows de symlink de archivo; 24 legacy + 14 nuevos), y
+`py -3.13 -m unittest discover -s tools/workflow -p test_*.py` (120 OK).
+17 mutantes en copias: baseline verde, kills por aserción sin ERROR, hashes canónicos
+sin cambios; reportes/diffs/logs en `_work/configuration/s5a-workspace-final`.
+Comando exacto: `py -3.13 _work/configuration/verify_s5a_workspace_final.py`;
+el wrapper carga `verify_s5a_workspace.py` y modifica explícitamente OUT y casos.
+La ronda anterior usó `verify_s5a_workspace_v2.py`; su diccionario recibió prosa
+después de ejecutarse y sus hashes no identifican ese documento posterior. La
+ronda final vuelve a comprobar la suite workflow con el diccionario actual.
+Primer ensayo
+`s5a-workspace` retenido: el mutante de identidad falló por ValueError de inputs,
+no por aserción; no se contabiliza. El test ahora usa write_state con plan válido.
+La prueba de tipo intercepta el primer writer, sin ocultar la guarda real.
+Baseline previo: 24 tests legacy; RED inicial por CLI sin overlay y por colisión
+real con un asset en manifest; GREEN posterior con bytes protegidos intactos.
+Goldfish detectó colisión entre destinos: RED por aserción en la costura CLI,
+comparación de rutas físicas añadida y GREEN. La prueba con file-symlink real quedó
+omitida por WinError 1314: la prueba ejecutada usa un doble de resolución después
+de ambas guardas reales; no se atribuye validación filesystem a ese doble. Junctions
+de directorio y hardlinks sí se prueban realmente. Hubo un ensayo intermedio con
+clave de hash de test incorrecta (`hashes` en vez de `config`); se corrigió el test,
+no el formato del resolver, y no se cuenta como RED válido.
+Pruebas nuevas fijan valores/hashes efectivos, snapshot previo a cambios del overlay,
+CLI read-only sin TOML y protección de inputs explícitos/config al escribir estado.
+
+Preflight reutilizado `20261115T185752700108Z-s5a-reader-inventory`, con drift
+Gas-O conocido; no es comparación del código posterior ni permiso de build.
+Ghidra MCP confirmó main Japón/entrypoint; no prueba configuración host. No se usa
+funcmatch sin buscar equivalentes; FFmpeg/runner no pertinentes sin media/partida;
+inventario/hashes/mutaciones deterministas no necesitan un modelo local.
+Sin paquetes, captura, partida, runtime build/deploy ni edición de herramientas,
+settings, saves o configuración local.
+
+Goldfish: A/B CON HALLAZGOS sobre 19 inputs congelados en
+`_work/goldfish/s5a-workspace/`. A1/B1 confirmados y corregidos; A2/B2 amplían tests
+y mutantes; A3/B3 se resuelven con evidencia final ligada al diccionario y wrapper
+exactos. Estándares de firmas/docstrings corregidos. Respuestas literales, triage y
+hashes originales preservados; no segunda revisión. Sin equivalencia empírica de
+perfiles reales, runtime ni aceptación en juego. El siguiente lote es S5a Gas-O,
+después scripts Heat; S5b conserva perfiles/caché/init pendientes.
+Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+
+### S5a: rutas del builder Gas-O (host, 2026-11-15)
+
+`build_gaso_assets.region_sources` resuelve las raíces mediante las claves
+existentes `inputs.bag1_usa_extraction` y `inputs.bag1_jp_extraction`; operaciones
+`gaso-source-usa/jp`. El lector inicial reutilizó el esquema de 45 campos. Ya no toma ubicación del
+campo `source_layout.regions.*.extraction`. El perfil conserva directorios internos,
+modelos compartidos y región independiente del anunciador (JP en el perfil actual,
+incluso si el modelo es USA). No altera cues, IDs, conversiones ni gates nativos.
+
+CLI `--local-config` selecciona una configuración por ejecución; `build` comparte
+ese objeto y un perfil leído una vez entre ambos lectores, antes de mkdir.
+Faltar la clave de la región del anunciador, o que su raíz configurada no sea un
+directorio existente, falla con `ConfigError` antes de crear salida. No se
+certifica la identidad de la extracción por hash ni la presencia de cada archivo.
+Los checkpoints locales `b1b585c` y `1ca68e5` migraron además perfil, stock Bi-O,
+stock fever, motions y salidas USA/JP: seis claves `gaso_*`, operación `gaso-build`
+y defaults relativos en el TOML común (51 campos en ese checkpoint). El builder
+comprueba archivos/directorios y protege extracción, anunciador, stock, motions,
+estable y configuración antes de mkdir. Es una migración host: ni la selección
+regional ni las guardas demuestran equivalencia de paquetes o aceptación nativa.
+Heat y S5b perfiles/caches son sublotes separados.
+
+Verificación: `py -3.13 -m unittest tools.test.test_gaso_source_config`; fixtures
+relocados, CWD ajeno, precedencia del overlay, perfil sin cambios, snapshot y
+región del anunciador, raíz configurada inexistente y `build` completo con
+lecturas de packs/anunciador/modelos sobre fixtures propios (perfil real USA y JP
+sin raíz USA; perfil sintético con directorios distintos y anunciador USA). La
+conversión se sustituye por stubs: no genera paquetes ni ejecuta juego. Runner
+vigente con logs, inventario AST y mutantes en copias:
+`_work/configuration/verify_gaso_sources_v10.py` (v9, v7, v6 y v5..v2/base conservados).
+Primer ensayo `_work/configuration/s5a-gaso-sources/`: suites host verdes, pero
+baseline en copia falló por faltar policy Heat importada y sus inputs hasheados;
+no se cuenta como kill. V2 añadió Heat pero faltaba policy Gas-O; v3 copia ambas
+y sus inputs verificados sin modificar bytes. V3/v4 tuvieron mutantes FAIL+ERROR:
+no se puntuaron; se corrigieron aserciones y stock fixture, no el contrato.
+V5: 8 lectores + 120 workflow + 7 HUD OK, baseline de copia verde y 8 mutantes
+por aserción sin ERROR. Workflow/HUD se reutilizan por comparación de hashes;
+el reporte distingue esa cadena de las pruebas nuevas. El primer timeout de HUD
+de 10 s no era un resultado verde; el ensayo posterior completo sí terminó.
+Goldfish A/B (`_work/goldfish/gaso-sources-s5a/`, snapshot congelado de 23
+entradas): ambos CON HALLAZGOS, sin defecto funcional confirmado. Triage confirmó
+cuatro: pruebas que no llegaban al consumo de raíces, reutilización HUD sin todas
+sus entradas, anunciador fijo/directorios literales que sobrevivían y raíz
+configurada inexistente aceptada. Corregidos RED→GREEN, **sin segunda revisión**.
+V6 (suites nuevas) dejó un mutante `snapshot` FAIL+ERROR por fixture: conservado,
+sin puntuar. V10 (`s5a-gaso-sources-v10/`) repitió todo sobre los bytes finales y es el ensayo de cierre:
+12 lectores + 120 workflow + 7 HUD ejecutados de nuevo, sin reutilizar logs;
+baseline de copia verde y 17 mutantes por aserción sin ERROR.
+Evidencia: `_work/configuration/s5a-gaso-sources-v10/`. La comparación AST contra
+`b1297cd` acota cambios a region_sources/build/main; no demuestra equivalencia de
+paquetes, que no se generaron. Revisión estática: no es ejecución independiente.
+
+Preflight reutilizado: `20261115T211614292018Z-s5a-gaso-extraction-reader`, previo
+al cambio; no sustituye pruebas posteriores. Ghidra MCP confirmó programa japonés
+y bytes de entrada; no verifica configuración ni paquetes. No se usa funcmatch
+sin búsqueda de equivalencias, ni FFmpeg/runner sin medios/prueba de juego.
+Extracción, hashes y mutaciones son deterministas: no requieren modelo local.
+Sin generación de paquetes, grabación, build/deploy de runtime, settings/saves,
+overlay ignorado ni herramientas instaladas. S5a completo permanece pendiente.
+
+### S5a: adaptadores legacy Heat (host, 2026-11-16)
+
+`tools/bag1import/heat_test_launch.py` consume el JSON/contrato del resolver único
+para `build_heat_test.sh` y `build_heat_stage_test.sh`; no sustituye el build
+externo instalado ni lo reapunta. Siguen siendo adaptadores legacy de pruebas,
+no el build por defecto. Cinco claves nuevas completan **56 campos**:
+`paths.heat_test_workspace`, `paths.heat_stage_workspace`,
+`inputs.heat_bag1_members`, `inputs.bag2_cue` y `tools.psx_asset_tools`.
+Las tres primeras tienen defaults relativos en el TOML común; CUE y herramientas
+se resuelven en el archivo local, que no se ha editado.
+
+Operaciones `heat-character-prepare`, `heat-stage-prepare` y
+`heat-test-package`: se exige el contrato completo antes de formar argv. Por
+defecto solo se imprime un plan JSON; `--run` ejecuta la preparación y
+`--run --package` añade explícitamente `make-mod` en `mods/installed` de la
+instalación experimental. Los scripts Bash ya no empaquetan ni contienen rutas
+de máquina; reciben las ubicaciones resueltas como entorno, con heredocs citados.
+Los selectores `--omit model,tex,camera,sound` son experimentos de stage, no
+configuración host ni cambios de constantes nativas.
+
+Stage reutiliza `inputs.bag1_usa_extraction`: `STAGEE/ST_HEAT.DFS` y
+`SCUS_942.63` sin su cabecera de 0x800 bytes. La comparación determinista con las
+entradas anteriores confirmó los mismos bytes de DFS y payload de ejecutable;
+no es una prueba de conversión. Character conserva el layout de miembros Heat.
+Antes del runner se exigen sus diez archivos directos; stage exige DFS,
+ejecutable, magic `PS-X EXE` y payload. No se certifican todos los contenidos ni
+los lectores transitivos: perfiles/cachés/init siguen en S5b.
+
+El workspace debe estar dentro de `paths.work_root`, fuera de estable y sin
+solaparse con fuente, archive, config ni instalación experimental. Se rechazan
+enlaces y puntos de reanálisis en archive y workspace existentes, incluidos
+junctions colgantes: evita copiar enlaces que redirijan escrituras. Es una
+comprobación host puntual, no un sandbox frente a cambios concurrentes, un
+automount WSL distinto ni los internos de `make-mod`.
+
+Goldfish A/B, una sola revisión de las 21 entradas congeladas en
+`_work/goldfish/heat-launch-s5a/`: ambos **CON HALLAZGOS**. Confirmados y
+corregidos RED→GREEN: enlaces copiados, archivos directos ausentes detectados
+demasiado tarde y puntuación de mutantes que aceptaba ERROR. V4 queda como
+histórico: su afirmación de 22 kills por aserción era incorrecta (incluía ERROR).
+V5 cambió de entradas y alcanzó timeout externo de 300 s; no se puntúa.
+V6 (`_work/configuration/s5a-heat-launch-v6/`) cerró la verificación host:
+32 lectores (20 Heat + 12 Gas-O), 120 workflow y 7 HUD OK; sintaxis Bash de ambos
+scripts OK, baseline de copia verde y 34 mutantes por aserción, sin ERROR.
+Los hashes de entrada permanecieron iguales. Respuestas literales y triage en
+`_work/goldfish/heat-launch-s5a/`; correcciones verificadas sin segunda revisión.
+Es cierre de S5a en esta costura host, no aceptación de conversiones ni del juego.
+Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+
+Preflight reutilizado `20261116T112538626761Z-workflow`; Ghidra MCP verificó
+`SLPM_862.19` Japón y los ocho bytes de entrada (log de herramienta). No se usa
+funcmatch sin búsqueda de equivalencias ni FFmpeg/runner sin medios/partida.
+Fixtures, hashes y mutaciones deterministas no necesitan modelo local. No se
+ejecutan adaptadores, conversiones, paquetes, juego ni build/deploy de runtime;
+settings, saves, instalación estable y herramientas instaladas permanecen intactos.
+
+Comandos del lote: `py -3.13 -m unittest tools.test.test_heat_test_launch`;
+verificación final `py -3.13 _work/configuration/verify_heat_launch_v6.py`;
+cierre documental `py -3.13 _work/configuration/finalize_heat_launch.py _work/configuration/s5a-heat-launch-v6`.
+No repetir V6 con las mismas entradas ni reutilizar su directorio para otro ensayo.
+
 ## Fuentes vigentes
 
 - `patches/BAG2JP-game.toml`: configuración reproducible del título, no todos los

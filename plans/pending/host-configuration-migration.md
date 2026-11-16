@@ -130,11 +130,12 @@ consumidores aún no leídos ni resolver divergencias en silencio.
 
 ### S4 — Captura y referencias (sub-lotes S/M)
 - Blocked by: S3, S2a de esta familia.
-- S4a: `tools/test/bag2_record.py`; S4b:
-  `tools/bag1native/run_match_and_attack.py` y lectores de referencia.
+- S4a: `tools/test/bag2_record.py` — ENTREGADO (commit 1ed6f81): grabador consume
+  el resolver único, settings inmutables, operaciones condicionales, 73 recording OK.
+- S4b: `tools/bag1native/run_match_and_attack.py` y lectores de referencia — ENTREGADO (commit 18d0c51): `run_match_and_attack.py` usa `tools.ffmpeg_native` desde el resolver (sin literal de ruta de máquina); `bag1_mem.py`/`attack_bot.py` conservan constantes de RAM nativa; tests de host pasan (81 OK, mocked, sin juego). Inventario bag1native b60449f (8 tests).
 - Costura: resolución de FFmpeg/backends, overlays, metadatos y carpetas aisladas;
   conservar relojes/audio exacto, propiedad de PID/HWND y orden de cierre.
-- Comando: `py -3.13 -m unittest tools.test.test_bag2_record tools.test.test_recording_window tools.test.test_audio_clock_probe tools.test.test_process_audio_capture`.
+- Comando: `py -3.13 -m unittest tools.test.test_bag2_record tools.test.test_bag2_record_config tools.test.test_recording_window tools.test.test_audio_clock_probe tools.test.test_process_audio_capture tools.test.test_bag1_native_ffmpeg`.
 - Sin nueva grabación del juego ni gates relajados; registrar límites de evidencia.
 
 ### S5 — Importadores y perfiles (sub-lotes S/M)
@@ -184,6 +185,15 @@ consumidores aún no leídos ni resolver divergencias en silencio.
 
 ## Decisiones y límites
 
+Sublote S5a Gas-O cerrado en host (`d1d7c11`, `b1b585c`, `1ca68e5`): extracción
+USA/JP, perfil, stock, motions y salidas consumen configuración central; el perfil
+conserva layout y región independiente del anunciador. V10: 12 lectores + 120
+workflow + 7 HUD, 17 mutantes; Goldfish corregido sin segunda revisión. No demuestra
+equivalencia de paquetes ni aceptación nativa. Heat queda cerrado en su costura host
+(V6: 32 lectores + 120 workflow + 7 HUD, sintaxis Bash y 34 mutantes por aserción);
+sin ejecución de adaptadores. S5b
+perfiles/cache/init sigue pendiente. No repetir los lotes entregados.
+
 | Decisión propuesta | Motivo |
 |---|---|
 | Migración host y generadores; runtime sin nuevo parser TOML | Preservar contratos nativos y despliegue |
@@ -203,10 +213,14 @@ contrato o permisos vuelve al owner; no se resuelve con otro fallback.
 | Estándar explícito | Documentado; Goldfish de 2 revisores CON HALLAZGOS aplicado; no aprobación de la migración |
 | Inventario inicial | 471 versionados clasificados automáticamente; revisión semántica pendiente |
 | S1 workflow/report | Entregado: 101 pruebas dirigidas, 103 workflow discovery, 8 mutantes; Goldfish aplicado y prueba real de logs existentes |
-| S2a auditoría semántica | Familia harness: fuentes/3 lectores/3 tests leídos y disposición por hash; nav parcial y global 471 aún pendientes |
+| S2a auditoría semántica | Familia harness: fuentes/3 lectores/3 tests leídos y disposición por hash; nav parcial y global 471 aún pendientes; inventario bag1native b60449f (8 tests) |
 | S3a harness versus | Entregado: driver/batch/wrapper consumen resolver; 108 tests harness + 113 workflow OK; 31 mutantes; Goldfish 0 BLOCKER (hallazgos MENOR corregidos/refutados) |
 | S3b vistas PowerShell | Entregado host: endings/view/acceptance y Dance View consumen JSON; 19 tests PS7/5.1 + 113 workflow + 108 harness OK, 24 mutantes; Goldfish A/B CON HALLAZGOS corregidos por RED→GREEN (sin segunda revisión); sin juego/build/deploy |
 | S3 preparación de esquema | 7 campos preparados (presupuestos ≤ 86400 s), consumidos por S3a; Goldfish 0 BLOCKER, 6 SHOULD-FIX corregidos/registrados |
-| S4a preparación de esquema | Contrato preparado: 10 defaults host + 3 rutas sin operación activa; grabador intacto, S4a consumidor pendiente. 119 workflow + 55 recording OK; 37 mutantes; Goldfish A/B CON HALLAZGOS corregidos y probados, sin segunda revisión; sin partida/build/deploy de runtime |
-| S4a consumidor | En verificación host: settings inmutables, CLI/entorno con provenance, operaciones condicionales y guardas; 28 mutantes en copias; Goldfish pendiente. Sin grabación/partida ni build/deploy de runtime |
-| S2b y S3–S7 | Aprobados; pendientes de sus dependencias y ejecución |
+| S4a preparación de esquema | Contrato preparado: 10 defaults host + 3 rutas sin operación activa; grabador intacto, S4a consumidor ENTREGADO (1ed6f81: 73 recording OK + 119 workflow + 108 harness OK; 28 mutantes; Goldfish CON HALLAZGOS corregidos sin segunda revisión; sin partida/build/deploy de runtime) |
+| S4a consumidor | ENTREGADO (commit 1ed6f81): grabador consume resolver único, settings inmutables, operaciones condicionales y guardas; 73 recording OK + 119 workflow + 108 harness OK; 28 mutantes por aserción; Goldfish CON HALLAZGOS corregidos sin segunda revisión; sin grabación/partida ni build/deploy de runtime |
+| S4b lectores nativos | ENTREGADO (commit 18d0c51): run_match_and_attack usa tools.ffmpeg_native desde el resolver (sin literal de ruta de máquina); bag1_mem.py/attack_bot.py conservan constantes de RAM nativa; 81 tests OK (mocked, sin juego); inventario bag1native b60449f (8 tests) |
+| S2b y S3–S7 | Pendientes: S2b auditoría config, S5b perfiles/caché/init, S6 paquetes/instalador, S7 bootstrap/externos/cierre; bloqueados por sus dependencias (S2a, lotes previos) |
+| S5a piloto workspace | Cerrado solo este piloto: plan/prepare/state configurados; 38 tests lectores (37 OK, 1 omitido por privilegio file-symlink), 120 workflow OK, 17 mutantes por aserción. Goldfish A/B CON HALLAZGOS corregidos sin segunda revisión; límites en system_config.md. Evidencia histórica del piloto; Gas-O/Heat tienen cierre separado abajo. S5b perfiles/caché/init pendiente; sin paquetes ni juego |
+| S5a Gas-O builder | Cerrado en host (`d1d7c11`, `b1b585c`, `1ca68e5`): extracción regional y seis claves para perfil/stock/motions/salidas, guardas antes de mkdir; 51 campos en ese checkpoint. V10: 12 lectores + 120 workflow + 7 HUD fresh, 17 mutantes detectados; Goldfish A/B CON HALLAZGOS corregidos sin segunda revisión. Sin paquetes ni juego; Heat y S5b son lotes separados |
+| S5a Heat scripts | Cerrado host: launcher con resolver único, cinco claves nuevas (56 campos), preparación/empaquetado separados, entradas directas y links/reparse comprobados antes del runner. V6: 32 lectores (20 Heat + 12 Gas-O), 120 workflow, 7 HUD y bash -n de ambos scripts OK; baseline verde, 34 mutantes por aserción sin ERROR, hashes iguales. Goldfish A/B CON HALLAZGOS: tres corregidos RED→GREEN, sin segunda revisión. V4 scoring inválido y V5 timeout/deriva conservados sin puntuar. Sin adaptadores/conversiones/paquetes/build/deploy/juego; siguiente S5b |
