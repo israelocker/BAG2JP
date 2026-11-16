@@ -2,20 +2,30 @@
 id: host-configuration-migration-plan-digest
 title: "Configuración central: ampliación de auditoría y migración"
 tags: ["digest", "plan", "config"]
-summary: "S5a parcial: workspace cerrado; extracción Gas-O cerrada en host. Resto Gas-O/Heat, perfiles/caches y S6/S7/S2b pendientes; sin partida."
+summary: "Inventario conciliado: 495 archivos, 21 grupos con archivos/alcances/evidencia; 9 entregas host históricas, no porcentaje de esfuerzo. Calendario pendiente de baseline y capacidad."
 related: ["plans/pending/host-configuration-migration.md", "system_config.md"]
 created: "2026-11-15"
-updated: "2026-11-15"
+updated: "2026-11-16"
 doc_kind: digest
 source: "plans/pending/host-configuration-migration.md"
-source_sha256: "5a2b49e91b3ad46c6902a6fc4cc28aa24cf1e02a531531040cf200dd21dc119f"
+source_sha256: "88ba3598143688e3c31836a4cde89e9a0c60a21c73026de9ebd4bbdcd6cfc8a0"
 ---
 
 # Ampliación de configuración central
 
-- Sublote Gas-O extracción: raíces USA/JP desde claves existentes, anunciador
-  independiente y snapshot compartido. V8: 12 lectores +120 workflow +7 HUD,
-  17 mutantes; Goldfish corregido sin segunda revisión. No cierra todo Gas-O ni S5a.
+- Control conciliado en el mismo inventario: 471 originales conservados +24 nuevos,
+  495 asignaciones únicas; 9 alcances host entregados y 12 grupos restantes.
+  `files[].progress`, `added_files[].progress`, `reconciliation.lots` contienen
+  archivos/estado/parciales/commit/evidencia/deriva. No reiniciar lotes cerrados.
+- 22/471 consumidores con disposición acotada =4,67 %, no avance global;
+  19 soporte y 430 sin revisión consolidada. 30 archivos cambiados no miden cierre.
+  9/21=42,86 % tampoco pondera esfuerzo. ~60 % retirado; calendario requiere fecha,
+  capacidad y estimaciones por sublote; datos desconocidos quedan nulos.
+- Deriva de dependencias exige análisis antes de elegir un check, no repetición
+  automática. Conciliación documental sin suites nuevas ni implementación S5b.
+- Sublote Gas-O builder cerrado en b1b585c/1ca68e5: extracción/config/perfil/stock/
+  motions/salidas, anunciador independiente y snapshot compartido. V10 histórico:
+  12 lectores +120 workflow +7 HUD, 17 mutantes; Goldfish sin segunda revisión.
 
 - Owner pidió abarcar todos los archivos de desarrollo y explicitar el estándar
   y significado de claves para reutilización. La regla documental aplica desde ahora.
@@ -41,7 +51,7 @@ source_sha256: "5a2b49e91b3ad46c6902a6fc4cc28aa24cf1e02a531531040cf200dd21dc119f
    y parámetros conservados; helpers explícitos preceden al TOML, padre/hijo fijan
    inputs/archivos/destinos. Goldfish A/B con hallazgos corregidos; pruebas y mutantes
    posteriores: 19 vistas + 113 workflow + 108 harness OK, 24 mutantes en copias;
-   sin aceptación en juego ni segunda revisión. Siguiente S4a (solo host).
+   sin aceptación en juego ni segunda revisión. S4a se entregó después, solo host.
 - S4a-prep separa contrato (10 defaults + 3 rutas, sin operación activa) del consumidor
   aún intacto. 119 workflow + 55 recording OK, 37 mutantes; Goldfish A/B con hallazgos
   corregidos por pruebas, sin segunda revisión.
@@ -50,10 +60,14 @@ source_sha256: "5a2b49e91b3ad46c6902a6fc4cc28aa24cf1e02a531531040cf200dd21dc119f
   + 108 harness OK, 28 mutantes en copias. Goldfish/estado final en fuente canónica;
    checkpoint consumidor posterior `1ed6f81`; S4b nativo `18d0c51` y auditoría
    bag1native `b60449f`, sin afirmar migración de todos los lectores pendientes.
-- S5a parcial: workspace plan/prepare/state, 38 readers (37 OK, 1 omitido por
+- S5a workspace: plan/prepare/state, 38 readers (37 OK, 1 omitido por
    privilegio file-symlink), 120 workflow y 17 mutantes por aserción. Reutiliza tres
    claves; preserva inputs/hashes nativos. Goldfish A/B CON HALLAZGOS corregidos,
-   sin segunda revisión; faltan Gas-O/Heat y rutas de perfil/cache/init de S5b.
+     sin segunda revisión; evidencia histórica del piloto. Heat cerrado host con
+     enlaces/inputs directos y scoring estricto tras Goldfish: V6 32 lectores,
+     120 workflow, 7 HUD, sintaxis Bash OK y 34 mutantes por aserción sin ERROR;
+     hashes iguales, sin segunda revisión. Rutas de perfil/cache/init de S5b siguen
+     pendientes. No adaptadores ni paquetes ejecutados.
 - S3: versus y PowerShell; S4: captura/FFmpeg/referencias; S5: importadores/perfiles;
   S6: herramientas de paquetes/instalador; S7: bootstrap/externos y cierre.
 - Lotes pequeños con tests/diccionario/operaciones/consumidores reales, Goldfish y
