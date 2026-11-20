@@ -11,6 +11,24 @@ doc_kind: evidence
 
 # Capstone: evidencia de uso
 
+## 2026-11-14 — Bloque 3: callbacks de sonido y evento modo1 de Heat/Gas-O en RAM
+
+- Propósito: verificar si el callback de personaje de Heat (`0x801d66e4` vía `0x8003190c`) emite algún cue SPU (`0x8002e478`) para los códigos `mode1` `1/4/0x12d/0x3e9`, complementando las consultas Ghidra MCP sobre el ejecutable principal.
+- Comando: script inline `py -3.13` con Capstone (`CS_ARCH_MIPS`, `CS_MODE_MIPS32 + CS_MODE_LITTLE_ENDIAN`) sobre `_work/versus-runs/20261114T132537881098Z-wider-home-autoplay/wider-initial-camera-ram.bin` (overlay residente de Heat `0x801Dxxxx` y Gas-O `0x801Cxxxx`) y sobre `_work/gaso/block2/mem-80025500.json`.
+- Evidencia: tabla `0x80054fe4` lado 1 apunta a `0x801d66e4..0x801d8070`; la rama `0x801d5e88..0x801d600c` para códigos `0x3e8/0x3e9` solo escribe el estado de llama en `0x801d9a18+0xc` sin llamar a `0x8002e478`; los llamadores de `0x8002e478` de baile en main (`0x800255ac..0x80026ba8`) y `0x8007f180` (66 cues) corresponden al flujo compartido.
+- Validación: coherente con Ghidra MCP (`dec-800342dc.c`, `xrefs-2e478.json`) y con el PCM bit-idéntico entre `clamp` (`mode1`) y `r2` (`mode0`). Resultado: útil; tiempo no medido.
+
+## 2026-11-14 — Bloque 2: zonas sin función definida en Ghidra
+
+- Propósito: desensamblar 0x8002D500..0x8002D870 y 0x8002AA40..0x8002AE40, donde Ghidra no
+  tiene función definida, sin crear funciones en el proyecto.
+- Comando: `py -3.13 _work/gaso/block2/disasm_range.py <read_memory.json>` (MIPS32 LE) sobre
+  los bytes de `read_memory` de Ghidra MCP; salidas en `_work/gaso/block2/dis-*.txt`.
+- Evidencia: secuencia `addiu a0,s3,0x28 / lw a2,0x38(s3) / jal 0x8002CD48` (clamp) y bloque
+  de intercambio `+0x28..+0x38` condicionado a `lbu 4(s1) ∈ {0xA, 0xE}`.
+- Validación: coherente con la descompilación previa de FUN_8002CD48 y con los offsets de
+  ctl documentados. Resultado: útil; tiempo no medido.
+
 ## 2026-11-13 — Contraste del hook HUD overlay005
 
 - Propósito: contrastar registros y palabras del consumidor nativo del HUD con el
@@ -386,3 +404,57 @@ doc_kind: evidence
 - Validación independiente: palabras exactas fijadas en `tools/test/test_bag1_leash.py` (`20` tests host verdes); estado `(0,0)` en baile normal y no-cero en ataques comprobado en `20261113T190419608874Z-gaso-combined-ae-f2/bag2jp_watch.log`. Tiempo/ahorro no medidos. Siguiente: validación en juego autorizada con `BAG2JP.exe` `0665a9c3…`.
 - Medición: ejecución/preparación/retrabajo/referencia no medidos; ahorro no medido.
 - Siguiente: reutilizar bytes y fingerprints mientras005 no cambie; no repetir búsqueda por inercia.
+
+## 20261114-capstone-block4-selector — 2026-11-14 UTC — lectura acotada overlay007
+
+- Tipo: complemento estático a Ghidra MCP, no sustitución de su main japonés.
+- Capstone5.0.7, `py -3.13` inline, MIPS32 LE; `assets/archive/system/007.dbi`,
+  SHA256 e4de48f63850d9728bec04c02fa12519409c6c38773cf0e22b629119591fc9f2;
+  payload tras12bytes, base8008f890. Rangos80090258..80090580 y80091000..80091500.
+- Salida `_work/gaso/block2/block4-selector-native.txt`: referencias a fase80096f94,
+  sin prueba concluyente de cuándo se borra confirmed_chr o se recarga la CLUT.
+- Contraste: callback host y logs históricos explican decisión/cache; esta lectura
+  no demuestra el flujo nativo completo. Dictamen: inconcluso, no atribuir causalidad.
+  Tiempo/ahorro no medidos. Siguiente: observar el retorno en la grabación autorizada.
+
+### Seguimiento del mismo ensayo: consumidor del nombre (evidencia nueva)
+
+- Tras ver BI-O transitorio con retrato Gas-O en la toma aceptada, lectura acotada
+ 80093138..800935b0 del mismo007.dbi/hash con Capstone5.0.7 MIPS32LE.
+  Salida `_work/gaso/block2/block4-name-consumer-mips.txt`.
+- Confirma `80093474=0c024d41` (JAL80093504) ANTES del hook antiguo8009347c;
+  consumidor93504 indexa96dd8+char*8 y lee dimensiones desde9356c.
+  Causa: modificación del descriptor posterior a su consumo, no falta de versión.
+- Contraste independiente: test lee opcode directo del007 original; regresión con
+  sitio real y variantes mixtas RED134→GREEN15/15 al mover el hook antes del JAL.
+  Dictamen de este seguimiento: útil. Ahorro no medido; efecto visual aún debe validarse.
+
+## 20261114-capstone-capture-generation — 2026-11-14 UTC — llamadas de init fuera del main
+
+- Complemento acotado a MCP. Scan Python de JAL alineado hacia8002b5bc/8002d85c
+  en6`assets/archive/system/*.dbi`:20candidatos, hashes y offsets en
+  `_work/gaso/block2/lifecycle-overlay-init-call-scan.json`. No descarta llamadas
+  indirectas ni archivos no inventariados, no es una prueba de flujo completo.
+- Capstone5.0.7 MIPS32LE decodifica005.dbi JP/base8008f890 tras12B, SHA
+  bc5f3045084e4b3e19009910441627977863c8b5791b5cdb716a766e68b28fb2,
+  rangos80096530..965b4,80099af0..99b78,8009d5e0..9d674. Los12JAL candidatos
+  de005 son llamadas a8002b5bc; salida `lifecycle-combat-init-calls.txt`.
+- Contraste: Ghidra main confirma que8002b5bc llama8002d85c en8002ba18; sitio
+  y word0c00b617 ya instrumentados en el perfil canónico y evidencia anterior.
+  Dictamen: útil para corregir la inferencia de un único init en main. No prueba
+  nombres de fases ni lifecycle de savestates. Tiempo/ahorro no medidos.
+
+## 20261119-capstone-move-viewer-s0 — emisores de primitivas de malla
+
+- Comando: Capstone 5.0.7 (py -3.13) sobre `_work/mainexe/slpm.bin` 0x80027CF8..0x80028B28
+  -> `_work/move-viewer/emitters-27cf8-28b28.asm`; despachador 0x8008E780 de
+  `_work/strike-8008e780-disasm.txt` (existente). Volcados RAM existentes: tabla de slots
+  (strike viewer-run 20261106T054637) y mapa nodo->pista player+0x7CC
+  (`gaso-sign-late-diagnostic/sign-intro-15-ram.bin`: Heat nativo, nodo 12 = 0xFF).
+- Resultado: útil; orden de vértices/colores de F3/F4/G3/G4/FT3/FT4/GT3/GT4/(G+GT) leído.
+  Tipos 0x30..0x3A sin leer. Tiempo no medido.
+
+## 2026-11-19 — mapa nodo→pista player+0x7CC (subagente Opus)
+- Propósito: mapa de pistas por personaje. Capstone: emulación mínima del init DBI (tools/move_viewer/slot_map.py; salta jal).
+- Evidencia: init FUN_800319fc pone 0x7CC..0x7E9=0xFF y llama init DBI vía tabla 0x800535DC[id+lado*19] (ids 6/12 cableados); el init DBI escribe el mapa con sb inmediatos; base p1 0x801CC084.
+- Validación independiente: mapa emulado de Heat A = volcado RAM (tools/move_viewer/tests/test_slot_map.py). Resultado: útil. Resto de personajes solo emulado; Columbo id12 y lado p2 sin resolver.
