@@ -65,3 +65,22 @@ Pending: `--max-growth` not tied to GROWTH_BUDGET in CLI; `.bak` manifests insid
 - Toma f3-sizefix-lose3-20261121-1 aceptada: mod Strike WAIT +420 B + force-lose3, Heat P2 LOSE3 f014397 -> phase 2/9 f015786 (antes colgaba). state.toml restaurado.
 - GROWTH_BUDGET Heat/Strike/Bi-O restaurado (912/4388/672). Sin probar: Strike como perdedor con banco crecido, Bi-O.
 - Goldfish (pedido DeepSeek, respondió Opus 5.5): OK con cambios. Aplicado MEDIA: b1v_reset borra los tamaños guardados. Pendiente BAJA: tamaño 0 como centinela, sin cota de cordura, sin test de host, presupuestos no comprueban hash de runtime; savestate con BAG1 activo usa tamaño compilado (limite declarado).
+
+- 2026-11-21: toma aceptada f3-sizefix3-lose3-20261121-1 (exe 0D3BC951, Heat P1, Strike P2 con banco crecido +420 B y LOSE3 forzado): Strike P2 LOSE3 req152 anim100 en f014387 y salida a fase 2/9 en f015967, sin cuelgue. Restauracion de state.toml verificada (CFD4F8CA). Sin probar: crecimiento de Bi-O y cambio BAG1/BAG2 con una entrada crecida.
+
+- 2026-11-21: Bi-O/Gas-O no puede crecer: sus entradas tienen 3 miembros y el banco no es el ultimo (grow_entry lo rechaza). GROWTH_BUDGET bi_o = 0; los 672 B medidos quedan sin uso hasta implementar el desplazamiento del tercer miembro.
+
+- 2026-11-21: grow_entry desplaza los miembros posteriores al banco (el juego los localiza por la cabecera DFS, FUN_8001fb58). Bi-O vuelve a tener presupuesto 672 B. Toma aceptada f3-bio-grow-lose3-20261121-1 (Heat P1, Bi-O P2 con WAIT 71<-0x00, +524 B, LOSE3 forzado): Bi-O LOSE3 req152 anim100 en f014713 y fase 2/9 en f016051, sin cuelgue; state.toml restaurado (CFD4F8CA). No comprobado fotograma a fotograma que WAIT muestre el movimiento nuevo (periodo req106 = 104 fr).
+
+## 2026-11-21 Cambio BAG1→BAG2 en la misma sesión con banco crecido
+- Toma `f3-switch-20261121-1` aceptada (`_work/move-viewer/f3/switch_take.ps1`; nueva opción `versus_session.py --second-versions`). Partida 1: Strike BAG1 (entrada 109 -> BAG1 en f3736). Partida 2: Strike BAG2 con WAIT crecido +420 B (109 -> BAG2 en f17672). Strike P1 LOSE3 req152 anim100 en f028639 -> phase 2/9 en f030055: sin cuelgue. state.toml restaurado. No revisado fotograma a fotograma; `--second-versions` sin test de host.
+
+
+- 2026-11-21: repetida la toma de cambio BAG1->BAG2 con el arnés corregido (2b5c3e4): f3-switch-20261121-2 aceptada; confirmaciones nuevas BAG1 y luego BAG2 para Strike; entrada 109 -> BAG2 en f17597; segunda partida Strike LOSE3 req152 en f028604 -> fase 2/9 en f030106, sin cuelgue; state.toml restaurado (hash OK). No revisada fotograma a fotograma.
+
+## 2026-11-21 Cota de crecimiento en bag1-content
+- `B1V_MAX_GROWTH 4388u`: el tamaño BAG2 leído en RAM solo se acepta entre stock y stock+4388; si no, stock. Registra una línea al cambiar.
+- exe 808F2752 en exp-8mb; calibración roster-recal-bound-20261121 (aristas/capturas reutilizadas).
+- Toma f3-bound-lose3-20261121-1 aceptada (Heat P1, Strike P2 con WAIT crecido +420, force-lose3): log 'entry 109/110 BAG2 size 336720 (disc 336720, stock 336300)'; Heat P1 LOSE3 req152 f014483 -> phase 2/9 sin cuelgue; state.toml restaurado CFD4F8CA.
+- Sin verificar: Strike como perdedor con este exe; rechazo fuera de cota en juego (solo por código).
+
