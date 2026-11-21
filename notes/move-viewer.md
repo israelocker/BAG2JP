@@ -4,6 +4,11 @@ updated: 2026-11-21
 ---
 # Move viewer / editor
 
+## Candidato de reubicación no BAG1 (2026-11-21, solo host)
+- Entradas fuera de la tabla del selector con presupuesto > holgura: Shorty 107/108 (presupuesto 1516 B, holgura 80 B). Copia slot0←74 crece 84 B (`_work/move-viewer/f3/find_shorty_pair.py`).
+- Simulación del plan real con inventario y política del selector (`_work/move-viewer/f3/plan_shorty.py`, sin escrituras): 107→LBA 229086 y 108→LBA 229234, cada una de 301060 B, además de los dos campos de cabecera DF2 (367456 y 367464). No hay colisiones.
+- Siguiente paso: generar el paquete, instalarlo en `BAG2JP-exp-8mb` con copia de seguridad y hacer una partida grabada con Shorty P1/P2 hasta el resultado y la vuelta al selector. Todavía no hay aceptación en juego.
+
 ## Selector: lector de autoridad en preparación (2026-11-21)
 - `selector_policy.py` lee la tabla nativa completa y rechaza filas desconocidas, duplicados y tabla vacía. La autoridad actual contiene 30 entradas, no 32; ambas entradas de Strike están protegidas.
 - Suite completa posterior: 86 pruebas, exit0, 6.273s. El lector todavía no se conecta a UI: el bloqueo global de reubicación sigue vigente hasta contrastar la autoridad con el plugin instalado.
@@ -121,4 +126,38 @@ Pending: `--max-growth` not tied to GROWTH_BUDGET in CLI; `.bak` manifests insid
 
 ## 2026-11-21 Cambio BAG1→BAG2 en la misma sesión con banco crecido
 - Toma `f3-switch-20261121-1` aceptada (`_work/move-viewer/f3/switch_take.ps1`; nueva opción `versus_session.py --second-versions`). Partida 1: Strike BAG1 (entrada 109 -> BAG1 en f3736). Partida 2: Strike BAG2 con WAIT crecido +420 B (109 -> BAG2 en f17672). Strike P1 LOSE3 req152 anim100 en f028639 -> phase 2/9 en f030055: sin cuelgue. state.toml restaurado. No revisado fotograma a fotograma; `--second-versions` sin test de host.
+
+
+- 2026-11-21: repetida la toma de cambio BAG1->BAG2 con el arnés corregido (2b5c3e4): f3-switch-20261121-2 aceptada; confirmaciones nuevas BAG1 y luego BAG2 para Strike; entrada 109 -> BAG2 en f17597; segunda partida Strike LOSE3 req152 en f028604 -> fase 2/9 en f030106, sin cuelgue; state.toml restaurado (hash OK). No revisada fotograma a fotograma.
+
+## 2026-11-21 Cota de crecimiento en bag1-content
+- `B1V_MAX_GROWTH 4388u`: el tamaño BAG2 leído en RAM solo se acepta entre stock y stock+4388; si no, stock. Registra una línea al cambiar.
+- exe 808F2752 en exp-8mb; calibración roster-recal-bound-20261121 (aristas/capturas reutilizadas).
+- Toma f3-bound-lose3-20261121-1 aceptada (Heat P1, Strike P2 con WAIT crecido +420, force-lose3): log 'entry 109/110 BAG2 size 336720 (disc 336720, stock 336300)'; Heat P1 LOSE3 req152 f014483 -> phase 2/9 sin cuelgue; state.toml restaurado CFD4F8CA.
+- Sin verificar: Strike como perdedor con este exe; rechazo fuera de cota en juego (solo por código).
+
+- Goldfish 31bae3e (pedido deepseek-flash: ECONNREFUSED; respondió Sonnet 5.5): OK con cambios, sin ALTA. Límite conocido (MEDIA): savestate cargado con variante BAG1 activa deja el tamaño BAG2 sin observar -> al volver a BAG2 se usa stock; con banco crecido puede reaparecer el cuelgue LOSE3. Evitar savestates en BAG1 con mods del visor que crecen. BAJA pendientes: sin log en vuelta a stock/fallback; test lista heat/strike/bi_o a mano; cota duplicada a mano (cubierta por test).
+
+
+## 2026-11-21 Cota de tamaño: test C de host y log de rechazos
+- Goldfish GPT (gpt-6.1-sol) sobre 31bae3e/16626aa: OK con cambios. MEDIA aplicada: la cota vive en `mods-src/bag2jp.feature.bag1-content/bag2jp_bag1_size.h` (`b1v_accept_size`), probada compilando el C real con gcc de WSL (`tools/move_viewer/tests/test_bag1_size.py`: stock-1, stock, +4388, +4389, 0, 0xFFFFFFFF; la mutación de la cota la pone en rojo). BAJA aplicada: se registra cada valor nuevo de la tabla, incluidos la vuelta a stock y los rechazos.
+- Exe F462EAE4 en exp-8mb (copia `_work/move-viewer/f3/BAG2JP.exe.bak-20261121-log`). Calibración roster-recal-log-20261121 aceptada (aristas y capturas reutilizadas).
+- Tomas aceptadas f3-log-strikeloser-20261121-1 y f3-log-strikep2-20261121-1 (Strike crecido +420 y force-lose3): log 'entry 109/110 BAG2 size 336720 (disc 336720, stock 336300)'; Heat perdió con LOSE3 en las dos (f014463 y f014481) y se pasó a la fase 2/9 sin cuelgue; state.toml CFD4F8CA.
+- Sin verificar en este exe: Strike como perdedor (sí lo está en f3-sizefix3 con la misma lógica de tamaño) y los savestates con BAG1 activo (límite conocido).
+
+## 2026-11-21 Strike perdedor con banco crecido (exe F462EAE4)
+- Mod de prueba `bag2jp.test.force-winner` (`_work/move-viewer/f3/force_winner_mod.py`): anula `bnez` en jp005 0x80098940 (FUN_800987f4) → gana P2 salvo empate. Intentos previos (store 0x800990b8 = inicialización; tabla 0x8009E8A4 = cuelgue) descartados.
+- Toma f3-forcewin3-strike-20261121-1 aceptada: Strike P1 (WAIT +420 desde variante BAG1) LOSE3 req152 anim100 f014652 → phase 2/9 f016207, sin cuelgue; log tamaño 109/110 336720; state.toml CFD4F8CA.
+
+- Toma P1 `f3-relocated-shorty-20261121a` (Shorty P1 vs Heat, paquete reubicado 107->LBA229086/108->229234): manifest accepted=true, harness exit0, resultado y selector presentes, restauración de ajustes/150 saves y state.toml verificada; plan de mods aplicado. Shorty íntegro en gameplay (review-sheet). Límite: el trace solo muestra índice de casilla (req106->anim71), no demuestra por sí solo el contenido copiado slot0<-74; falta comparación visual del movimiento. Run `_work/versus-runs/20261121T193536677563Z-f3-relocated-shorty-20261121a-vs`.
+- Toma P2 `f3-relocated-shorty-p2-20261121a` (Heat P1 vs Shorty P2): manifest accepted=true, harness/finalize exit0, restauración verificada; trace P2 ch5 req106 desde f005547; Shorty íntegro en gameplay. Mismo límite: falta comparación visual del contenido copiado y conformidad del owner. Run `_work/versus-runs/20261121T194243952827Z-f3-relocated-shorty-p2-20261121a-vs`.
+
+- Comparación visual Shorty (2026-11-21): montaje _work/move-viewer/f3/shorty-compare2.png (arriba referencia sin paquete gf6500..11500 paso1000; abajo reubicada P1 +125). En gf6500/6625 la referencia muestra la espera nativa y la reubicada otra pose (brazo alzado), coherente con slot0<-74; resto: Shorty íntegro, sin corrupción. Desfase de cámara/ritmo entre tomas; no es comparación fotograma exacto. Pendiente conformidad del owner.
+
+## F3 reubicación BAG1 — 2026-11-21
+- Plugin bag1-content: `b1v_apply_entry` guarda el offset BAG2 real (`b1v_bag2_off`) si la tabla apunta a un offset reubicado por un mod disc_user; restaura BAG2 a ese offset. Exe 35266C386CAB desplegado en exp-8mb (backup `BAG2JP.exe.bak-f3-pre-bag1reloc`).
+- Calibración versus recaptada (probe f3-probe-35266c, 8 aristas revisadas, aceptada).
+- Toma `f3-bag1reloc-strike-20261121c` accepted=true, restauración verificada: paquete strike-relocated-individual2, P1 Strike BAG1 (log: entry 109 -> BAG1 JP), P2 Strike BAG2 con entrada 110 reubicada (sin reescritura). Gameplay con ambos modelos íntegros, fin de canción y vuelta al selector (review-sheet/returned-selector).
+- Visor: `selector_policy.exe_follows_relocation` desbloquea la reubicación de entradas BAG1 solo si el exe instalado está en `RELOCATION_AWARE_SHA256`; con un exe desconocido se mantiene el bloqueo. 87 tests OK.
+- No probado: volver BAG1->BAG2 en la misma sesión con entrada reubicada; fever duet; otros personajes BAG1.
 

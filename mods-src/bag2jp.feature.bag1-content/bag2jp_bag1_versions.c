@@ -24,6 +24,7 @@
 #include "mod_plugins.h"
 #include "cpu_state.h"
 #include "bag2jp_bag1_alt_index.h"
+#include "bag2jp_bag1_size.h"
 #include "bag2jp_model_region.h"
 #include "bag2jp_strike_shot.h"
 #include "bag2jp_heat_flame.h"
@@ -40,6 +41,10 @@
 #define B1V_DANCERS  0x8005F808u   /* dancer pointer per side, stride 8 */
 #define B1V_CHARS    18
 #define B1V_SELECTED 0x80089250u   /* byte per side read by the loader: char | costume << 5, 0xFF none */
+#define B1V_GAME_MODE 0x8005D2C4u  /* u16: 0 demo, 2 two players; 1/3/4 human vs CPU (FUN_80033c10) */
+#define B1V_ROOT      0x8005D3D4u
+#define B1V_ROOT_MENU 7u   /* live title/menu root state (notes/archive/endings-view-before-audit.md) */
+#define B1V_HUMAN_SIDE 0x8005E6C8u /* side the human plays in one-player mode */
 #define B1V_CHAR_MASK 0x1Fu
 #define B1V_NO_CHAR  0xFFu
 
@@ -96,7 +101,15 @@ static int b1v_wanted(const B1AltEntry* e) {
         if (b1v_stage_choice_chr == (int)c && b1v_stage_choice_version >= 0)
             return b1v_stage_choice_version;
         if (c == 0 && b1v_stage_version >= 0) return b1v_stage_version;
-        /* Story mode has no stage picker: retain its character-based default. */
+        /* Story mode has no stage picker: the stage is the rival's. A mirror match (BAG1 Gas-O
+         * vs BAG2 Bi-O share chr 9) takes the CPU side's version in 1P mode (FUN_8001e0f4: stage
+         * = side human^1); otherwise mixed versions keep the stock stage and its stock song. */
+        if (psx_mod_read_word(B1V_CHAR_P1) == c && psx_mod_read_word(B1V_CHAR_P1 + 4u) == c) {
+            const uint32_t mode = psx_mod_read_byte(B1V_GAME_MODE) | psx_mod_read_byte(B1V_GAME_MODE + 1u) << 8;
+            if (mode == 1 || mode == 3 || mode == 4)   /* human vs CPU (FUN_80033c10) */
+                return b1v_version[c][(psx_mod_read_byte(B1V_HUMAN_SIDE) & 1u) ^ 1u];
+            return b1v_version[c][0] && b1v_version[c][1];
+        }
         /* fall through */
     default: { const int s = b1v_side_of(c); return b1v_version[c][s < 0 ? 0 : s]; }
     }
@@ -193,20 +206,35 @@ static int b1v_region_japanese(const char* option) {
  * entry in place; forcing the compiled stock size would place the player struct over the
  * grown bank tail (LOSE3 hang, notes/move-viewer.md 2026-11-21). */
 static uint32_t b1v_bag2_size[sizeof b1_alt_entries / sizeof b1_alt_entries[0]];
+static uint32_t b1v_seen_size[sizeof b1_alt_entries / sizeof b1_alt_entries[0]];
+static uint32_t b1v_bag2_off[sizeof b1_alt_entries / sizeof b1_alt_entries[0]];
 
-static void b1v_apply_entry(const B1AltEntry* e, uint32_t* bag2_size, uint32_t count,
-                            int japanese) {
+static void b1v_apply_entry(const B1AltEntry* e, uint32_t* bag2_off, uint32_t* bag2_size, uint32_t* last_seen,
+                            uint32_t count, int japanese) {
     if (e->entry >= count) return;
     const uint32_t a = B1V_TABLE + 8u + 8u * e->entry;
     const uint32_t off = psx_mod_read_word(a);
-    if (off != e->off && off != e->alt_off && (!e->jp_size || off != e->jp_off)) return;
-    if (off == e->off) *bag2_size = psx_mod_read_word(a + 4u);
+    /* A disc_user mod (move viewer) may relocate the BAG2 entry into DUMMY.BIN: any offset
+     * other than the BAG1 ones is then the BAG2 offset (recorded on first sight). */
+    if (off != e->alt_off && (!e->jp_size || off != e->jp_off)) *bag2_off = off;
+    if (!*bag2_off) *bag2_off = e->off;
+    if (off == *bag2_off) {
+        const uint32_t seen = psx_mod_read_word(a + 4u);
+        const uint32_t accepted = b1v_accept_size(seen, e->size);
+        /* Once per new table value: growth, return to stock and rejections all show up. */
+        if (seen != *last_seen && (seen != e->size || *last_seen))
+            b1v_log("%07u entry %u BAG2 size %u (disc %u, stock %u%s)", b1v_frame,
+                    e->entry, accepted, seen, e->size, accepted != seen ? ", rejected" : "");
+        *last_seen = seen;
+        *bag2_size = accepted;
+    }
+    /* 0 = never seen at the BAG2 offset this session (e.g. savestate with BAG1 active). */
     if (!*bag2_size) *bag2_size = e->size;
     const int alt = b1v_wanted(e);
     const int available = !japanese || e->jp_size != 0;
     /* Missing JP resources must not be presented as the Japanese variant. */
     const int use_alt = alt && available;
-    const uint32_t want = use_alt ? (japanese ? e->jp_off : e->alt_off) : e->off;
+    const uint32_t want = use_alt ? (japanese ? e->jp_off : e->alt_off) : *bag2_off;
     const uint32_t size = use_alt ? (japanese ? e->jp_size : e->alt_size) : *bag2_size;
     if (off == want && psx_mod_read_word(a + 4u) == size) return;
     psx_mod_write_word(a, want);
@@ -238,13 +266,20 @@ static void b1v_vblank(void) {
     bag2jp_strike_bag1_tick(b1v_frame);
     bag2jp_heat_flame_tick(b1v_frame);
     bag2jp_gaso_tank_tick(b1v_frame);
+    /* Returning to the title/main menu (root 7) forgets the VS stage pick so a later story
+     * match does not inherit it. */
+    if (psx_mod_read_word(B1V_ROOT) == B1V_ROOT_MENU && b1v_stage_choice_chr >= 0) {
+        b1v_stage_choice_chr = -1;
+        b1v_stage_choice_version = -1;
+        b1v_stage_version = -1;
+    }
     if (psx_mod_read_word(B1V_TABLE) != B1V_MAGIC) return;
     const uint32_t count = psx_mod_read_word(B1V_TABLE + 4u);
     const int models_jp = b1v_region_japanese("models");
     const int stages_jp = b1v_region_japanese("stages");
     for (unsigned i = 0; i < sizeof b1_alt_entries / sizeof b1_alt_entries[0]; ++i) {
         const B1AltEntry* e = &b1_alt_entries[i];
-        b1v_apply_entry(e, &b1v_bag2_size[i], count, e->kind == 3 ? stages_jp : models_jp);
+        b1v_apply_entry(e, &b1v_bag2_off[i], &b1v_bag2_size[i], &b1v_seen_size[i], count, e->kind == 3 ? stages_jp : models_jp);
     }
 }
 
@@ -302,6 +337,8 @@ static void b1v_reset(void) {
     b1v_stage_choice_chr = -1;
     b1v_stage_choice_version = -1;
     memset(b1v_scaled_dancer, 0, sizeof b1v_scaled_dancer);
+    memset(b1v_bag2_size, 0, sizeof b1v_bag2_size); /* no disc size leaks across sessions */
+    memset(b1v_seen_size, 0, sizeof b1v_seen_size);
     b1load_forget();
     b1leash_forget();
     b1center_forget();
