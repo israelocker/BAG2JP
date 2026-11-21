@@ -5,13 +5,118 @@ tags: ["tools", "evidence", "ffmpeg", "video", "audio", "testing"]
 summary: "Historial del grabador de video + audio exacto del juego alineado a fotogramas; obligatorio en toda validación en juego."
 related: ["AGENTS.md", "notes/assets.md", "tools/test/bag2_record.py", "notes/tool-evidence/ffmpeg-skill.md"]
 created: "2026-11-12"
-updated: "2026-11-14"
+updated: "2026-11-15"
 doc_kind: evidence
 ---
 
 # bag2_record.py - historial
 
-## 2026-11-14 — go-plus2: medición, calibración y partida aceptadas técnicamente
+## 20261121-retarget-dense-review — continuación del ensayo correctivo
+- Bi-O P1/P2 `rt-bio-slot0-strike-p{1,2}-20261121a` finalizaron accepted=true; harness, grabador y finalize exit0. Restauración de configuración, estado y 150 saves verificada en logs; hashes de entradas/runtime en manifests. No nuevo juego en esta revisión.
+- `frames --tag <tag> --frame <centro> --span 57 --step 1`: centros HeatP1 8981, HeatP2 8905, BiOP1 9522, BiOP2 9476. Script `review_dense_go.py` verificó 115 imágenes por toma y generó 12 páginas; todas inspeccionadas. Intervalos anim0 según trace: 8925..9037, 8849..8962, 9466..9578, 9420..9533 respectivamente.
+- Validación independiente: contenido de paquetes contrastado con `copy_motions`; identificación visual Heat blanco/rojo y Bi-O azul, no el rival Strike. Modelos intactos y transición visible; no alineación cuantitativa con frames locales del original. WGC puede repetir/omitir frames y la latencia no está calibrada.
+- Fever parcial: algunas cámaras siguen al ganador rival; no atribuir ese baile al importado. Fixture actual solo Heat espejo. Resultado útil para integridad visible, no aceptación completa de coreografía/dueto. Tiempo manual/ahorro desconocidos; siguiente paso comparación sobre modelo fuente y cobertura pendiente.
+
+## 20261121-retarget-slot0 — revisión correctiva, aceptación parcial
+
+- Objetivo: revisar el slot0 copiado de Heat y Bi-O/Gas-O en ambos lados; req106 corresponde al slot71 y no prueba la copia. Runtime experimental 35266C386CAB; sin cambios en instalación estable.
+- Comando: `pwsh -NoProfile -File _work/move-viewer/f3/install_capture_diagnostic.ps1 -Tag <tag> -Id <package> -P1 <character> -P2 <character> -Stage StrikeBAG2`. Captura WGC y audio de proceso; versiones y hashes completos quedan en los manifests de cada toma.
+- `rt-heat-slot0-strike-p1-20261121a`: accepted=true, jitter p99 13.01ms. `rt-heat-slot0-strike-p2-20261121a`: rejected, p99 20.15ms; conservada sin relajar gates ni refinalizar. Repetición `rt-heat-slot0-strike-p2-20261121b`: accepted=true, p99 13.21ms. Restauración de configuración y 150 saves verificada por harness.
+- Hipótesis de carga paralela: repetición sin procesamiento pesado pasó; no demuestra causalidad. La toma Bi-O P1 sigue en curso al registrar esta entrada.
+- Validación independiente: overlays instalados coinciden con el slot0 retargetado esperado mediante `_work/move-viewer/retarget/check_packaged_slot0.py`; no prueba la pose ejecutada. Inspección inicial confundió Strike negro con Heat blanco/rojo; conclusión retirada explícitamente en notes/move-viewer.md. GO P2 gf8849 permite identificar ambos; fidelidad y dueto siguen pendientes.
+- Resultado: útil para detectar fallos de evidencia y captura, no aceptación completa de gameplay. Tiempos de revisión y ahorro desconocidos. No se modificó el grabador.
+
+## 20261115-block4-process-game — primera toma nativa de proceso aceptada
+
+- Objetivo: misma recuperación F7/CAUGHT con fuente host real, sin salvar formato
+  nuevo ni cambiar runtime94922aba/guard0. Wrapper savestate fija process; shared
+  scratch run_recorded_retire mantiene dump por defecto y transmite flag explícito.
+  RED2assertions de comando, GREEN12tests0.036s. Lookup inicial de wrapper en
+  block2 falló; ubicación correcta drift/end-center heredada del runner. No clones.
+- Comando: py -3.13 _work/gaso/block2/run_recorded_savestate.py --action run
+  --tag block4-recovery-process-a --audio-dump --temporary-controls --p1-character
+  Gas-O --p1-version BAG1 --p1-costume A --p2-character Heat --p2-version BAG1
+  --p2-costume A --stage GasOBAG1 --finish --finish-timeout 420, envSHA94922aba exacto.
+  Preflight084549840841Z PASS0.350s; run084937699074Z complete314.223s, trialcomplete.
+- finalize una sola vez: accepted=true,2090heartbeats/4late,p9911.0ms/59.941fps,
+ 1stall79ms(gf11952), audio20970paquetes/9247770frames/44100Hz/0drops/QPC0us,
+  cota0.09915ms. CLOSED/helper0/FFmpeg0/guardpass. Vídeo208.867s,1920x1080;
+  ownerSHA cc4645a6f6653e88252cc63aa86f84f1125334cefe6fd98ee71353ceb6aa3ac3.
+- Evidencia independiente antes/después:150saves/5configs idénticos,94922aba,
+  canonical0 y stable intactos. `.pst` y thumbnail solo cards aisladas. Archivo
+  capture-boundary.json no existe en este wrapper; se usaron trial/events/trace,
+  timestamps y media real, no un boundary supuesto ni otra partida.
+- Revisión114slots críticos,6hojas +overview/end: save35s, recovered42.059s/gf8361,
+  retiro49.049s/gf8779,fin175.818s,fever180.096s y selector205..208.5s correctos en
+  muestras. Audio medido-28.6LUFS/TP-13.9dBTP,sin clipping local en load ni normalizar.
+  No escucha subjetiva del agente; pantalla±2frames estimado y primer selector
+  frame no fijado. No valida toda matriz de rivales/duetos ni Bloque5.
+- Goldfish omitido para este paso_work/docs, recorder/helper5e206c4 sin cambios;
+ 58tests/8mutantes y2review previos reutilizados. Útil en juego, no conformidad humana.
+  No otro run/finalize/build/deploy/snapshot. Ahorro/trabajo manual no medidos.
+  Artefactos: _work/gaso/block2/process-audio/game-trial-a/visual-audio-review.json,
+  protection-and-run-check.json, probes/hojas; _work/recordings/tag/owner.mp4 y logs.
+  browser.preview(_work/recordings/block4-recovery-process-a/owner.mp4) devolvió
+  la ruta y abrió el vídeo en Review; no se atribuye escucha al agente.
+
+## 20261115-process-audio-backend — integración opt-in, host solamente
+
+- Propósito: registrar pausas nativas sin reconstruir silencio del mixer dump.
+  tools/test/process_audio_capture.py/.cs/.ps1, pwsh7.6.9/.NET10.0.14 ya instalados,
+  Windows26200/SDK26100, INCLUDE del PID/ruta/creación sobre handles verificados.
+  Docs Win32/ABI ya contrastadas reutilizadas; no repetir búsquedas sin cambios.
+- Preflight20261115T081251086247Z-gaso-process-audio-adapter PASS0.367s; deriva
+  guard1 experimental prevista, recursos iguales y EXE94922aba coincide instalado.
+  Prueba inicial baseline mal nombrada AudioPlacementTest falló por clase ausente;
+  ClockTest.test_audio_placement_uses_only_recorded_frames PASS. No confundir con RED.
+- Señal previa persistente-a/b:60paquetes/26460frames,9silencios,QPC0us,
+  exclusión -73.96/-60.32dB;signal-proof-a/b/c fallidos retenidos por saltos al
+  recrear PlaySound. No compensar dichos huecos ni afirmar aceptación de juego.
+- backend-native-a rechazado: Console.In.ReadLineAsync bloqueaba hilo nativo;
+  evidencia diario0PCM/terminal ERROR. Task.Run elimina bloqueo; tests nativos
+  actuales prueban READY/STOP, EOF, muerte del target y ruta incorrecta.
+- Backend real backend-signal-a:2renderizadores propios hermanos,440/880Hz suaves,
+  282paquetes/124362frames,4345frames de silencio real, exclusión -73.9579dB,
+  QPC0us, cota QPC–UTC0.09445ms,4.197s. PCM f797eb22d51f; fuentes/hashes retenidos.
+  Validator revisado reanaliza ese PCM PASS; resumen anterior no reescrito.
+-6faults nativos(identity path/creation/PID0/parent,STOPwrong,deadline) rechazados
+  correctamente; tiempos0.827..1.036s. Padre real terminado: helper sale170.79ms,
+  terminal ERROR y target vivo. Solo PIDs propios; ningún juego/micro/systemmix.
+- Goldfish2 detectó limpieza ante2ªcancelación/BrokenPipe y cobertura fraccional/
+  deriva dentro del frame. Repros4tests/6fallos RED; corregidos y regresiones
+  canónicas58PASS16.098s.8mutantes de copias del validador muertos por assertions,
+  baseline8tests,6.829s. No inyección exhaustiva de fallos COM/disco.
+- Resultado útil, host-only: --audio-backend process, dump predeterminado intacto;
+  finalize compara float original/decodificado byte a byte, sin apad/resampling.
+  Fuente guard0/runtime/instalación estable intactos. No se utilizó grabación de
+  juego/FFmpeg frame review/bag2_run: todavía no hubo toma; solo FFmpeg sintético
+  de regresión, evitada duplicación de media histórica. Próximo:1toma autorizada.
+  Ahorro y trabajo manual no medidos. Ver notes/gaso-import.md para estado canónico.
+- Chequeo documental global no verde:167errores/9warnings; plan carecía de
+  frontmatter y se corrigió. Notas/digest/logs tocados sin issues propios. Primer
+  resumen scratch falló por codificacióncp1252; usar read_text(encoding='utf-8')
+  y JSONensure_ascii para consola, no atribuirlo al audio ni ocultar el check global.
+  Tras frontmatter:166errores/9warnings globales fuera del cambio;5documentos
+  tocados sin issues y digest/hash verificado (documentation-touched-reviewed.json).
+
+## 2026-11-14 - Bloque 3: toma natural block3-stage-c
+
+- Propósito: verificar en juego el escenario GasOBAG1 (ventilador, cámara intro, eventos de puntaje B1ST y rótulo HUD GAS-O) sobre la base ±870 (`ff800b28`, `bag1_alt.bin` `847058C4`).
+- `run_recorded_block2.py` (sin `--fixture`, autoplay natural) + `finalize --tag block3-stage-c`: `accepted: true` bajo `wgc`, `2003` heartbeats (`1` dropped_late, `0` stalls, jitter p99 `10.97 ms`, `59.941 fps`), `11977` pares audio (`0` descartes, `44055 Hz`, residual p99 `17.29 ms`, ventana `9.52 ms`). `owner.mp4` SHA-256 `d5eee3454fd7048f…`. 150 saves y ajustes restaurados.
+- Revisión: hojas `take-c-sheet-intro.png` y `take-c-sheet-song.png` + `bag2jp_watch.log` en `_work/gaso/block2/take-c-review.json`. Límites: latencia de pantalla ±2 fotogramas estimada; audio subjetivo requiere escucha humana; velocidad del ventilador juzgada solo por RAM. Resultado: útil; tiempo no medido.
+
+## 2026-11-14 - Bloque 2: tomas block2-attack-a y block2-duet-b
+
+- Propósito: ataque Gas-O (tanque/CAUGHT) y fever de dueto sobre la base ±870, runtime ff800b28.
+- `run_recorded_block2.py --fixture …` + `finalize --tag block2-attack-a`: accepted=true,
+  1998 heartbeats (1 perdido), 1 stall, jitter p99 11.1 ms, 59.938 fps; 11959 pares audio,
+  1 descarte, residual p99 16.47 ms, ventana 8.11 ms.
+- `finalize --tag block2-duet-b`: accepted=true, 2020 heartbeats, 1 stall, jitter p99 9.7 ms,
+  59.940 fps; 12103 pares audio, 28 descartes, residual p99 16.07 ms, ventana 7.06 ms.
+- Revisión: hojas ffmpeg (`_work/gaso/block2/take-*-sheet-*.png`) ubicadas por `events.json`
+  y `frames`. 150 saves/configs restaurados en ambas. Resultado: útil; tiempo no medido.
+
+## 2026-11-14 - go-plus2: medición, calibración y partida aceptadas técnicamente
 
 - Propósito: referencia GO+2 s del propietario y validación del candidato ±870.
 - `finalize --tag go-plus2-measure` (runtime 26c21150…): accepted=true, 323 heartbeats,
@@ -637,3 +742,182 @@ Skill: `bag2-game-recording` (`D:/Dev/Tools/agent-data/shared/agents/skills/bag2
 - Pruebas host (`py -3.13 -m unittest -v tools.test.test_recording_window tools.test.test_bag2_record tools.test.test_audio_clock_probe tools.test.test_anim_trace_samples`): **45 PASS en 7.162 s** (incluidos casos RED→GREEN).
 - Prueba E2E viva con ventana Win32 `320x240` totalmente tapada por `OCCLUDING_WINDOW` roja topmost (`_work/gaso/drift/end-center/wgc-e2e-smoke/`): `review_mid_wm_timer.png` mostró **`gf 253` == `E2E 253`** sin oclusión ni bordes; corrida con audio (`manifest-smoke.json`): `accepted: true`, `capture_backend: "wgc"`, `jitter_p99_ms: 4.5`, `59.923 fps`, `stalls: 0`, `audio dropped: 0`.
 - Goldfish (`_work/goldfish/wgc-capture-integration-verdict.json`): dos revisores (`ses_e265f0a9effewK76LIUQpl6gqe`, `ses_e265f0a9cffepl5GdjBuDpqwK7`) **SIN HALLAZGOS BLOQUEANTES**; 3 ajustes menores aplicados y re-probados. Límite pendiente: prueba real con `BAG2JP.exe` SDL3/D3D11 bajo WGC (y la pausa periódica de ~293 ms del emulador sigue sin resolverse).
+
+## 20261114-bag2-record-block4-selector — 2026-11-14 UTC — preview tras retorno
+
+- Uso real autorizado; WGC y audio PCM exacto. Wrapper existente
+  `run_recorded_block2.py --action probe --temporary-controls --audio-dump`
+  con tags `block4-selector-cal` (23bbdabd) y `block4-consumer-cal` (e709c2f8).
+  `bag2_record.py finalize --tag <tag>` una vez por captura; ambas accepted=true.
+  Primera:552latidos/1stall,3293pares audio/0descartes,15.31msresiduo,2.08msventana;
+  segunda:546latidos/0stalls,3247pares/0descartes,14.96msresiduo,2.53msventana.
+  Nueve imágenes/bordes de cada catálogo revisadas y aceptadas por separado.
+- `run_recorded_selector_return.py --action run --tag block4-selector-return
+  --temporary-controls --audio-dump --p1-character gaso --p1-version BAG1
+  --p2-character heat --p2-version BAG1 --stage GasOBAG1 --finish`:
+  pin23bbdabd, sin fixtures,309.047s,150saves/configs restaurados. La cola de3s
+  conserva retorno sin entrada de pad. Finalize accepted=true:2035latidos/4tardíos,
+  1stall117ms,12163pares/8descartes,17.12msresiduo,8.95msventana.
+- Dictamen: útil, **captura aceptada pero corrección funcional parcial**. FFmpeg
+  detectó retrato Gas-O con nombre BI-O transitorio al retornar (gf17557), corregido
+  más tarde. No ocultar esa evidencia ni tratar grabación aceptada como aprobación.
+- Nuevo runtime e709c2f8 mueve hook antes del consumidor de nombre; la nueva toma
+  `block4-consumer-return`:309.897s,150saves/configs restaurados; finalize una vez,
+  accepted=true,sin rechazos,2033latidos/3tardíos,1stall99ms,12.06msjitter,
+  59.94084Hz,12191pares audio/3descartes,16.39msresiduo,10.5msventana.
+- Revisión FFmpeg: retrato y nombre GAS-O en primer selector muestreado gf17532,
+  t193.400, Heat correcto y sin reabrir popup, hasta202s. `frames --frame17532
+  --span18 --step1` y hoja `block4-consumer-first-name-frames.png`:37muestras sin BI-O;
+  VFR puede repetir/saltar fotogramas, ±2frames estimado. Útil para el requisito;
+  no valida matriz de rivales ni lifecycle CAUGHT.
+- Versiones de grabador/backend conservadas de la instalación verificada. Tiempo
+  de pared de cada run en result.json; ahorro y retrabajo manual no medidos.
+
+## 20261115-bag2-record-recovery — calibración guard1 y toma save/load
+
+- Runtime94922aba, PSXRecomp experimental JP; guard1 solo en build, canónico0.
+  Grabador/backend WGC y gates sin cambios. Wrapper block2 probe con
+  `--temporary-controls --audio-dump --tag block4-recovery-cal{,2}`.
+- Primera calibración REJECTED:551latidos,8tardíos,jitter28.3ms>1frame,
+  sin stalls, audio3301pares/0descartes/ventana1.53ms. Conservada íntegra;
+  recovery-cal-clock-diagnosis.json muestra jitter también en productor.
+  No atribuir causa únicamente al observador ni declarar corrección.
+- Segunda calibración accepted=true:545latidos,7tardíos,jitter12.9ms,
+  sin stalls,3259pares audio/0descartes/ventana1.69ms. Catálogo revisado con
+  imágenes reducidas recovery-cal2-{sheet,probes}.png y helper canónico
+  accept_versus_calibration.py; movimientos correctos en los ocho arcos.
+  Restauración verificada en ambas:150saves y tres archivos de configuración.
+- Partida block4-recovery-load iniciada con run_recorded_savestate.py
+  (Gas-O/Heat BAG1 A,GasOBAG1,fixture GASO_ATTACK,fin420s). Vigila log y
+  encola F7/Up/S para slot11, F7/L tras retiro; exige SAVED+fichero aislado,
+  recuperación y nuevo retiro. PostMessage no es confirmación. Pendiente
+  resultado/finalize/revisión; no aceptación del comportamiento todavía.
+- Tiempo cal1 108.690s,cal2 103.559s según result.json; preparación/revisión
+  y ahorro no medidos. Ver ledger Gas-O para resultado vivo actualizado.
+
+### Resultado load1 y repetición load2
+
+- load1 falló144.485s con heartbeat obsoleto: F7 pausado, trial saving, sin
+  SAVED/.pst. Finalize REJECTED por shutdown inseguro/identidad de ventana al
+  cerrar proceso antes del grabador; no es evidencia aceptada de recuperación.
+  Reloj330latidos/0tardíos/jitter9ms/sin stalls;audio1975pares/0descartes,
+  ventana4.67ms. Settings y150saves restaurados verificados por harness.
+- Diagnóstico de fuente+imagen t38s: Up/S en lote inicial se descartan en
+  drain_host_events, menú sigue slot01. Wrapper separa lotes con25ms y exige
+  las mismas confirmaciones;3regresiones RED→GREEN(total7tests). load2 en curso,
+  sin cambio EXE ni umbrales. Esperar resultado antes de aceptar comportamiento.
+
+### load2: guardado sí realizado, acuse buffered; load3 en curso
+
+- load2 falló146.364s por guardado no reconocido antes del retiro. Sí existe
+  cards/openbios/state_80035D98_slot11.pst1958997B y .thumb49164B; stderr al
+  cerrar confirma SAVED11@8008E8B4. No hubo petición load. Captura REJECTED
+  por cierre/identidad de ventana; reloj456latidos/1tardío/jitter13.2ms,
+  audio2731pares/0descartes/ventana5.54ms.150saves/configs restaurados.
+- Fuente nativa: thumbnail PSTH128x96 se escribe solo tras boot_state_save
+  exitoso. Wrapper reconoce .pst no vacío+.thumb completa con cabecera válida
+  en cards inicialmente vacías, en vez de esperar stderr;10host tests OK
+  después de1RED. Recorder se para antes del juego también en error.
+- load3 iniciada, mismos runtime/gates/pareja/fixture. Pendiente resultado;
+  no aceptación ni nueva repetición sin diagnóstico.
+
+### load3: captura aceptada, protocolo de menú no fiable (bloqueo)
+
+- Run147.625s falla con heartbeat obsoleto, sin SAVED/.pst. t38s muestra menú
+  F7/slot01;25ms no garantiza cambio de event-drain a pause-loop. Sin load,
+  recovered, nueva retirada ni fin/selector: NO aceptación del comportamiento.
+- Finalize accepted=true:337latidos/1tardío,jitter11.3ms,sin stalls,
+  1993pares audio/0descartes,ventana5.54ms; shutdown seguro al parar recorder
+  primero. Es una captura diagnóstica aceptada, no recuperación aceptada.
+-150saves/configs restaurados. Chequeo independiente final: cinco configs
+  de deployment-backup iguales, sin .pst en saves originales, canónico guard0
+  y EXE94922aba experimental sin cambios; no instancia activa.
+- No más repetición ciega. Siguiente interno: señal verificable de menú listo,
+  host regression y evaluación de alcance si exige framework. Sin ahorro medido.
+
+## 20261115-bag2-record-native-menu-ready — ensayo de señal observable
+
+- Owner aclaró que no quería otro sistema de guardado; se conserva el F7 nativo
+  y confirmó continuar. Sin modificaciones del runtime, formatos ni grabador.
+  EXE94922aba y calibracióncal2 se reutilizan sin cambios.
+- Utilidades existentes: llvm-nm --defined-only del toolchain WSL registrado y
+  inspect_host_symbols.read_symbols. COFF RVA+ImageBase coincide con nm para
+  open141516238,slot1416566b0,paused15bdffcb0. Detalle en menu-readiness-symbols.txt
+  y menu-readiness-coff-check.json; live usa módulo ASLR, no VA fija.
+- main.cpp8787/freeze_heartbeat.c178: flag paused entra antes del pause-loop;
+  exigir simultáneamente open excluye otras pausas. Handle existente de
+  TaskRamCapture solo QUERY_INFORMATION|VM_READ, hash/PID/HWND fijados. Sin
+  WriteProcessMemory. Espera condición open=paused1, luego ambos0 y slot11;
+  timeout1s,poll1ms. Confirmación de guardado continúa por .pst+.thumb completa.
+- Host5RED(7fallos con subcasos)→6OK0.012s; wrapper10OK0.030s. Cubren flags
+  parciales/ajenos/corruptos, timeout y RVA duplicado/ausente/desalineado.
+  Dictamen interno útil para eliminar sleep25ms, fiabilidad live aún no probada.
+  Toma block4-recovery-ready iniciada, pendiente resultado/finalize/revisión;
+  ninguna aceptación anticipada. Preparación/consulta/ahorro no medidos.
+
+### Resultado: flujo completo, captura rechazada por paso de audio al load
+
+- recovery-ready completó315.414s,150saves/configs restaurados; trial complete.
+  Menúready tras7.480/8.075ms y closed19.437/19.017ms después(save/load).
+  SAVED/LOADEDslot11, recovered side2gf8499/t43.533, retirada gf8919/t50.549,
+  fin y selector root13. Es evidencia de trace, sin aceptación visual.
+- Finalize REJECTED:2099latidos/7tardíos,jitter11.67ms,3stalls;
+  audio12559pares/0descartes/rate44050/residuo29.86ms/ventana24.67ms>1frame.
+  Los rechazos se conservan. No se hizo revisión de gameplay como aceptado.
+- Replay read-only analyze_recovery_ready.py: exceso productor32.498ms y paso
+  wall/audio30.704ms localizado a gf8496..8502(load); native poll23.1ms.
+  Otros stalls no producen paso persistente comparable. Reloj global afín no
+  representa esa carga; no resolver repitiendo igual o ampliando umbral.
+- Plan propuesto pendiente plans/pending/savestate-recording-audio.md: demostrar
+  offline marcadores/semántica de pausa y negativos antes de integrar soporte;
+  sin inventar audio ni modificar runtime/guardados. Resultado de herramienta:
+  útil para detectar límite real, no captura aceptada ni ahorro demostrado.
+
+### Plan aprobado y viabilidad offline no demostrada aún
+
+- Owner seleccionó Corregir grabador. Plan savestate-recording-audio.md fase1
+  primero. Probe read-only con funciones reales audio_placement: ventanas
+ 6.63/6.82ms antes/después, pero5sync sin mapear dentro de gf8496..8502.
+  Salto en la misma muestra6243834:34.228ms; interceptos solos no comparables
+  cuando los rates difieren. No aceptación ni modificación de media/gates.
+- El dump es previo a fade/volumen/cola/DRC; el load vacía output. No prueba
+  contenido audible del hueco. Tap T3 del runtime no ejecutado: historial y
+  dump WAV se compilan fuera en DEBUG_TOOLS=OFF. No build/instalación/partida.
+- Viabilidad pendiente de procedencia/timing más preciso; no fases2/3 ni
+  silencio inventado. Fuente y comandos en plan/ledger, JSON completo en
+  _work/gaso/block2/explicit-pause-model-feasibility.json. Ahorro no medido.
+
+## 20261115-bag2-record-process-audio-capability — host propio, no juego
+
+- Objetivo: fuente nativa que capture pausas reales sin inventar PCM. OS verificado
+  Win11Pro26200, SDK22621/26100, pwsh7.6.9/.NET10.0.14 existentes. Microsoft Learn:
+  applicationloopbackaudio-sample, ActivateAudioInterfaceAsync y GetBuffer;
+  muestra min20348/API20438, máquina supera ambos. Context7 sin Win32 pertinente;
+  fallback a docs oficiales y ABI SDK. No instalación ni modificación de runtime.
+- Prototipo scratch C#/PowerShell siempre SELF PID/INCLUDE_TARGET_PROCESS_TREE,
+  sin argumentoPID ni selección de endpoint global, sin juego ni WAV. Comando
+  pwsh -NoProfile -MTA -File _work/gaso/block2/probe_process_audio_activation.ps1
+  -Tag <fresh> [-Packets|-FloatPackets]. Salidas separadas/source hashes por tag.
+- self-activation-a721ms: layouts12/24/18B y activación/init S_OK;0paquetes.
+  self-packets-a699ms: falla no cero, versión inicial no retenía metadata parcial;
+  b606ms añade diagnóstico,441frames/flags0/pico1LSB/199samples no cero, Stop S_OK.
+  Reportes y fuentes fallidos conservados; no ocultarlos ni declarar fuga ajena.
+- self-float-packets-c624ms: mismo44100Hz, solo representaciónfloat32 cambia;
+  5paquetes441frames/ceroexacto, QPC100ns avanza100000(10ms) cada paquete,
+  sin TIMESTAMP_ERROR y Stop S_OK. DevicePosition0 siempre: no contador usable.
+  Resultado compatible con dither de conversión PCM16; causa interna no probada.
+  Fuente SHA611a2071eb1d, capability-summary.json y fuentes/versiones en process-audio/.
+- Dictamen útil para disponibilidad/API/reloj/silencio propios. NO prueba señal
+  no nula, exclusión real entre procesos, errores prolongados, captura de juego
+  ni accepted=true. Aún sin backend integrado ni nueva partida. Refinamiento de
+  alcance en plan: opt-in audio porPID, preservarfloat/QPC, host señales/pausas,
+  Goldfish y una toma si todo pasa; no otro sistema de guardado.
+- Tiempos incluyen compilación de cada probe; preparación/revisión/ahorro no medidos.
+
+## 2026-11-19 — prioridad de ffmpeg en vivo y jitter en combate
+- Propósito: tomas de combate rechazadas (p99 21,1 / 26,8 ms; tomas d, e).
+- Evidencia: bag2jp_perf.log de exp-8mb: 16 s de combate bajo 57 vbl/s grabando y 3 sin grabar (perf-base); con PSX_RENDER_THREAD/PSX_PRESENT_THREAD=1, 1 s sin grabar.
+- Cambio: tools/test/bag2_record.py lanza ffmpeg en vivo con BELOW_NORMAL_PRIORITY_CLASS.
+- Validación: toma s0-heat-rec-20261119f (hilos activos + cambio) accepted=true, jitter_p99 12,16 ms, 0 s lentos; hoja de 12 fotogramas revisada sin fallos visibles.
+- Tests: test_bag2_record 28 tests, 6 errores (consola.ttf), idénticos en HEAD sin el cambio.
+- Resultado: útil. Tiempo: ~1 h con 3 partidas. Siguiente: corregir los 6 errores previos de los tests.
