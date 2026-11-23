@@ -6,6 +6,26 @@ evidence: _work/move-viewer/audit/ (audit.json, visual/, live/, rec/)
 # Plan visor de movimientos tras auditoría 2026-11-23
 
 Orden: estabilidad → geometría que falta → compañero → fidelidad → validación en juego.
+Límite corregido tras indicación del owner: A–D autorizan implementación, Ghidra,
+evidencia histórica y pruebas/grabaciones del visor, NO partidas nuevas. Toda captura
+nativa nueva y comparación contra el juego pertenece a E y exige parar y pedir continuar.
+Una dependencia de evidencia nativa no se resuelve lanzando el juego desde D2/C1.
+Las pruebas adelantadas `viewer-d2-cal-d506` y `viewer-d2-cal-317e` fueron rechazadas;
+no satisfacen aceptación. El observador experimental317E sigue desplegado, con respaldo
+D506 en `_work/move-viewer/audit/d2-v2-stage/BAG2JP.before.exe`; estable intacto.
+
+Estado real: A implementada; B1/B2 con pruebas, B3 parcial y B4 candidato explícito
+de mallas hoja (cinco parejas, diez secuencias del visor, sin eventos/mapa nativos); C2 candidato
+con grabación del visor; C1 aritmética A/B y estado por nodo explícito (checkpoint70afeac),
+sin perfil completo del mismo draw; C3 candidato de preservación local explícita,
+sin historial real de motion96. Suite230tests verde (51.130s, checkpointd42a914).
+D1 seam identificado; D2 incorpora lector PHV2 y transporte por actor de estado
+C1/C3, pero sigue sin captura verificada del historial/peso del mismo draw;
+D3 caché y grabación real del modelo primario
+slot66 (264frames/88claves), no del dúo. No declarar A–D completas ni aceptar
+geometría/iluminación/colocación nativas a partir de estos resultados de host.
+La integración host continúa con el snapshot estático; no se reaplica un estado
+GTE constante a toda una animación ni se convierte +3EC en historial C3 implícito.
 Estimaciones en sesiones de trabajo (S ≈ una sesión del agente). Cada tarea termina con
 test de host + grabación del visor (`record_live.py`) de los personajes afectados.
 
@@ -22,28 +42,47 @@ test de host + grabación del visor (`record_live.py`) de los personajes afectad
 | B1 | Kind 0x35: leer su emisor en Ghidra (tabla FUN_800220b8) y decodificar | A3 | 0 unsupported en 72 variantes; Comet B con medias |
 | B2 | Kinds 0x34/0x36/0x37/0x39: tamaño documentado, fail-closed | B1 | nota + test |
 | B3 | Raíces 1–2: qué son y cuándo se dibujan (Ghidra) | A3 | función/condición documentada con dirección |
-| B4 | Dibujar raíces 1–2 donde corresponda | B3 | Pander pierna completa; parche espalda Heat A explicado |
+| B4 | Resolver selección de piezas con evidencia existente; no dibujar todas las raíces indiscriminadamente | B3 | pruebas de selección/imports; dudas nativas sobre Pander/Heat registradas para E |
 
 ## Fase D — Compañero y rendimiento (planes ya aprobados) · 4 S
 | ID | Tarea | Depende | Aceptación |
 |----|-------|---------|-----------|
 | D1 | Chichi: seam de captura del historial antes del dibujo (Ghidra) | A2 | dirección del seam y estructura verificadas |
-| D2 | Colocación verificada del compañero (Chichi & Sally, Capoeira) | D1, B4 | ambos se ven en el visor ejecutable, grabados |
+| D2 | Implementar colocación del compañero con contexto explícito e historial verificable existente | D1, B4 | pruebas y grabación del visor; verificación nativa nueva exclusivamente E |
 | D3 | Presupuesto de caché de preparación (Chichi slot 66) | D2 | slot 66 prepara sin superar el límite configurado |
 
 ## Fase C — Fidelidad visual · 5 S
 | ID | Tarea | Depende | Aceptación |
 |----|-------|---------|-----------|
-| C1 | Luz GTE real (0x80027DC4): matrices luz/color | B4 | espaldas legibles; Heat sigue igualando la referencia |
+| C1 | Implementar cálculo GTE con estado explícito, usando código y capturas existentes | B4 | vectores deterministas y contraste histórico; ajuste/aceptación nativos nuevos en E |
 | C2 | Semitransparencia abr 0–3 (Sushi primero, luego los 6 restantes) | B4 | 7 personajes grabados sin artefactos |
 | C3 | Tsutomu: barras amarillas + pistas 15/18 de motion 96 | B4 | barras unidas al hueso correcto o explicadas |
 
 ## Fase E — Validación contra el juego (requiere owner) · 3 S
 | ID | Tarea | Depende | Aceptación |
 |----|-------|---------|-----------|
-| E1 | Partidas grabadas: Comet B, Sushi Boy, Tsutomu, Chichi | C1–C3, D2 + autorización owner | manifest `accepted: true` |
+| E1 | Tras pausa y autorización: capturar historial/peso D2, estado GTE C1 y referencias Comet B/Sushi/Tsutomu/Chichi/Capoeira | implementación A–D + autorización owner | manifest `accepted: true`, restauración y verificación nativa de B4/C1/C3/D2/D3 |
 | E2 | Comparación fotograma a fotograma visor vs juego | E1 | diferencias listadas; owner confirma conformidad |
 | E3 | Commit final, snapshot del hito | E2 | snapshot verificado |
+
+### Entradas que faltan antes de aceptar resultados nativos
+
+- D2: PHV2 completo y vinculado al runtime/actor/draw de una grabación aceptada;
+  el lector solo acredita estructura, no procedencia. Repeticiones de actor/frame
+  son ambiguas y no se elige una llamada arbitraria. Registros con fallos de IO o
+  mezclados de sesiones no se rescatan.
+- C1: luz transformada por nodo, colour/background/far/IR0 y proyección del mismo
+  draw. El backend explícito está probado, no existe todavía ese perfil verificado.
+- C3: destino previo real de las pistas ausentes de Tsutomu96; no sustituirlo por
+  historial de mezcla +3EC. Las barras son geometría del accesorio ligada al nodo12,
+  no consecuencia demostrada de esas dos pistas; no borrarlas.
+- B4: eventos/mapas de pose de las selecciones alternativas Heat/Pander; mantener
+  selección explícita de hojas, no dibujar todas las raíces ni inventar eventos.
+- D3: preparar el dúo66 con colocación verificada D2. La evidencia88claves primaria
+  y el estrés sintético264buffers no equivalen al dúo nativo.
+- E readiness: antes de una nueva partida, diagnosticar offline las dos capturas
+  rechazadas, revalidar runtime/rutas/sesiones y protección/restauración. No cambiar
+  BAG2JP-win ni reinterpretar los intentos rechazados como aceptación.
 
 ## Gantt por fases (sesiones de calendario; corregido 2026-11-23)
 Las fases se solapan: las sesiones de calendario (15) son menos que la suma de esfuerzo.
