@@ -47,6 +47,10 @@
 #define MM_ANDI_20       0x30420020u
 #define MM_LIMIT         0x8009C794u
 #define MM_CURSOR_POS3   (0x8009C83Cu + 3u * 8u)
+#define MM_CURSOR_POS4   (0x8009C83Cu + 4u * 8u)
+#define MM_ONLINE_Y      (MM_MODS_Y + 26u)
+
+extern void bag2jp_lobby_ui_open(int open);
 #define MM_CURSOR        0x80191EBDu
 #define MM_FONT_TABLES   0x8005E2B8u
 #define MM_VIB_Y         143
@@ -76,10 +80,6 @@ static MmItem s_items[] = {
     {"HD INTRO",        "bag2jp.enhancement.hd-intro", "hd-intro", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 1, 0},
     {"HD FONT",         "psx.enhancement.hd-textures", "hd-textures", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 0, 0},
     {"AUTOPLAY",        "bag2jp.feature.autoplay", "autoplay", "active", 2, {"false", "true"}, {"OFF", "ON"}, 1, 1},
-    {"ONLINE",          "bag2jp.feature.netsync", "online", "transport", 5,
-                        {"off", "lan", "internet", "direct", "loopback"},
-                        {"OFF", "LOCAL NETWORK", "INTERNET", "DIRECT IP", "TEST (MIRROR)"}, 0, 0},
-    {"ROOM CODE",       "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 1},
     {"KEYBOARD",        "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 2},
 };
 #define MM_N ((int)(sizeof s_items / sizeof s_items[0]))
@@ -517,9 +517,15 @@ static int mm_pad(const PSXModPadFrame* in, PSXModPadOutput* out) {
 
 static void mm_circle_hook(struct CPUState* cpu, uint32_t address) {
     (void)address;
-    if (!s_enabled || psx_mod_read_byte(MM_CURSOR) != 3) return;
-    if (cpu->gpr[2] & 0x20u) mm_open();
-    cpu->gpr[2] &= ~0x20u;                  /* the game must not start its sub-menu transition */
+    if (!s_enabled) return;
+    const uint8_t cur = psx_mod_read_byte(MM_CURSOR);
+    if (cur == 3) {
+        if (cpu->gpr[2] & 0x20u) mm_open();
+        cpu->gpr[2] &= ~0x20u;                  /* the game must not start its sub-menu transition */
+    } else if (cur == 4) {
+        if (cpu->gpr[2] & 0x20u) bag2jp_lobby_ui_open(1);
+        cpu->gpr[2] &= ~0x20u;
+    }
 }
 
 /* jal target replacing the VIBRATION text call: draw it, then "MODS" below */
