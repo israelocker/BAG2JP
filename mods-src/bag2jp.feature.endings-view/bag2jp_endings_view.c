@@ -161,6 +161,12 @@ static const uint8_t s_label_glyphs[][3] = {
     {60,72,15}, {30,72,14}, {0,72,16}, {94,72,14}, {30,72,14}, {118,0,18},
     {75,72,19}, {94,72,14}, {108,72,15}, {123,72,25},
 };
+/* Native PS1 fallback for ONLINE (index 5) when HD textures are disabled:
+ * O (OPTIONS v=96 u=0 w=16), N (v=72 u=30 w=14), L (PLAYER v=0 u=32 w=14),
+ * I (v=72 u=94 w=14), N (v=72 u=30 w=14), E (v=72 u=60 w=15). */
+static const uint8_t s_online_glyphs[][3] = {
+    {0,96,16}, {30,72,14}, {32,0,14}, {94,72,14}, {30,72,14}, {60,72,15},
+};
 
 static void ev_label(struct CPUState* cpu, uint32_t sp, uint32_t ra) {
     (void)sp; (void)ra;
@@ -222,6 +228,25 @@ static void ev_label(struct CPUState* cpu, uint32_t sp, uint32_t ra) {
         psx_mod_write_word(next, (packet[0] & 0xFF000000u) | ((next + 8u) & 0xFFFFFFu));
         psx_mod_write_word(ot, (psx_mod_read_word(ot) & 0xFF000000u) | (next & 0xFFFFFFu));
         next += 28u; x += s_label_glyphs[i][2];
+    }
+    /* Native PS1 fallback for ONLINE (index 5) when HD textures are disabled. */
+    uint16_t on_clut = (uint16_t)(packet[5] >> 16);
+    if (cursor != 6u) on_clut -= 64u;
+    if (cursor != EV_ONLINE_ITEM) on_clut += 64u;
+    unsigned on_w = 0u;
+    for (unsigned i = 0; i < sizeof s_online_glyphs / sizeof s_online_glyphs[0]; ++i)
+        on_w += s_online_glyphs[i][2];
+    unsigned on_x = (512u - on_w) / 2u;
+    for (unsigned i = 0; i < sizeof s_online_glyphs / sizeof s_online_glyphs[0]; ++i) {
+        for (unsigned j = 0; j < 7; ++j) psx_mod_write_word(next + j * 4u, packet[j]);
+        psx_mod_write_word(next + 16u, (EV_ONLINE_Y << 16) | on_x);
+        psx_mod_write_word(next + 20u, ((uint32_t)on_clut << 16) |
+            (((v + s_online_glyphs[i][1]) & 255u) << 8) | ((u + s_online_glyphs[i][0]) & 255u));
+        psx_mod_write_word(next + 24u, (24u << 16) | s_online_glyphs[i][2]);
+        psx_mod_write_word(next + 8u, (packet[2] & 0xFF000000u) | (psx_mod_read_word(ot) & 0xFFFFFFu));
+        psx_mod_write_word(next, (packet[0] & 0xFF000000u) | ((next + 8u) & 0xFFFFFFu));
+        psx_mod_write_word(ot, (psx_mod_read_word(ot) & 0xFF000000u) | (next & 0xFFFFFFu));
+        next += 28u; on_x += s_online_glyphs[i][2];
     }
     psx_mod_write_word(EV_DRAW_HEAP, next);
 }
