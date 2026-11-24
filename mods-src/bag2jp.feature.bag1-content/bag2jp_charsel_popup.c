@@ -510,28 +510,15 @@ static void cs_char_name_hook(struct CPUState* cpu, uint32_t address) {
     }
 }
 
-extern void cdrom_set_speed(int divisor);
-static int s_cs_fast_cd = 0;
-
 static void cs_vblank(void) {
     cs_stage_vblank();
-    const int active = cs_screen_active();
-    if (active && !s_cs_fast_cd) {
-        cdrom_set_speed(0);
-        s_cs_fast_cd = 1;
-        cs_log("cdrom: fast-load enabled for character select");
-    } else if (!active && s_cs_fast_cd) {
-        cdrom_set_speed(1);
-        s_cs_fast_cd = 0;
-        cs_log("cdrom: restored 2x speed after character select");
-    }
     /* Overlay reload restores stock CLUTs independently of our host cache. */
-    if (!active) s_cur_gaso[0] = s_cur_gaso[1] = -1;
+    if (!cs_screen_active()) s_cur_gaso[0] = s_cur_gaso[1] = -1;
     for (int i = 0; i < 2; ++i) if (s_pop[i].phase == P_OPEN && s_pop[i].open_t < 8) {
         ++s_pop[i].open_t; cs_publish();
     }
     /* close any popup left open when the screen goes away */
-    if (!s_enabled || (s_pop[0].phase != P_OPEN && s_pop[1].phase != P_OPEN) || active) return;
+    if (!s_enabled || (s_pop[0].phase != P_OPEN && s_pop[1].phase != P_OPEN) || cs_screen_active()) return;
     for (int i = 0; i < 2; ++i) if (s_pop[i].phase == P_OPEN) s_pop[i].phase = P_SWALLOW;
     cs_publish();
 }
@@ -549,7 +536,6 @@ static void cs_activate(void) {
     cs_log("activate: assets '%s', pad transforms %d %d", s_dir, a, b);
 }
 static void cs_reset(void) {
-    if (s_cs_fast_cd) { cdrom_set_speed(1); s_cs_fast_cd = 0; }
     atomic_store(&s_pending_sfx, 0);
     s_enabled = 0;
     s_cur_gaso[0] = -1;
