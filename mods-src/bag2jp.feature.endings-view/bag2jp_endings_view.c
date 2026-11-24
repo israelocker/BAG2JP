@@ -257,7 +257,7 @@ static void ev_draw_fn(struct CPUState* cpu, uint32_t address) {
     const uint32_t ra = cpu->gpr[31], sp = cpu->gpr[29];
     const uint32_t a0 = cpu->gpr[4], a1 = cpu->gpr[5], a2 = cpu->gpr[6], a3 = cpu->gpr[7];
     const uint32_t v0 = psx_mod_call_guest(cpu, EV_DRAW_ORIG, ra, a0, a1, a2, a3);
-    if (psx_mod_read_word(EV_STATE) == EV_ST_MENU) ev_label(cpu, sp, ra);
+    if (ev_is_menu()) ev_label(cpu, sp, ra);
     cpu->gpr[2] = v0;
 }
 
