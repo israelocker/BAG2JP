@@ -1,0 +1,326 @@
+diff --git a/runtime/src/duckstation_texture_pack.cpp b/runtime/src/duckstation_texture_pack.cpp
+index 3ca48b1b..c78c75fb 100644
+--- a/runtime/src/duckstation_texture_pack.cpp
++++ b/runtime/src/duckstation_texture_pack.cpp
+@@ -944,6 +944,18 @@ int duck_texture_pack_copy_tracking(DuckTexturePack* destination, const DuckText
+         return 1;
+     } catch (...) { return 0; }
+ }
++static void invalidate_match_cache_rect(DuckTexturePack& p, const Rect& r) {
++    p.match_cache.erase(std::remove_if(p.match_cache.begin(), p.match_cache.end(), [&](const auto& c) {
++        Rect qr{};
++        if (!query_rect(&c.query, qr) || intersects(qr, r)) return true;
++        if (c.query.depth != HD_TEXTURE_DEPTH_16BPP) {
++            const uint16_t cw = c.query.depth == HD_TEXTURE_DEPTH_4BPP ? 16u : 256u;
++            const Rect cr{static_cast<uint16_t>(c.query.clut_x & 1023u), static_cast<uint16_t>(c.query.clut_y & 511u), cw, 1u};
++            if (intersects(cr, r)) return true;
++        }
++        return false;
++    }), p.match_cache.end());
++}
+ int duck_texture_pack_track_upload(DuckTexturePack* p, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                                   const uint16_t* vram, size_t count) {
+     if (!p) return 0;
+@@ -960,13 +972,13 @@ int duck_texture_pack_track_upload(DuckTexturePack* p, uint16_t x, uint16_t y, u
+                 p->uploads.pop_back(); retire_unused(*p);
+                 auto merged = capture_source(*p,combined,vram,DUCK_TEXTURE_UPLOAD);
+                 if (!merged) return 0;
+-                p->uploads.push_back({merged,combined,0}); p->match_cache.clear(); return 1;
++                p->uploads.push_back({merged,combined,0}); invalidate_match_cache_rect(*p, combined); return 1;
+             }
+         }
+         auto captured = capture_source(*p,written,vram,DUCK_TEXTURE_UPLOAD);
+         if (!captured) return 0;
+         p->uploads.push_back({captured,written,0});
+-        p->match_cache.clear(); return 1;
++        invalidate_match_cache_rect(*p, written); return 1;
+     } catch (...) { return 0; }
+ }
+ int duck_texture_pack_begin_copy(DuckTexturePack* p, uint16_t sx, uint16_t sy, uint16_t dx, uint16_t dy,
+diff --git a/runtime/src/gpu_gl_renderer.c b/runtime/src/gpu_gl_renderer.c
+index 44223c83..69d59d93 100644
+--- a/runtime/src/gpu_gl_renderer.c
++++ b/runtime/src/gpu_gl_renderer.c
+@@ -615,6 +615,12 @@ static GLuint        s_present_tex = 0;    /* CPU-readout present path (24bpp) *
+ static int           s_present_w = 0, s_present_h = 0;
+ static GLuint        s_osd_tex = 0;
+ static int           s_osd_tw = 0, s_osd_th = 0;
++/* Host movie layer (gl_renderer_draw_host_movie): its own texture so a
++ * full-size movie frame never fights the OSD texture's size. */
++static GLuint        s_movie_tex = 0;
++static GLuint        s_overlay_tex = 0;   /* BAG2JP host overlay layer */
++static int           s_overlay_tw = 0, s_overlay_th = 0;
++static int           s_movie_tw = 0, s_movie_th = 0;
+ static GLuint        s_present_prog = 0, s_present_vao = 0;
+ static GLuint        s_xr_color_prog = 0, s_xr_native_tex = 0;
+ static GLuint s_xr_surface_program,s_xr_surface_vao,s_xr_surface_vbo,s_xr_surface_tex[2];
+@@ -3642,22 +3648,16 @@ static GLuint hd_gl_texture(const GpuHdTextureImage* image) {
+     glGenTextures(1, &texture->texture);
+     p_glActiveTexture(PSXGL_TEXTURE0 + 2);
+     glBindTexture(GL_TEXTURE_2D, texture->texture);
+-    /* Mip chain + linear filters: the shader samples them only when a texture
+-     * filter is selected (hd_texel_filtered); nearest keeps texelFetch. */
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
++    /* Linear filter without runtime glGenerateMipmap/glGetError sync stalls:
++     * avoids CPU-GPU pipeline stalls when rapidly streaming 2D HD portraits. */
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+-    if (s_tex_aniso > 1)
+-        glTexParameterf(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, (float)s_tex_aniso);
+     glPixelStorei(PSXGL_UNPACK_ROW_LENGTH, 0);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image->width, image->height, 0,
+                  GL_RGBA, GL_UNSIGNED_BYTE, image->rgba);
+-    if (p_glGenerateMipmap) p_glGenerateMipmap(GL_TEXTURE_2D);
+     p_glActiveTexture(PSXGL_TEXTURE0);
+-    if (glGetError() != GL_NO_ERROR) {
+-        glDeleteTextures(1, &texture->texture); texture->texture = 0; return 0;
+-    }
+     texture->key = image->cache_key; texture->generation = image->generation;
+     texture->last_use = ++s_hd_gl_cache_clock;
+     s_hd_gl_hint[hd_gl_hint_of(texture->key, texture->generation)] = (int16_t)(free_slot + 1);
+@@ -6702,6 +6702,12 @@ void gl_renderer_shutdown(void) {
+     s_osd_tex = 0;
+     s_osd_tw = 0;
+     s_osd_th = 0;
++    s_movie_tex = 0;
++    s_movie_tw = 0;
++    s_movie_th = 0;
++    s_overlay_tex = 0;
++    s_overlay_tw = 0;
++    s_overlay_th = 0;
+     s_depth24_skip_up = 0;
+     rect_clear(&s_d24_skip_fb);
+     hold_invalidate();
+@@ -9634,6 +9640,106 @@ static void gl_draw_osd_image(const uint32_t *px, int ow, int oh,
+     p_glUseProgram(0);
+ }
+ 
++/* Host movie layer (BAG2JP local addition): clear the window to black and
++ * draw a BGRA frame (row 0 = top) fitted to the window with its own aspect,
++ * linear filtered. `upload` = 0 redraws the texture already uploaded. Meant
++ * for title HUD callbacks (psx_host_set_hud_draw_cb): same thread and GL
++ * context as the present. Leaves blending/scissor disabled like the OSD. */
++void gl_renderer_draw_host_movie(const uint32_t *bgra, int w, int h,
++                                 int upload, int ww, int wh) {
++    if (!s_present_prog || ww <= 0 || wh <= 0) return;
++    p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, 0);
++    glDisable(GL_SCISSOR_TEST);
++    glDisable(GL_STENCIL_TEST);
++    glDisable(GL_DEPTH_TEST);
++    glDisable(GL_BLEND);
++    if (p_glBlendEquationSeparate)
++        p_glBlendEquationSeparate(PSXGL_FUNC_ADD, PSXGL_FUNC_ADD);
++    glViewport(0, 0, ww, wh);
++    glClearColor(0.f, 0.f, 0.f, 1.f);
++    glClear(GL_COLOR_BUFFER_BIT);
++    if (!bgra || w <= 0 || h <= 0) return;
++    if (!s_movie_tex) glGenTextures(1, &s_movie_tex);
++    p_glActiveTexture(PSXGL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, s_movie_tex);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    if (s_movie_tw != w || s_movie_th != h) {
++        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0,
++                     GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++        s_movie_tw = w;
++        s_movie_th = h;
++    } else if (upload) {
++        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h,
++                        GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++    }
++    int dw = ww, dh = (int)((long long)ww * h / w);
++    if (dh > wh) { dh = wh; dw = (int)((long long)wh * w / h); }
++    const int vx = (ww - dw) / 2, vy = (wh - dh) / 2;
++    glViewport(vx, wh - vy - dh, dw, dh);
++    p_glUseProgram(s_present_prog);
++    p_glUniform1i(s_present_uTex, 0);
++    present_set_gamma(s_present_uGamma, 0);
++    present_set_sharp(0, 0, 0, 0, 0);
++    PRESENT_SCANLINE(0, 0, 0);
++    p_glUniform4f(s_present_uUvRect, 0.f, 0.f, 1.f, 1.f);
++    p_glBindVertexArray(s_present_vao);
++    glDrawArrays(GL_TRIANGLES, 0, 3);
++    p_glBindVertexArray(0);
++    p_glUseProgram(0);
++    glViewport(0, 0, ww, wh);
++}
++
++/* Host overlay layer (BAG2JP local addition): like the movie layer but drawn
++ * over the frame already in the window, alpha blended, into the centred 4:3
++ * area (where 4:3 game screens such as menus are shown). */
++void gl_renderer_draw_host_overlay(const uint32_t *bgra, int w, int h,
++                                   int upload, int ww, int wh) {
++    if (!s_present_prog || ww <= 0 || wh <= 0 || !bgra || w <= 0 || h <= 0) return;
++    p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, 0);
++    glDisable(GL_SCISSOR_TEST);
++    glDisable(GL_STENCIL_TEST);
++    glDisable(GL_DEPTH_TEST);
++    if (!s_overlay_tex) glGenTextures(1, &s_overlay_tex);
++    p_glActiveTexture(PSXGL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, s_overlay_tex);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    if (s_overlay_tw != w || s_overlay_th != h) {
++        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0,
++                     GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++        s_overlay_tw = w;
++        s_overlay_th = h;
++    } else if (upload) {
++        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h,
++                        GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++    }
++    int dw = ww, dh = (int)((long long)ww * 3 / 4);
++    if (dh > wh) { dh = wh; dw = (int)((long long)wh * 4 / 3); }
++    const int vx = (ww - dw) / 2, vy = (wh - dh) / 2;
++    glEnable(GL_BLEND);
++    if (p_glBlendEquationSeparate)
++        p_glBlendEquationSeparate(PSXGL_FUNC_ADD, PSXGL_FUNC_ADD);
++    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
++    glViewport(vx, wh - vy - dh, dw, dh);
++    p_glUseProgram(s_present_prog);
++    p_glUniform1i(s_present_uTex, 0);
++    present_set_gamma(s_present_uGamma, 0);
++    present_set_sharp(0, 0, 0, 0, 0);
++    PRESENT_SCANLINE(0, 0, 0);
++    p_glUniform4f(s_present_uUvRect, 0.f, 0.f, 1.f, 1.f);
++    p_glBindVertexArray(s_present_vao);
++    glDrawArrays(GL_TRIANGLES, 0, 3);
++    p_glBindVertexArray(0);
++    p_glUseProgram(0);
++    glDisable(GL_BLEND);
++    glViewport(0, 0, ww, wh);
++}
++
+ /* Composite host toast + volume bar into the default framebuffer, then swap. */
+ /* ---- presented-image ring feed (debug tools) ------------------------------
+  * Every present, before the host OSD is drawn: blit the composed default
+diff --git a/runtime/src/gpu_hd_textures.cpp b/runtime/src/gpu_hd_textures.cpp
+index 5430dfb3..3fcb698a 100644
+--- a/runtime/src/gpu_hd_textures.cpp
++++ b/runtime/src/gpu_hd_textures.cpp
+@@ -20,10 +20,10 @@
+ 
+ namespace {
+ constexpr size_t kVramWords = 1024u * 512u;
+-constexpr size_t kCompositionBudget = 64u * 1024u * 1024u;
++constexpr size_t kCompositionBudget = 256u * 1024u * 1024u;
+ /* A tiled scene can use dozens of small compositions per frame. The byte
+  * budget bounds memory; a sixteen-entry limit thrashed below that budget. */
+-constexpr size_t kCompositionCount = 256;
++constexpr size_t kCompositionCount = 512;
+ constexpr uint32_t kCompositionDimension = 8192;
+ constexpr size_t kMaxParts = 64;
+ /* Elective full preload of an installed pack: at most this much decoded RGBA
+@@ -229,10 +229,48 @@ std::shared_ptr<Composition> compose(const HdTextureDrawQuery& query,
+     result->signature = std::move(signature); result->width = width; result->height = height;
+     result->ready_mask = ready_mask;
+     result->rgba.resize(bytes);
+-    for (uint32_t y = 0; y < height; ++y) for (uint32_t x = 0; x < width; ++x)
+-        native_pixel(query, palette, query.u_first + (static_cast<uint64_t>(x) * 2 + 1) * native_width / (width * 2u),
+-            query.v_first + (static_cast<uint64_t>(y) * 2 + 1) * native_height / (height * 2u),
+-            result->rgba.data() + (static_cast<size_t>(y) * width + x) * 4);
++    /* Fast native fill: pre-convert palette once and use fixed-point UV stepping. */
++    uint32_t pal_rgba[256];
++    const size_t pal_n = query.depth == HD_TEXTURE_DEPTH_4BPP ? 16u : (query.depth == HD_TEXTURE_DEPTH_8BPP ? 256u : 0u);
++    for (size_t pi = 0; pi < pal_n; ++pi) {
++        const uint16_t w = palette[pi];
++        const uint32_t r = ((w & 31u) * 255u + 15u) / 31u;
++        const uint32_t g = (((w >> 5) & 31u) * 255u + 15u) / 31u;
++        const uint32_t b = (((w >> 10) & 31u) * 255u + 15u) / 31u;
++        const uint32_t a = !w ? 0u : ((w & 0x8000u) ? 128u : 255u);
++        pal_rgba[pi] = r | (g << 8) | (b << 16) | (a << 24);
++    }
++    uint32_t* dst32 = reinterpret_cast<uint32_t*>(result->rgba.data());
++    std::vector<int> ux_lut(width);
++    for (uint32_t x = 0; x < width; ++x)
++        ux_lut[x] = static_cast<int>(query.u_first + (static_cast<uint64_t>(x) * 2u + 1u) * native_width / (width * 2u));
++    for (uint32_t y = 0; y < height; ++y) {
++        const int v_nat = static_cast<int>(query.v_first + (static_cast<uint64_t>(y) * 2u + 1u) * native_height / (height * 2u));
++        const uint16_t* vram_row = query.vram + (query.page_y + v_nat) * 1024u + query.page_x;
++        uint32_t* row32 = dst32 + static_cast<size_t>(y) * width;
++        if (query.depth == HD_TEXTURE_DEPTH_4BPP) {
++            for (uint32_t x = 0; x < width; ++x) {
++                const int u_nat = ux_lut[x];
++                const uint16_t w = vram_row[u_nat >> 2];
++                row32[x] = pal_rgba[(w >> ((u_nat & 3) * 4)) & 15u];
++            }
++        } else if (query.depth == HD_TEXTURE_DEPTH_8BPP) {
++            for (uint32_t x = 0; x < width; ++x) {
++                const int u_nat = ux_lut[x];
++                const uint16_t w = vram_row[u_nat >> 1];
++                row32[x] = pal_rgba[(w >> ((u_nat & 1) * 8)) & 255u];
++            }
++        } else {
++            for (uint32_t x = 0; x < width; ++x) {
++                const uint16_t w = vram_row[ux_lut[x]];
++                const uint32_t r = ((w & 31u) * 255u + 15u) / 31u;
++                const uint32_t g = (((w >> 5) & 31u) * 255u + 15u) / 31u;
++                const uint32_t b = (((w >> 10) & 31u) * 255u + 15u) / 31u;
++                const uint32_t a = !w ? 0u : ((w & 0x8000u) ? 128u : 255u);
++                row32[x] = r | (g << 8) | (b << 16) | (a << 24);
++            }
++        }
++    }
+     for (size_t i = 0; i < count; ++i) {
+         const auto& image = decoded.pixels[i]; const auto& match = matches[i];
+         if (!image.rgba) continue;
+@@ -240,15 +278,44 @@ std::shared_ptr<Composition> compose(const HdTextureDrawQuery& query,
+         const int y0 = std::clamp(static_cast<int>(std::floor((match.clip_v - query.v_first) * static_cast<double>(height) / native_height)), 0, static_cast<int>(height));
+         const int x1 = std::clamp(static_cast<int>(std::ceil((match.clip_u + match.clip_width - query.u_first) * static_cast<double>(width) / native_width)), 0, static_cast<int>(width));
+         const int y1 = std::clamp(static_cast<int>(std::ceil((match.clip_v + match.clip_height - query.v_first) * static_cast<double>(height) / native_height)), 0, static_cast<int>(height));
+-        for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) {
+-            const double u = query.u_first + (x + 0.5) * native_width / width;
+-            const double v = query.v_first + (y + 0.5) * native_height / height;
+-            if (u < match.clip_u || u >= match.clip_u + match.clip_width ||
+-                v < match.clip_v || v >= match.clip_v + match.clip_height) continue;
+-            replacement_pixel(image, match.key.semitransparent != 0, linear,
+-                (u - match.origin_u) * image.width / match.source_width,
+-                (v - match.origin_v) * image.height / match.source_height,
+-                result->rgba.data() + (static_cast<size_t>(y) * width + x) * 4);
++        const bool semi_flag = match.key.semitransparent != 0;
++        const double inv_w = static_cast<double>(native_width) / width;
++        const double inv_h = static_cast<double>(native_height) / height;
++        const double sx_mul = static_cast<double>(image.width) / match.source_width;
++        const double sy_mul = static_cast<double>(image.height) / match.source_height;
++        /* Fast nearest integer path when linear filtering is off OR when texture is 1:1 with output scale. */
++        const bool fast_nearest = !linear || (std::abs(inv_w * sx_mul - 1.0) < 1e-3 && std::abs(inv_h * sy_mul - 1.0) < 1e-3);
++        if (fast_nearest) {
++            for (int y = y0; y < y1; ++y) {
++                const double v = query.v_first + (y + 0.5) * inv_h;
++                if (v < match.clip_v || v >= match.clip_v + match.clip_height) continue;
++                const int py = std::clamp(static_cast<int>((v - match.origin_v) * sy_mul), 0, static_cast<int>(image.height) - 1);
++                const uint8_t* src_row = image.rgba + static_cast<size_t>(py) * image.stride;
++                uint8_t* dst_row = result->rgba.data() + static_cast<size_t>(y) * width * 4u;
++                for (int x = x0; x < x1; ++x) {
++                    const double u = query.u_first + (x + 0.5) * inv_w;
++                    if (u < match.clip_u || u >= match.clip_u + match.clip_width) continue;
++                    const int px = std::clamp(static_cast<int>((u - match.origin_u) * sx_mul), 0, static_cast<int>(image.width) - 1);
++                    const uint8_t* sp = src_row + px * 4;
++                    const uint8_t alpha = replacement_class(sp, semi_flag);
++                    uint8_t* dp = dst_row + x * 4;
++                    dp[3] = alpha;
++                    if (alpha) { dp[0] = sp[0]; dp[1] = sp[1]; dp[2] = sp[2]; }
++                    else { dp[0] = dp[1] = dp[2] = 0; }
++                }
++            }
++        } else {
++            for (int y = y0; y < y1; ++y) {
++                const double v = query.v_first + (y + 0.5) * inv_h;
++                if (v < match.clip_v || v >= match.clip_v + match.clip_height) continue;
++                const double sy = (v - match.origin_v) * sy_mul;
++                uint8_t* dst_row = result->rgba.data() + static_cast<size_t>(y) * width * 4u;
++                for (int x = x0; x < x1; ++x) {
++                    const double u = query.u_first + (x + 0.5) * inv_w;
++                    if (u < match.clip_u || u >= match.clip_u + match.clip_width) continue;
++                    replacement_pixel(image, semi_flag, true, (u - match.origin_u) * sx_mul, sy, dst_row + x * 4);
++                }
++            }
+         }
+     }
+     result->cache_key = (UINT64_C(1) << 63) | ++composition_serial;
