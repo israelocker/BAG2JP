@@ -14,7 +14,7 @@ $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Toml) { $Toml = Join-Path $dir "settings.toml" }
 $estadoRuta = Join-Path $dir "autotune_state.json"
 $logRuta    = Join-Path $dir "autotune_log.txt"
-$anchos     = @(1280, 1920, 2560, 3840)
+$anchos     = @(1280, 1280, 1920, 2560, 3840)
 
 if (-not (Test-Path $Toml)) {
     Write-Host "No encuentro el archivo de ajustes: $Toml" -ForegroundColor Red
@@ -47,13 +47,15 @@ $nucleos = [int]$cpu.NumberOfLogicalProcessors
 $ramGB   = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
 
 $integrada = ($nombre -match 'Intel\(R\) (UHD|HD|Iris)|Radeon\(TM\) Graphics|Radeon Graphics|Vega') -and ($nombre -notmatch 'Radeon RX')
+$integradaModerna = ($nombre -match 'Iris\(R\) Xe|Iris Xe|Radeon\(TM\) Graphics|Radeon 780M|Radeon 680M|Vega (8|10|11)') -and ($nucleos -ge 4) -and ($ramGB -ge 8)
 
-# Nivel maximo permitido por esta maquina (indice en $anchos)
-if (-not $gpu -or $integrada -or $vramGB -lt 2) { $maxNivel = 0 }
-elseif ($vramGB -lt 4) { $maxNivel = 1 }
-elseif ($vramGB -lt 8) { $maxNivel = 2 }
-else { $maxNivel = 3 }
-if ($nucleos -lt 4 -or $ramGB -lt 8) { $maxNivel = [math]::Min($maxNivel, 1) }
+# Nivel maximo permitido por esta maquina (indice en $anchos: 0=480p Ultra-Low, 1=720p Low, 2=1080p Mid, 3=1440p High, 4=4K Ultra)
+if (-not $gpu -or ($integrada -and -not $integradaModerna)) { $maxNivel = 0 }
+elseif ($integradaModerna -or $vramGB -lt 2) { $maxNivel = 1 }
+elseif ($vramGB -lt 4) { $maxNivel = 2 }
+elseif ($vramGB -lt 8) { $maxNivel = 3 }
+else { $maxNivel = 4 }
+if ($nucleos -lt 4 -or $ramGB -lt 8) { $maxNivel = [math]::Min($maxNivel, 0) }
 
 $renderThread = if ($nucleos -ge 4) { "true" } else { "false" }
 
@@ -116,15 +118,26 @@ function Aplicar-Config($ruta, $seccion, $cambios) {
     [System.IO.File]::WriteAllLines($full, $salida, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-$intRes   = @('"720p"', '"1080p"', '"1440p"', '"4k"')[$nivel]
-$texFilt  = if ($nivel -le 1) { '"bilinear"' } else { '"xbr"' }
-$aniso    = @(1, 4, 8, 8)[$nivel]
+$intRes   = @('"480p"', '"720p"', '"1080p"', '"1440p"', '"4k"')[$nivel]
+$texFilt  = if ($nivel -eq 0) { '"nearest"' } elseif ($nivel -le 2) { '"bilinear"' } else { '"xbr"' }
+$texLod   = if ($nivel -le 1) { '"off"' } else { '"mipmap"' }
+$aniso    = @(1, 1, 4, 8, 8)[$nivel]
+$fmvFilt  = if ($nivel -le 1) { '"bilinear"' } else { '"bicubic"' }
+$fmvChroma = if ($nivel -le 1) { "false" } else { "true" }
+$antiAlias = if ($nivel -le 1) { "false" } else { "true" }
+$pgxpOn   = if ($nivel -eq 0 -and $nucleos -lt 4) { "false" } else { "true" }
 
 $cambios = [ordered]@{
     window_width            = "$ancho"
     internal_resolution     = $intRes
     texture_filtering       = $texFilt
+    texture_lod             = $texLod
     anisotropic_filtering   = "$aniso"
+    fmv_filter              = $fmvFilt
+    fmv_chroma_smoothing    = $fmvChroma
+    antialiasing            = $antiAlias
+    geometry_correction     = $pgxpOn
+    perspective_texturing   = $pgxpOn
     fullscreen              = "0"
     render_thread           = $renderThread
     present_thread          = "true"
