@@ -3,7 +3,8 @@ param(
     [string]$Exe = "",
     [string]$Proceso = "",
     [switch]$SoloConfigurar,
-    [switch]$PlanAlto
+    [switch]$PlanAlto,
+    [switch]$Tostadora
 )
 
 # psx_autotune: adapta [video] a la maquina y se reajusta solo entre sesiones.
@@ -146,6 +147,39 @@ $cambios = [ordered]@{
     frame_interpolation     = "false"
     frame_interpolation_fps = "0"
 }
+if ($Tostadora) {
+    Write-Host "Modo TOSTADORA activado: 240p (1x), nearest, sin mipmaps, sin PGXP, sin HD textures." -ForegroundColor Yellow
+    $cambios = [ordered]@{
+        window_width            = "960"
+        internal_resolution     = '"240p"'
+        texture_filtering       = '"nearest"'
+        texture_lod             = '"off"'
+        anisotropic_filtering   = "1"
+        fmv_filter              = '"bilinear"'
+        fmv_chroma_smoothing    = "false"
+        antialiasing            = "false"
+        geometry_correction     = "false"
+        perspective_texturing   = "false"
+        fullscreen              = "0"
+        render_thread           = "false"
+        present_thread          = "true"
+        frame_generation        = "false"
+        vsync                   = '"immediate"'
+        frame_interpolation     = "false"
+        frame_interpolation_fps = "0"
+    }
+    Aplicar-Config $Toml "video" $cambios
+    $modsState = Join-Path (Split-Path -Parent $Toml) "mods\state.toml"
+    if (Test-Path $modsState) {
+        if (-not (Test-Path "$modsState.bak")) { Copy-Item $modsState "$modsState.bak" }
+        $raw = Get-Content $modsState -Raw -Encoding UTF8
+        $raw = [regex]::Replace($raw, '(?ms)(package_id\s*=\s*"psx\.enhancement\.hd-textures".*?enabled\s*=\s*)true', '${1}false')
+        [System.IO.File]::WriteAllText((Resolve-Path $modsState).Path, $raw, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "Pack de texturas HD desactivado en mods\state.toml (backup en state.toml.bak)." -ForegroundColor Yellow
+    }
+    exit 0
+}
+
 Aplicar-Config $Toml "video" $cambios
 
 # ---------------- 4. Exe, GPU de alto rendimiento y plan de energia ----------------
