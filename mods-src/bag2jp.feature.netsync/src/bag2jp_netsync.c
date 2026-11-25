@@ -798,8 +798,16 @@ static void ns_pads_frame(void) {
         s_remote_btn = s_local_btn = 0xFFFF; s_remote_hold = 0;
         if (was_routing && !want && s_lobby_role >= 0) {
             const int lost_link = !s_linked;
+            const int was_in_dance = s_was_dance || (psx_mod_read_word(NS_SITE) == NS_WORD);
             ns_disconnect_locked(lost_link ? "opponent disconnected" : "backed out to menu");
-            if (lost_link) bag2jp_lobby_kick_disconnected_guest();
+            if (lost_link) {
+                bag2jp_lobby_kick_disconnected_guest();
+                if (was_in_dance) {
+                    /* Exit the active stage back to Main Menu behind the lobby overlay. */
+                    psx_mod_write_byte(0x8005F7CCu, 1u);
+                    psx_mod_write_word(0x8005F7C8u, 7u);
+                }
+            }
             bag2jp_lobby_ui_return_from_match();
             return;
         }
