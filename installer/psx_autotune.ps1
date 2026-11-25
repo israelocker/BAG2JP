@@ -48,7 +48,7 @@ $nucleos = [int]$cpu.NumberOfLogicalProcessors
 $ramGB   = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
 
 $integrada = ($nombre -match 'Intel\(R\) (UHD|HD|Iris)|Radeon\(TM\) Graphics|Radeon Graphics|Vega') -and ($nombre -notmatch 'Radeon RX')
-$integradaModerna = ($nombre -match 'Iris\(R\) Xe|Iris Xe|Radeon\(TM\) Graphics|Radeon 780M|Radeon 680M|Vega (8|10|11)') -and ($nucleos -ge 4) -and ($ramGB -ge 8)
+$integradaModerna = ($nombre -match 'Iris\(R\) Xe|Iris Xe|Radeon\(TM\) Graphics|Radeon 780M|Radeon 680M|Vega (8|10|11)') -and ($nucleos -ge 4) -and ($ramGB -ge 7)
 
 # Nivel maximo permitido por esta maquina (indice en $anchos: 0=480p Ultra-Low, 1=720p Low, 2=1080p Mid, 3=1440p High, 4=4K Ultra)
 if (-not $gpu -or ($integrada -and -not $integradaModerna)) { $maxNivel = 0 }
@@ -56,7 +56,7 @@ elseif ($integradaModerna -or $vramGB -lt 2) { $maxNivel = 1 }
 elseif ($vramGB -lt 4) { $maxNivel = 2 }
 elseif ($vramGB -lt 8) { $maxNivel = 3 }
 else { $maxNivel = 4 }
-if ($nucleos -lt 4 -or $ramGB -lt 8) { $maxNivel = [math]::Min($maxNivel, 0) }
+if ($nucleos -lt 4 -or $ramGB -lt 7) { $maxNivel = [math]::Min($maxNivel, 0) }
 
 $renderThread = if ($nucleos -ge 4) { "true" } else { "false" }
 
