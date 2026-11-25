@@ -83,7 +83,7 @@ void bag2jp_bag1_set_version(int chr, int side, int v);
 #define NS_PLAYER     0x8005E728u
 #define NS_DISC_PORT  47300
 #define NS_DIRECT_PORT 47100
-#define NS_WAIT_MAX   180           /* frames a bar may wait for the other player's result */
+#define NS_WAIT_MAX   0             /* 0 = never stall/freeze the local song waiting for peer step */
 #define PAD_START     0x0008u
 
 /* Protocol packet header size ("B2NS" + version + type + padding + code_hash + nonce) */
@@ -391,6 +391,7 @@ static void ns_send_step(const NsStep* s) {
 }
 
 static void ns_send_pads(void) {
+    if (s_match_live) return; /* keep relay/UDP clear for M_STEP during active dance */
     uint8_t b[20 + 4 + 16 * 2]; int n = ns_hdr(b, M_PAD);
     uint32_t first = s_out_seq > 16 ? s_out_seq - 16 : 0;
     memcpy(b + n, &first, 4); n += 4;
@@ -695,7 +696,8 @@ static void ns_net_poll(void) {
             }
         }
     } else {
-        if (s_vblanks - s_last_rx > 300) ns_unlink("nothing received for 5 s");
+        const uint32_t lost_lim = s_match_live ? 720u : 300u;
+        if (s_vblanks - s_last_rx > lost_lim) ns_unlink(s_match_live ? "nothing received for 12 s" : "nothing received for 5 s");
         static int relay_only = -1;     /* test switch: BAG2JP_NETSYNC_RELAY_ONLY=1 never punches */
         if (relay_only < 0) relay_only = SDL_getenv("BAG2JP_NETSYNC_RELAY_ONLY") != NULL;
         if (!relay_only && s_ch == CH_RELAY && (int)s_vblanks < s_punch_until && s_vblanks % 6 == 0) {
@@ -1109,7 +1111,7 @@ static void ns_advance_body(struct CPUState* cpu, uint32_t address) {
     if (s_wait_bar != bar) return;                              /* this bar never reached its close */
     /* Hold even when the result has just arrived: the advance runs before the bar's resolve in
      * the same frame, so letting it through now would drop the bar. Next frame it resolves. */
-    if (s_wait_frames > NS_WAIT_MAX) return;
+    if (NS_WAIT_MAX == 0 || s_wait_frames > NS_WAIT_MAX) return;
     cpu->gpr[2] = 1;
     static int logged_bar = -1;
     if (logged_bar != bar) { logged_bar = bar; ns_log("v%u bar %d: holding the next bar for the other PC", s_vblanks, bar); }
