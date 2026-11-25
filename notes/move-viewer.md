@@ -1,8 +1,313 @@
 ---
 summary: Move viewer/editor (tools/move_viewer) state, motion reassignment and growth packages, evidence and limits.
-updated: 2026-11-23
+updated: 2026-11-25
 ---
 # Move viewer / editor
+
+## 2026-11-25 — Toma grabada `viewer-e-online-precolour-n` ACEPTADA (`GTV1` + `PHV2`, 0 stalls)
+
+- **Ejecución:** `take-precolour-n.ps1` lanzada vía `Invoke-Interactive.ps1` sobre `13BBE134...` (Capoeira A vs B en StrikeBAG2, ventana corta `--prehistory-frame 12460 --prehistory-count 4 --precolour`, WGC + process audio). Runner exit 0, recorder exit 0, restauración de `keybinds.ini`/`settings.toml`/`mods/state.toml` y 150 saves verificada; `BAG2JP-win` intacto.
+- **Resultado `finalize` (único, sin rescate ni relajación de gates):** **ACCEPTED** (`manifest.json` `"accepted": true`) — `1517 heartbeats` (2 dropped), **`jitter p99 12.0 ms`**, **`59.942 fps`**, **`stalls 0`**, audio process `44100 Hz` / `15217 pairs` / `0 dropped` / `clock_error_ms 0.11735 ms`. Confirma que acotar la ventana `GTV1` a 4 frames elimina los stalls de I/O observados en `precolour-l`.
+- **Evidencia nativa ligada a toma aceptada (`20261125T143942445484Z-viewer-e-online-precolour-n-vs`):**
+  - `bag2jp_precolour_12460.v1.bin`: **194 registros `GTV1`** exactos (76.824 bytes, frames `12460..12463`, `BK=(2048,2048,2048)`, `FC=(0,0,0)`, `IR0=0`), validados con `tools/move_viewer/precolour.py`.
+  - `bag2jp_prehistory_12460.v2.bin`: **4 registros `PHV2`** exactos (7.744 bytes, frames `12460..12463`, actores `0x8012e1b4`/`0x801a5450` alternando), validados con `tools/move_viewer/prehistory.py`.
+- **Inspección visual (`E2`):** extraída y revisada hoja de 6 fotogramas `_work/move-viewer/audit/e2-stage/precolour-n-gf12460-sheet.png` (`gf 12471..12482`, `t 81.450..81.633s`): escenario Strike, ambas parejas Capoeira A (izquierda) y Capoeira B (derecha) visibles con sus companions, pose e iluminación coherentes. Límites declarados: sin precisión garantizada de ±2 fotogramas ni juicio subjetivo de audio; pendientes tomas específicas por personaje para `duo66`, `Tsutomu 96` y `B4` si el owner requiere cerrar también esos casos antes de Fase 4.
+
+## 2026-11-25 — Toma grabada `viewer-e-online-precolour-l` (RECHAZADA por jitter; diagnóstico válido)
+
+- **Ejecución:** `take-precolour-l.ps1` lanzada vía `Invoke-Interactive.ps1` sobre `13BBE134...` (Capoeira A vs B en StrikeBAG2, `--prehistory-frame 12452 --prehistory-count 240 --precolour`, WGC + process audio). Runner exit 0, recorder exit 0, restauración de `keybinds.ini`/`settings.toml`/saves verificada.
+- **Resultado `finalize` (único, sin rescate ni relajación de gates):** **REJECTED** — `heartbeat jitter p99 25.5 ms > 1 frame`, 3 stalls, 1509 heartbeats (3 dropped), audio process 44100 Hz / 15221 pairs / 0 dropped / clock error `0.0992 ms`.
+- **Evidencia diagnóstica (`20261125T140853444212Z-viewer-e-online-precolour-l-vs`):** `parse_precolour` validó **11.640 registros `GTV1`** exactos (4.609.440 bytes, frames `12452..12691`, `BK=(2928,2880,3072)`, `FC=(0,0,0)`, `IR0=0`) y `parse_prehistory` validó **240 registros `PHV2`** (`8012e1b4`/`801a5450`).
+- **Diagnóstico del jitter:** `at_pre_colour` ejecuta `fopen`/`fwrite`/`fclose` por cada invocación de nodo (~48 veces/frame × 240 frames = 11.640 aperturas/cierres en Windows), induciendo los 3 stalls. Próxima toma grabada de aceptación: acotar `--prehistory-count` a una ventana corta (p. ej. 2–4 frames) o mantener el `FILE*` abierto en `at_pre_colour` (requiere build + Goldfish).
+
+## 2026-11-25 — Fase 3: lector `GTV1` en host (`precolour.py`) + Goldfish
+
+- **Implementación host:** añadidos `tools/move_viewer/precolour.py` y `tools/move_viewer/tests/test_precolour.py`.
+  - `parse_precolour` exige `bytes` inmutables, múltiplos exactos de 396 bytes (`<99I`), magic `0x31565447` y `RA 0x8008E818`; preserva orden de llamada sin inferir identidad de actor/nodo ni procedencia.
+  - `to_node_lighting` convierte un `PrecolourRecord` en `NodeLighting` (`LLM` `ctrl[8..12]`, `BK` `ctrl[13..15]`, `LCM` `ctrl[16..20]`, `FC` `ctrl[21..23]`, `IR0` `data[8]` guardado en `0..4096`) compatible con `gte_lighting.ncds`.
+- **Revisión fría Goldfish:** `CON HALLAZGOS` — 0 hallazgos en producción (`precolour.py`); 1 P1 en `test_precolour.py:98-102` (ruta absoluta de máquina hardcodeada). Corregido derivando `Path(__file__).resolve().parents[3]`.
+- **Verificación:** `tools/move_viewer/tests` **239/239 PASS** (`54.093s`); `test_precolour.py` **5/5 PASS** tras el fix Goldfish (incluyendo validación contra los primeros 60 registros reales de `precolour-k`). Veredicto de revisor: no es aprobación del propietario ni aceptación nativa.
+
+## 2026-11-25 — Fase 3: ruta de companions en Ghidra y verificación del seam GTV1 (`precolour-k`)
+
+- **Ghidra MCP (`SLPM_862.19`, `SHA256 ea5a1668...`):**
+  - `FUN_8002c404` cubre tanto actores principales (`param_1[5] in {0,1}`) como companions (`{2,3}`), configura `SetColorMatrix(actor+0x157c)` / `SetBackColor(actor+0x159c..e)` y llama `FUN_8008ef3c` (`system/003.dbi`) o hooks de personaje (`0x801c..`/`0x801d..`). Su único caller en main es `0x8002d824` (fin de `FUN_8002d06c`).
+  - `FUN_8001e0f4` inicializa los 4 controladores (`8005f820`, `8005f86c`, `8005f8b8`, `8005f904`, paso `0x4c`) vía `FUN_8002b5bc` → `FUN_8002d85c`, calculando los offsets nativos `±0xaa` para Capoeira (`0x0a`) y Chichi (`0x0e`).
+  - En `0x8002ae60..0x8002ae80`, tras llamar a `0x8002d06c` para el actor principal, el dispatcher comprueba `char_id == 0x0a || 0x0e` para ramificar al companion.
+  - Verificado `0x80027DC4` (`0x10C00046`, `BAG2_PRE_COLOUR_ADDR`) en Ghidra y cableado real en `SLPM_862.19_full_07.c:27001` (`psx_mod_instruction`), junto a `0x8002C404` en `SLPM_862.19_full_09.c:177`.
+- **Evidencia diagnóstica `GTV1` ya capturada en `13BBE134...`:**
+  - `20261125T133048268139Z-viewer-e-online-precolour-k-vs/bag2jp_precolour_12452.v1.bin` contiene **11.475 registros `GTV1` exactos** (4.544.100 bytes, resto 0) en los 240 frames `12452..12691`, 100 % magic `0x31565447` y `RA 0x8008E818`, con **43–54 nodos/frame**, `LLM` distinto por nodo, `BK=(2928,2880,3072)`, `LCM`, `FC=(0,0,0)`, `OF=(256,120)` y `H=384`.
+  - **Límite:** `precolour-k` no tiene `manifest.json` (`accepted: true`) bajo `_work/recordings/viewer-e-online-precolour-k/` (solo `viewer-e-online-precolour-cal-record` está `accepted: true`), por lo que es **diagnóstico válido del seam**, no aceptación grabada.
+- **Siguiente paso:** ejecutar toma grabada (`bag2_record.py`, `accepted: true`) con `GTV1`+`PHV2` para las referencias E1 restantes (dúo `motion 66`, `Tsutomu 96`, eventos `B4`), integrar el lector `GTV1` en `tools/move_viewer/` (tests + Goldfish) y generar la comparación fotograma a fotograma E2.
+
+## 2026-11-25 — Auditoría de estado y alineación documental (Fase 1–2)
+
+Auditoría de solo lectura (Fase 1) y alineación documental/estado (Fase 2), sin cambios
+en código ejecutable ni despliegue:
+
+- **Runtime/observer verificado:** `preflight` `passed` (`HEAD 8a35d0e`, 56 fuentes
+  coincidentes, 0 divergentes, 0 drift de recursos, `deployed_exe_matches: true`).
+  `mods-src/bag2jp.debug.anim-trace/bag2jp_anim_trace.c` coincide byte a byte con
+  `BAG2JP-codex-build/BAG2JP/src/bag2jp_anim_trace.c` (`SHA256 49AAF31D...`).
+  El ejecutable desplegado en `BAG2JP-exp-8mb/BAG2JP.exe` (igual al build tree) es
+  `SHA256 13BBE1341FE9AC94CE558B2D6AF2660E7A5A06B6ADF92AD74F76AB5226A68B81` (más reciente
+  que el `26E3...` citado en entradas previas); `BAG2JP-win` intacto.
+- **Ghidra MCP:** verificado activo y conectado a `SLPM_862.19` (`SHA256 ea5a1668...`,
+  1324 funciones).
+- **Suites host:** `tools/move_viewer/tests` **234/234 PASS** (`59.092s`). Suite
+  observer/sesión (`test_anim_trace_precolour`, `test_anim_trace_samples`,
+  `test_versus_session_*`, `test_versus_stage_selection`, `test_viewer_config`)
+  **61/62 PASS** (`15.587s`), con el único fallo preexistente en
+  `test_versus_session_env.py:272` (`DECLARED_FIXTURE_ALLOWLIST` añade
+  `BAG2JP_TEST_CAMPAIGN_RIVAL` y `BAG2JP_TEST_EPC_PROBE` en el árbol de trabajo;
+  se preserva sin relajar el guard).
+- **Alineación:** actualizados `_work/current-state.json` y los tres planes en
+  `plans/pending/move-viewer-*.md` para eliminar referencias obsoletas (`317E`, «toma `i`
+  en curso», `26E3` como último EXE). Goldfish omitido por ser cambio solo documental/estado.
+- **Siguiente paso (Fase 3):** localizar en Ghidra la ruta/módulo de dibujo de companions
+  y validar el seam GTE por nodo antes de lanzar nuevas capturas nativas de Fase E.
+
+## 2026-11-24 — Pre-colour GTV1 observer: Goldfish P2 applied, host green
+
+Two cold static Goldfish reviewers (`_work/goldfish/viewer-e-precolour/reviewer-1.md`,
+`reviewer-2.md`) agreed on one P2: a GTV1 stream poisoned by a write/close failure
+could be archived as fresh, and the trace was copied before process exit, so the
+failure line could be missed. Applied: `archive_precolour` now requires whole 396-byte
+GTV1 records (the producer appends one per matching node invocation; N records
+allowed), magic `GTV1`, RA `0x8008E818` and every record's frame inside the
+requested window; a fresh trace containing `precolour capture failed` marks the
+retained file `invalid` instead of accepting it. `precolour_result`
+(status/path/reason) reaches `result.json`, and `bag2jp_anim_trace.log` is copied
+after `close()`. Three RED→GREEN regressions cover raw-bytes refusal, the
+close-failure case and concatenated-record acceptance. Disposition, corrected
+hashes and frozen copies: `_work/goldfish/viewer-e-precolour/disposition.md`;
+`hashes.json` refreshed for the final sources. Directed suite 115 tests, 1
+unrelated pre-existing allowlist failure (working tree declares CAMPAIGN_RIVAL/
+EPC_PROBE; preserved). No native acceptance. Veredicto de revisor: no es aprobación
+del propietario ni permiso de despliegue.
+
+## 2026-11-24 — Take j accepted: alternating main actors, no companion capture
+
+`viewer-e-online-window-j` finalized once ACCEPTED:1718 heartbeats,3 dropped,
+jitter p99 10.9ms,one stall, process audio44100Hz/17252 pairs/none dropped,
+clock error0.09695ms. Runner `20261124T143754103929Z-viewer-e-online-window-j-vs`
+completed304.627s; three configuration files and150 saves restored and verified.
+Runtime26E3/current online baseline, no RAM dump. Stable untouched.
+
+The fresh PHV2 window contains240 complete records/464640bytes, frames12452..12691
+without gaps or duplicate frame calls. Same-callback trace and PHV2 frame/actor
+sequences agree exactly. Actor8012e1b4 appears120 times, actor801a5450 appears120
+times, strictly alternating. Each matches respectively the F808/F810 value captured
+in that callback. Four raw global values stay8012e1b4/80140c88/801a5450/801b7f24.
+Each main actor has70 records of motion51 followed by50 of motion3. This is NOT
+motion66; neither companion pointer appears as a PHV2 record. Single-frame actor
+coverage was genuinely incomplete, not a reader dropping the other records. This
+does not by itself establish why native scheduling alternates or where companions
+are drawn. Evidence: `audit/e2-stage/phv2-window-j.json`, input SHA256
+`ae35ca2b01d4b14967a3c86988538b0c0f7dbdc81d5b847393ee3e98202b0abf`.
+
+Primary reviewed13 downscaled stills spanning the window at20-frame intervals,
+`audit/e2-stage/window-j-review-sheet.png` (84.606..88.608s). Strike stage and both
+Capoeira pairs are visible, with pose/lighting/camera changes; this is coverage
+inspection, not equivalent-pose, native-colour or calibrated ±2-frame acceptance.
+Next: locate the companion draw seam and capture actual per-node state, rather
+than reinterpret main-actor history as companion or missing-track prior state.
+
+## 2026-11-24 — Bounded PHV2 window, host verification before next take
+
+The next observer candidate captures1..240 frames into one START-named PHV2 file;
+each record retains its actual frame. Successful writes also log the same-callback
+actor motion and raw globals F808/F80C/F810/F814, without inferring companion state.
+Any IO failure poisons the whole file; no heavy RAM dump is implied. Harness count
+is explicit, bounded and overflow-checked; inherited debug variables remain stripped.
+
+Two cold Goldfish reviews under `_work/goldfish/viewer-e-phv2-window/` found a stale
+stderr expectation and a real provenance bug: a refused launch could still archive
+old PHV2 in main's finally. Fixed via owned/exited-process plus fresh-start archival,
+including legacy-triggered PHV2. Main-finally and helper regressions preserve original
+bytes and reject stale/no-process output. See disposition and RED/verification logs.
+Final combined run:110tests109PASS,1 pre-existing fixture allowlist failure (not green),
+8.612s (`audit/e2-stage/phv2-window-final-host-suite.log`); targeted config/C observer/
+stage tests37PASS8.745s. No native acceptance.
+
+Preflight20261124T143055318287Z passes; installed online EXE remains A81F. Build
+output has independently advanced to E739DF9E (HEADda4439e online back/disconnect fix).
+Preserve that newer online build as baseline/backup; only observer staging is planned,
+not rollback. Build-tree observer still exactly matches the prior reviewed lightweight
+source7838aea3. No game/build process was running at the check. Next: stage reviewed
+window observer, build two jobs, verify hashes and experimental deployment, then fresh
+calibration/recorded window capture. C1/C3/B4/whole-duo native gates remain pending.
+
+Subsequent execution: newer online E739 executable and prior observer backed up in
+`audit/e2-stage/window-stage/`; staged only the reviewed observer. Build
+`viewer-e-online-phv2-window` passed38.041s with two jobs. Experimental-only deployment
+SHA256 `26e3c36c7428c71deda7d1eb5a74e50a7456012fdd4422c9b89260511ed187d3`,
+prior installed A81F backed up/hash-verified; `window-stage/deploy.json` records both.
+Stable untouched. Fresh calibration `cal-window.ps1` now running, including a30-second
+WGC/process-audio recording; its acceptance and current-runtime routing review are
+still pending. Historical seeded edges must not be called freshly observed.
+
+Calibration completed: run `20261124T143357071790Z-viewer-e-online-window-cal`;
+30-second recording `viewer-e-online-window-cal-record` finalized once ACCEPTED:
+289 heartbeats,3 dropped,jitter p99 9.9ms,0 stalls, process44100Hz/2929 pairs,
+none dropped,clock error0.09855ms. Primary inspected downscaled current menu/selector
+sheet (online menu, Heat/Comet selector). Reviewed catalog bound to exact26E3 runtime
+and image hashes;54 edges are historical routing seeds, not fresh observations.
+Prior catalog retained at `audit/e2-stage/catalog.before-window-review.json`.
+Next recorded take `viewer-e-online-window-j` starts at PHV2 frame12452 for240 frames
+with raw pointer watches and same-callback context. This is actor-coverage diagnosis;
+motion66 is not assumed to occur. No RAM dump and no gate changes.
+
+## 2026-11-24 — Take i accepted: corrected Strike stage, P2 PHV2 correlation
+
+`viewer-e-online-a81f-i` finalized exactly once, accepted:true:1713 heartbeats,
+jitter p99 11.4ms, one stall, process audio44100Hz/17197 pairs/none dropped,
+clock error0.41405ms. Runner `20261124T140914345941Z-viewer-e-online-a81f-i-vs`
+completed305.024s; three configurations and150 saves restored and verified.
+Same online A81F executable, no RAM dump, no deployment or stable-install change.
+
+Primary inspected downscaled stage-selected/gameplay images: STRIKE RAGE and its
+stage geometry are now present. This verifies the corrected row4 selection in this
+run, not every stage alias. Reviewed all13 extracted stills around gf12451
+(83.493–83.896s), `audit/e2-stage/i-gf12451-review-sheet.png`: both Capoeira teams
+visible, changing poses and stage flashes. No native pose/colour equivalence claim.
+
+Fresh PHV2 is1936bytes/one record, actor801a5450, raw weight4096; local/history differ.
+The exact-frame vblank watch reports P1pointer8012e1b4/P2pointer801a5450, supporting
+P2 identity correlation, not instruction-exact pointer provenance. Latest state
+change at gf12399 reports P1anim51/P2anim50; gf12451 songframe4496. This is NOT
+the intended motion66 nor a full duo capture. Evidence:
+`audit/e2-stage/phv2-a81f-i.json` and `phv2-a81f-i-correlation.json`.
+
+Next: investigate draw/capture timing and companion state before changing the
+observer; obtain the actual duo66 context, per-node C1 GTE state, Tsutomu96 prior
+local state and B4 event references. Accepted recording alone does not complete E.
+
+## 2026-11-24 — Accepted A81F take h: PHV2 works, stage claim corrected
+
+`viewer-e-online-a81f-h` finalized once, accepted:true: 1965 heartbeats,
+jitter p99 10.4ms, no stalls; process audio 44100Hz, 19740 pairs, none dropped.
+Run `20261124T135804198610Z-viewer-e-online-a81f-h-vs` completed in334.872s;
+three configs and150 saves restored. Recording acceptance is not pose acceptance.
+Fresh `bag2jp_prehistory_12450.v2.bin` contains exactly one1936-byte record,
+actor801a5450, raw weight4096, differing local/history blocks. Inspector result:
+`audit/e2-stage/phv2-a81f-h.json`. This proves callback execution on current online
+A81F, not actor identity, a complete duo, or motion66. Trace at12450 follows
+P1anim65/P2anim0; actor pointer was not independently mapped.
+
+Primary reviewed all13 extracted stills around gf12450 (79.751–80.151s), sheet
+`audit/e2-stage/h-gf12450-review-sheet.png`: Capoeira A/B motion visible on
+Comet/Sushi Planet. Correction to earlier stage/rival wording: Strike was the
+requested STAGE, not the rival, and both take d and h actually ran Comet.
+The harness incorrectly mapped StrikeBAG2/BAG1 to rows2/3. Authoritative current
+`bag2jp_stage_select.inc` assigns rows4/5; two RED assertions reproduced2vs4/3vs5,
+minimal map fix passes87 stage/navigation/config tests4.228s. This does not yet
+prove the next live stage selection. No recorder gate relaxed or rejected take
+rescued. C1, C3, B4, duo66 placement and final E comparison remain pending.
+
+Cold bounded review of stage-map delta: PASS, no blocking findings,
+`_work/goldfish/viewer-e-stage-rows/reviewer-1.md`; not owner/native acceptance.
+Fresh take `viewer-e-online-a81f-i` now runs corrected Strike row4 with lightweight
+PHV2 target12451 and watches8005F808/8005F810 for independent player-pointer
+correlation. No RAM dump, no redeploy; same A81F online executable. Await results,
+finalize once and review actual stage/trace/identity before any native claim.
+
+## 2026-11-24 — Continue E on online A81F, without replacing concurrent deployment
+
+Take-g refused before launch: accepted catalog still bound292B, while another build
+had deployed A81F196137AACECAA041B19D03364063385BA5E40369A8C644804CB8388622B6.
+Installed/build outputs match and the installed EXE contains the lightweight
+`BAG2JP_PREHISTORY_FRAME` string (presence alone is not callback execution proof).
+No foreign BAG2JP process at resumption. Preserve this online baseline; no rollback
+or deployment performed. Preflight `viewer-e-a81f-resume` passed56 source matches,
+no resource drift. Recalibration started with54 historical seed edges, explicitly
+not newly observed edges. New-runtime images still require review before catalog
+acceptance. Wrapper `audit/e2-stage/cal-a81f.ps1` includes a short WGC/process selector
+recording; no acceptance claimed while commands run. Native E objective remains open.
+
+Calibration completed183.655s, restoration3 configuration files/150 saves verified.
+Fresh menu/selector sheet reviewed (online match visible, selector Heat/Comet).
+Catalog reviewed with matching A81F runtime and fresh image hashes;54 edges remain
+historical seeded routing evidence, not fresh probes. Actual match picks still
+require live cursor/popup guards. Prior catalog backed up as
+`audit/e2-stage/catalog.before-a81f-review.json`.
+Short calibration recording finalized exactly once and REJECTED: heartbeat jitter
+p9984.6ms. Offline diagnosis pins largest discrepancy to the first pair,6 frames in
+15.483ms rather than100ms (`cal-a81f-jitter-diagnosis.json`); root cause of that initial
+timestamp discrepancy not proven. No pairs removed, no re-finalization, no gate
+relaxed. This take is diagnostic, not native acceptance. Fresh long take h uses the
+previous successful stage-selected attach/song-end STOP lifecycle and no RAM dump;
+running when this entry was written. Four reviewed task source hashes unchanged;
+generated8002C404 instruction callback remains present in current build tree.
+
+Historical accepted take-d (`viewer-e2-capo-9686-d`, NOT A81F) now inspected around
+gf12450:13 extracted stills at75.666–76.072s, downscaled sheet
+`audit/e2-stage/take-d-gf12450-sheet.png`. Pixels show Capoeira versus on Strike stage;
+motion/effect brightness changes are visible. This is not a coordinate/colour parity
+verdict and supplies no missing PHV2. `ffmpeg-skill/probe.py --json` reports198.617s,
+1920×1080 H264/AAC stereo44100Hz, average23.077fps with VFR suspected despite60 nominal
+rate. Preserve that limitation: accepted recording does not guarantee unique60fps
+frames or ±2-frame display accuracy. Probe JSON retained beside the sheet. No
+subjective audio judgement or new runtime acceptance inferred.
+
+## 2026-11-23 — E continues on current online runtime, not an older EXE
+
+Lightweight PHV2 review follow-up: both cold reviewers found stale-session append/
+copy and unchecked Windows `strtol` overflow. Session.start now refuses pre-existing
+PHV2 targets (explicit and legacy RAM trigger), preserving prior bytes before launch;
+observer checks errno/ERANGE and INT32_MAX. RED failures and GREEN2tests1.772s are
+under `audit/e2-stage/review-fixes-{red,green}.log`. Combined106tests has105PASS and
+one unchanged fixture-allowlist expectation failure; do not report full green.
+Frozen reviews/disposition: `_work/goldfish/viewer-e-lightweight-phv2/`.
+Canonical observer staged with hash equality after backup; online lightweight build
+PASS32.965s (two jobs). Experimental deploy verified292B69810117C892A4E46FC2991E7009186F78821EA5FEF5E0C2DCFB5BF46F06,
+previous online9686 backup checked before copy; stable untouched. First fresh calibration
+`20261124T000909750675Z-viewer-e-online-292b-cal` reached valid selector, then failed
+freshness gate. Perf logged1vbl/s at t56 and dumps record frame3087 pause followed by
+recovery; not evidence of callback failure or foreign session. Three configs/150saves
+restored. No gate relaxed; one fresh calibration repeat cal-b running. Native PHV2
+capture/acceptance still pending.
+
+Owner: «No puedes trabajar sobre el ejecutable nuevo del online?» Yes: E remains
+authorized, and current online sources/runtime are the baseline. No rollback or
+permission gate for an already authorized experimental change. Installed and build
+EXEs both hash `9686BC85EEC041345340A6B5B7FB033B98CE9812E0799E0A28436EE2D395E66D`.
+Preflight `20261123T235406347717Z-viewer-e-online-observer` passes,56matching sources;
+unrelated edits, including mods-menu, preserved. Stable install untouched.
+
+New bounded diagnosis: current build `game.toml` lists `0x8002C404`, but generated
+`SLPM_862.19_full_09.c` (Nov14) executes its prologue without `psx_mod_instruction`.
+The same shard does emit that call for `0x8002D818`. Thus a compiled callback/string
+does NOT establish instruction wiring; changing the capture-frame window alone
+would not fix this generated-code omission. Ghidra MCP confirmed JP main SHA
+`ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe` and bytes
+`68 ff bd 27 88 00 b2 af` at8002C404, matching expected word27BDFF68.
+
+Installed Windows emitter fails before main (Start-Process exit−1073741515/C0000135;
+PE imports libgcc_s_seh-1.dll/libstdc++-6.dll, required DLLs not found together).
+Direct --help/--config attempts produced no output; adding llvm-mingw libc++ path
+does not resolve GCC DLL dependencies. No component installed/upgraded. Building
+existing framework emitter source under WSL, CHD/tests OFF and two jobs, logs in
+`audit/e2-stage/emitter-build.log`; next regenerate to scratch and compare before
+replacing any generated source. Do not hand-edit generated C or drop online changes.
+
+Emitter follow-up: WSL build completed. First scratch generation failed because
+the working root lacked the BIOS profile; rerun with explicit framework
+`--project-root` succeeded. Comparison of all candidate output files found exactly
+one changed file: `SLPM_862.19_full_09.c`, with only the added instruction callback
+`psx_mod_instruction(cpu, 0x8002C404u, 0x27BDFF68u);`. This confirms stale generated
+wiring, rather than merely inferring it from missing capture output. Original shard
+backed up/byte-verified as `audit/e2-stage/SLPM_862.19_full_09.before.c`; generated
+candidate staged with SHA256
+`4b3e26e7e1312ea235171b7a58cd5fed9c77b88350d24236472694b41211ebc6`.
+Build `viewer-e-online-hook-wiring` started using the existing two-job workflow;
+no deployment or new native acceptance yet. Scratch config/logs/comparison/diff are
+under `audit/e2-stage/`. No generated C was edited by hand.
+
+Prior evidence: take `viewer-e2-capo-9686-d` manifest accepted, visual review pending;
+take e rejected (95stalls/jitter with8MiB dump), no PHV2. Neither is native acceptance.
+Rejected takes remain rejected; separate PHV2 observation from heavyweight RAM IO
+only after establishing the missing wiring and checking the actual new emitter.
 
 ## 2026-11-23 — E1 offline diagnosis of rejected calibration takes
 

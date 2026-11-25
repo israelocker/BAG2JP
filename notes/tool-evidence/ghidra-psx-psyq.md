@@ -5,11 +5,153 @@ tags: ["tools", "evidence"]
 summary: "Historial de Ghidra MCP y soporte PSX/PsyQ; no certifica identificación automática."
 related: ["notes/assets.md", "AGENTS.md"]
 created: "2026-11-06"
-updated: "2026-11-23"
+updated: "2026-11-24"
 doc_kind: evidence
 ---
 
 # Ghidra / PSX / PsyQ — historial
+
+## 2026-11-24 — Window-j main/companion coverage and matched DBI diagnostic
+
+- Installed MCP `get_program_info` confirmed JP main SLPM_862.19, SHA256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  Bounded `decompile_function_by_address(0x80013780)` succeeded: 30 matrix-block
+  copies with the sentinel check; this is not proof of a companion pre-draw seam.
+  Subsequent `read_memory(0x80013780,32)` succeeded without gaps. Reused unchanged
+  8002C404 decompilation for call/copy ordering, not a new acceptance assertion.
+- Independent accepted window-j PHV2/context has exactly 240 ordered records,
+  alternating the two main actor pointers. Neither companion is a record actor.
+  One call/frame is observed coverage, not proof of the scheduling mechanism.
+- Supplementary deterministic Capstone/byte comparison: extracted Capoeira A/P1
+  `001.dbi`, 15016 bytes, SHA256
+  `c33e87a922b294cf3f41961125db99f8a420e5c03a6f76298fa144f7519a8a4b`,
+  against historical **rejected** take-e RAM at base801CC084. All bytes except
+  header offsets0..11 match. Callback801CED38 bytes match exactly and call801CC37C;
+  this does not establish that it draws the companion (its body has effect-state
+  dispatch). Static direct-call scan found no calls to the selected generic actor/
+  model draw or matrix-copy addresses; indirect calls remain outside that scan.
+- Evidence: `audit/e2-stage/capoeira-companion-seam-diagnostic.json`,
+  `capoeira-postdraw-body.txt`, `capoeira-draw-callers.txt`. Generated-source scan
+  found only calls to8008EF3C, not its body; no overlay identity was invented.
+  Missing take-e overlay_captures.json was a failed lookup, not missing runtime code.
+- Outcome: useful exclusion of the guessed postcallback as an already verified
+  companion draw seam; no new hook selected, no game/deploy/analysis mutation.
+  Historical rejected RAM is diagnostic only, never salvaged capture acceptance.
+  Time/manual savings unknown. Next: follow native companion update/draw dispatch
+  and verify its actual loaded-module boundary before instrumenting it.
+
+## 2026-11-24 — C1 instruction-boundary read during window calibration
+
+- Purpose: retain the distinction between actor-entry state and final GTE inputs
+  while the reviewed PHV2 window calibrates; no new GTE hook chosen or applied.
+- Installed MCP `get_program_info` confirmed SLPM_862.19 JP main, SHA256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  `read_memory(0x80027DC4,112)` succeeded with no gaps: RGB load at27DCC,
+  normal loads at27DE4..27DF8, NCDT word4AF80416 at27DFC.
+- Independent context: previous generated-source query identifies this group-A
+  path; it does not prove coverage of every emitter/group-B node or fog/projection
+  state. The read only bounds a possible future observation point; it is not a
+  captured profile, GTE correctness test or native acceptance. No analysis writes.
+- Outcome: useful boundary confirmation; retain previous C1 acceptance gaps.
+  Measured time/manual rework/savings unknown. Next: inspect bounded PHV2 context
+  coverage before selecting any further instrumentation, not blind retakes.
+
+## 2026-11-24 — Take i actor/companion entry coverage investigation
+
+- Purpose: investigate one PHV2 actor per sampled frame without guessing missing
+  callbacks or conflating blend history with missing-track prior local state.
+- MCP `get_program_info`: SLPM_862.19 JP main, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  `get_xrefs_to(8002C404)` found call8002D824; generated full_09 confirms updater
+  hook8002D818 then call8002CD48 and actor draw8002C404. Not proof of coverage.
+- `decompile_function_by_address(8002C404)` succeeded (unrecovered table/branch
+  warnings): entry state precedes actor updates/projection/colour setup, and draw
+  ends with +2C copied over +3EC. Entry GTE is NOT final per-node draw lighting.
+  `get_xrefs_to(80027DC4)` returned none; undefined function is not proof of non-use.
+- Decompiles8002D06C,8002A754,8002A090 failed FUNCTION_NOT_FOUND; no analysis changes.
+  Read8002A754 length288 succeeded/no gaps; generated dispatch identifies an
+  internal block in8002A090, not an independently defined function.
+- Decompile80031D3C succeeded: character10/14 constructs a main/companion pair in
+  output[0]/[1]. Xrefs8005F808 page0/20 of26 (has_more, not exhaustive) led to
+  decompile80033D1C, which succeeded and independently confirmed output baseF808
+  and companionF80C. Repeated bounded80033D1C read confirmed that association.
+  P2F814 role remains analogous/hypothetical, not independently proven here.
+- Read800519D8 length80 succeeded: callback table points into dynamic overlay
+  (ID10=>801CED38); no unverified-overlay decompile or region inference performed.
+- Independent historical rejected-take-e 8MiB RAM dump SHA256
+  b772dc718405cd742ff827fcf762198ec997b069b9c7f983a7120d76e30f33ab:
+  globalsF808/F80C/F810/F814 point8012E1B4/80140C88/801A5450/801B7F24;
+  motions66/113/0/0, character10. Layout investigation only: rejected recording
+  is NOT salvaged or native acceptance. Accepted take i only correlates P2 main.
+- Outcome: useful identity/ordering evidence, no explanation proven for one entry
+  per vblank. Next bounded multi-frame PHV2 plus synchronous raw motion/global
+  observations, before any new native claim. Time/savings/manual rework unknown.
+
+## 2026-11-24 — Accepted PHV2 take h / stage-row correction follow-up
+
+- MCP `get_program_info` confirmed JP main SLPM_862.19, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  No program/database modification.
+- `read_memory(0x8002C404,8)` returned68ffbd278800b2af, no gaps, guard27BDFF68.
+  Independent accepted A81F take h now produced one complete PHV2 record at12450;
+  this proves hook execution but not actor identity or complete duo coverage.
+- Stage-map mismatch independently traced to current native selector source
+  bag2jp_stage_select.inc rows4/5, versus harness rows2/3. RED two assertions,
+  minimal map correction,87testsPASS4.228s; cold review PASS, native test pending.
+- Outcome: useful bounded verification, not native pose/lighting acceptance;
+  tool time/manual savings unknown. Next: take i actual stage and pointer watches.
+
+## 2026-11-24 — C1 bounded query while take h runs
+
+- MCP `get_program_info` again confirmed JP main SLPM_862.19, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  `decompile_function_by_address(0x80027DC4)` failed FUNCTION_NOT_FOUND; this
+  address remains outside Ghidra's defined functions. No database edits made.
+- Independent bounded generated-source inspection: full_07.c:26982 defines the
+  split entry and full_07.c:27073 loads RGB into cpu->gte_data[6] at 80027DCC.
+  Generated code is supporting evidence, not a replacement for MCP analysis.
+- Outcome: decompilation blocked at this seam; no captured per-node GTE profile
+  or native lighting acceptance obtained. Time/manual savings unknown. Next:
+  finish pending PHV2 take before extending capture instrumentation for C1.
+- Bounded follow-up `read_memory(0x80027DF0,32)` succeeded, no gaps: confirms
+  NCDT word4AF80416 at80027DFC after normals loads. Runtime cpu_state.h exposes
+  both gte_data[32] and gte_ctrl[32]; this identifies a possible observation seam,
+  not an implemented or verified same-draw GTE capture. No new hook staged.
+- `decompile_function_by_address(0x8002C404)` succeeded for JP main. It confirms
+  SetColorMatrix(actor+157C)/SetBackColor(actor+159C..159E) occur after projection
+  visibility tests, before model draw; +2C is copied to +3EC near function exit.
+  Therefore reading GTE registers at actor-entry alone would not capture the
+  final lighting state used by the later model draw. Decompiler has branch/table
+  recovery warnings; no unsupported caller or overlay identity inferred.
+
+## 2026-11-24 — A81F continuation target check
+
+- Purpose/query: `get_program_info` then `read_memory(0x8002C404,8)` via installed
+  Ghidra MCP; both succeeded. JP main SLPM_862.19 SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe, no overlay.
+- Evidence: 68ffbd278800b2af, no gaps; confirms original guard27BDFF68 only.
+  Independent installed/build file hashes now A81F1961; lightweight flag string
+  present. Neither result proves deployed callback execution; fresh PHV2 required.
+- Outcome: target/guard verified, no analysis modification; time/savings unknown.
+  Next: honest new-runtime calibration and recorded capture, preserving online code.
+
+## 2026-11-23 — E online observer instruction-site diagnosis
+
+- Purpose: explain missing PHV2 without reverting the current online executable.
+- MCP: `get_program_info`, then `read_memory(0x8002C404,8)`; JP main
+  SLPM_862.19 SHA256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  Bytes `68 ff bd 27 88 00 b2 af` confirm the expected instruction word27BDFF68.
+- Independent validation: existing generated shard lacked the instruction callback,
+  despite game.toml listing the site. Newly built local WSL emitter regenerated to
+  scratch; whole-output comparison finds one changed shard and one added callback.
+  Evidence: `_work/move-viewer/audit/e2-stage/generated-comparison.json` and
+  `generated-shard09.diff`. No hand-edited generated C.
+- Outcome: useful bounded guard verification; Ghidra alone did not identify stale
+  generated wiring. Windows emitter failed with missing GCC DLLs; first WSL emit
+  lacked BIOS search root, corrected with explicit framework root. Failures retained
+  in emitter logs. No components installed/upgraded. Time/savings unknown.
+- Next: verify current-online build and recorded native callback output; no native
+  acceptance follows from static wiring evidence.
 
 ## 2026-11-23 — PHV2 reader / explicit host-state continuation
 
@@ -2843,3 +2985,14 @@ MCP get_program_info confirmed JP SLPM_862.19 SHAea5a166863f1b52782107680270f387
 ## 2026-11-23 move viewer B1/B3/D1
 - Purpose: 0x35 emitter (B1), pre-draw history seam (D1). MCP: get_function_xrefs 0x800220b8/0x80013780/0x8002bc38/0x8002c404; decompile 0x80022e94, 0x80013780, 0x8002c404; disassemble 0x8002bc38, 0x8002c404. Program SLPM_862.19.
 - Outcome: B1 not found (code after 0x80022F40 undefined, no function); 0x35 decoded from data instead (partial/unhelpful). D1 useful: copy +2C->+3EC at 0x8002cbd8 gated by DAT_8005d3e4; +2C->+D14 at 0x8002bd78. Validated against prior RAM evidence (secondary history == current). Time ~10 min, no rework. Next: runtime capture at FUN_8002c404 entry.
+
+## 2026-11-25 — Fase 3 move_viewer: ruta de companions y seam GTE pre-colour (GTV1)
+- Propósito: localizar la ruta de dibujo de companions (ausentes en PHV2 toma j) y verificar el seam GTE por nodo (`0x80027DC4`) en `SLPM_862.19`.
+- Consultas MCP: `get_program_info` (`SLPM_862.19`, `sha256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`, 1324 funciones); `get_xrefs_to` en `8005f80c`, `8005f814`, `8005f820`, `8005f86c`, `8005f904`, `8002c404`, `8002d06c`, `8008ef3c`, `8002b5bc`; `decompile_function_by_address` en `8002c404`, `80033c10`, `80033d1c`, `80033f14`, `8001e0f4`, `80034210`, `8002b5bc`, `8002d85c`, `80019fa8`, `8002c060`; `read_memory` en `8002d800` (96B), `8002ae40` (128B), `80027dc4` (64B). Solo lectura, sin cambios en el proyecto Ghidra.
+- Evidencia:
+  - `FUN_8002c404` dibuja tanto actores principales (`param_1[5] in {0,1}`) como companions (`{2,3}`), configura `SetColorMatrix(actor+0x157c)` y `SetBackColor(actor+0x159c..e)`, y llama `FUN_8008ef3c` (en overlay `system/003.dbi`) o hooks por personaje (`0x801c..`/`0x801d..`). Único caller directo en main: `0x8002d824` (fin de `FUN_8002d06c`).
+  - `FUN_8001e0f4` inicializa los 4 controladores (`8005f820/86c/8b8/904`, paso `0x4c`) vía `FUN_8002b5bc` → `FUN_8002d85c` con offsets nativos `±0xaa` para Capoeira (`0x0a`) y Chichi (`0x0e`).
+  - `0x8002ae60` llama `0x8002d06c` para el actor principal y en `0x8002ae68..80` ramifica a companions si `char_id == 0x0a || 0x0e`.
+  - `0x80027dc4` confirma palabra `0x10C00046` (`BAG2_PRE_COLOUR_WORD`) seguida de carga GTE (`lwc2`/`NCDS`).
+- Validación independiente: `SLPM_862.19_full_07.c:27001` y `full_09.c:177` confirman `psx_mod_instruction` en `0x80027DC4` y `0x8002C404`; captura diagnóstica `20261125T133048268139Z-viewer-e-online-precolour-k-vs/bag2jp_precolour_12452.v1.bin` contiene 11.475 registros `GTV1` exactos (`RA 0x8008E818`, 43–54 nodos/frame, `LLM` distinto por nodo, `BK=(2928,2880,3072)`, `OF=(256,120)`, `H=384`).
+- Resultado: **útil**. Tiempo ~5 min, sin retrabajo. Siguiente: toma grabada con `manifest.json` `accepted: true` usando `GTV1`+`PHV2` para cerrar E1/E2.
