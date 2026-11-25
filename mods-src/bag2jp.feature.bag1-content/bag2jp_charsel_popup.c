@@ -512,6 +512,21 @@ static void cs_char_name_hook(struct CPUState* cpu, uint32_t address) {
 
 static void cs_vblank(void) {
     cs_stage_vblank();
+    /* Keep the main-exe character name table (0x80010330: "BI-O\0\0\0\0") in sync with Gas-O pick
+     * so VS / NOW LOADING ("STAGE X: GAS-O VS ...") displays GAS-O instead of BI-O. */
+    if (s_enabled) {
+        const uint32_t w0 = psx_mod_read_word(0x80010330u);
+        if (w0 == 0x4F2D4942u || w0 == 0x2D534147u) { /* "BI-O" or "GAS-" */
+            const int want_gaso = (bag2jp_bag1_get_version(9, 0) != 0) || (bag2jp_bag1_get_version(9, 1) != 0);
+            if (want_gaso && w0 != 0x2D534147u) {
+                psx_mod_write_word(0x80010330u, 0x2D534147u); /* "GAS-" */
+                psx_mod_write_word(0x80010334u, 0x0000004Fu); /* "O\0\0\0" */
+            } else if (!want_gaso && w0 != 0x4F2D4942u) {
+                psx_mod_write_word(0x80010330u, 0x4F2D4942u); /* "BI-O" */
+                psx_mod_write_word(0x80010334u, 0x00000000u); /* "\0\0\0\0" */
+            }
+        }
+    }
     /* Overlay reload restores stock CLUTs independently of our host cache. */
     if (!cs_screen_active()) s_cur_gaso[0] = s_cur_gaso[1] = -1;
     for (int i = 0; i < 2; ++i) if (s_pop[i].phase == P_OPEN && s_pop[i].open_t < 8) {
