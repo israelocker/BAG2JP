@@ -994,6 +994,7 @@ static void ns_vblank(void) {
 }
 
 static void ns_disconnect_locked(const char* why) {
+    ns_pause_end(why ? why : "disconnected");
     s_transport = NS_OFF;
     s_linked = 0;
     s_routing = 0;
