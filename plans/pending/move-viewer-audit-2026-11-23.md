@@ -1,9 +1,21 @@
 ---
-status: approved_in_progress (owner 2026-11-23: A-D, pausa antes de E)
+status: phase_E_authorized_in_progress (owner: si culmina la fase E; current online baseline)
 source: notes/move-viewer.md "Auditoría completa del visor (2026-11-23)", "Revisión visual detallada", "Validación en el visor ejecutable"
 evidence: _work/move-viewer/audit/ (audit.json, visual/, live/, rec/)
 ---
 # Plan visor de movimientos tras auditoría 2026-11-23
+
+Actualización 2026-11-25 (cierre Fase 3): el owner autorizó E y conservar el ejecutable
+online actual (`13BBE134...`, `BAG2JP-win` intacto). Ghidra verificó la ruta de companions
+(`FUN_8002c404`, controladores `8005f820/86c/8b8/904`, offsets `±0xaa`) y el seam `GTV1`
+(`0x80027DC4`). Implementado lector `tools/move_viewer/precolour.py` + `test_precolour.py`
+(Goldfish P1 corregido; `tools/move_viewer/tests` 239/239 PASS). Toma grabada de ventana
+corta `viewer-e-online-precolour-n` (`--prehistory-frame 12460 --prehistory-count 4
+--precolour`) finalizada **ACCEPTED** (`jitter p99 12.0 ms`, `0 stalls`, audio process
+`0.117 ms`, 194 registros `GTV1` + 4 `PHV2`, hoja `precolour-n-gf12460-sheet.png` revisada).
+Listo para **Fase 4** (conformidad del owner y cierre/snapshot E3; tomas específicas
+adicionales para `duo66`/`Tsutomu 96`/`B4` quedan opcionales según decisión del owner).
+Estado/evidencia detallados: `notes/move-viewer.md`, `_work/current-state.json`.
 
 Orden: estabilidad → geometría que falta → compañero → fidelidad → validación en juego.
 Límite corregido tras indicación del owner: A–D autorizan implementación, Ghidra,
@@ -11,8 +23,9 @@ evidencia histórica y pruebas/grabaciones del visor, NO partidas nuevas. Toda c
 nativa nueva y comparación contra el juego pertenece a E y exige parar y pedir continuar.
 Una dependencia de evidencia nativa no se resuelve lanzando el juego desde D2/C1.
 Las pruebas adelantadas `viewer-d2-cal-d506` y `viewer-d2-cal-317e` fueron rechazadas;
-no satisfacen aceptación. El observador experimental317E sigue desplegado, con respaldo
-D506 en `_work/move-viewer/audit/d2-v2-stage/BAG2JP.before.exe`; estable intacto.
+no satisfacen aceptación. (Histórico: en ese punto estaba desplegado 317E con respaldo
+D506 en `_work/move-viewer/audit/d2-v2-stage/BAG2JP.before.exe`; el despliegue actual
+en `BAG2JP-exp-8mb` es `13BBE134...`, ver actualización arriba; estable intacto.)
 
 Estado real: A implementada; B1/B2 con pruebas, B3 parcial y B4 candidato explícito
 de mallas hoja (cinco parejas, diez secuencias del visor, sin eventos/mapa nativos); C2 candidato

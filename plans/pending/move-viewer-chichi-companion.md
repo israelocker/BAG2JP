@@ -1,13 +1,16 @@
-# F1 Chichi/Sally: acompañante y procedencia P2
+# F1 Chichi/Sally y Capoeira: acompañante y procedencia P2
 
-Status: proposed_pending_scope_decision
+Status: superseded_by_audit_plan (2026-11-25; tracking vigente en `plans/pending/move-viewer-audit-2026-11-23.md` y `notes/move-viewer.md`)
 
 ## Objetivo
 Mostrar los dos modelos en la previsualización de movimientos aislados cuando su
 correspondencia y colocación estén comprobadas, sin presentar una simulación
 inventada del estado de una partida como reproducción fiel.
 
-## Evidencia y decisión pendiente
+## Evidencia y decisión
+- Owner: «Okay continúa» tras confirmar el mismo fallo en Capoeira. Se aplica
+  el flujo compartido a ambas parejas, conservando diferencias nativas y los
+  límites de contexto del visor aislado; sin simulador completo.
 - Resuelto en8db3098: P2 usa su tabla/base nativas;108 tests, dos Goldfish sin
   bloqueantes. No es por sí solo una corrección visual de Chichi.
 - Modelo000 principal y002 acompañante comparten banco001.003 es efecto.
@@ -16,8 +19,8 @@ inventada del estado de una partida como reproducción fiel.
 - Se propone mantener el visor de movimientos aislados: mostrar acompañante solo
   con una correspondencia verificada y etiquetar/bloquear la reproducción conjunta
   que dependa de contexto no disponible. No añadir un simulador de partidas.
-- La aprobación de esa política de casos no resueltos es la decisión pendiente;
-  no se ha implementado una escena parcial ni cambiado el criterio de aceptación.
+- Política aprobada para continuar: casos no resueltos explícitos, nunca fidelidad
+  inventada ni aceptación universal.
 
 ## Pasos
 ### 1. Correspondencias verificadas (S)
@@ -54,5 +57,7 @@ inventada del estado de una partida como reproducción fiel.
 | Paso | Estado |
 |---|---|
 | Procedencia P2 | Verificada,8db3098 |
-| Decisión de política | Pendiente del owner |
-|1–3|No iniciados|
+| Decisión de política | Aprobada para ambas parejas |
+|1|Referencia estática capturada (A/P1), ligada a digest de assets |
+|2|Goldfish r1/r2 resueltos; reproducción arbitraria sigue fail-closed |
+|3|Candidate refreshed2026-11-22:178 host tests, two Goldfish with coverage corrections; smoke0,5853924 bytes,SHA97130B4D…; accepted visible Chichi gf12430 and dark Capoeira gf12500 reference, limitations in canonical note. Arbitrary playback not enabled. |
