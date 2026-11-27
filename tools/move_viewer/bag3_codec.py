@@ -157,6 +157,41 @@ def _decode_textured_strips(
     return np.array(tris, dtype=np.int32), np.array(uvs, dtype=np.float32)
 
 
+def _decode_g3_strips(data: bytes, start_off: int, strip_count: int, max_vert: int) -> np.ndarray:
+    """Decode BAG3 offs[8]..offs[9] Gouraud/flat character strips per SLPM_620.29 FUN_00232030.
+
+    Layout: `strip_count` (= *(base + 0x88)) strips, each starting with 8-byte header `<II`
+    where w0 = vertex count `cnt`, followed by `cnt` x 8-byte records `<II` = (v_idx, n_idx).
+    """
+    if strip_count <= 0 or max_vert <= 0:
+        return np.zeros((0, 3), dtype=np.int32)
+    tris: list[tuple[int, int, int]] = []
+    pos = start_off
+    n = len(data)
+    for _ in range(strip_count):
+        if pos + 8 > n:
+            break
+        cnt, _hdr1 = struct.unpack_from("<II", data, pos)
+        pos += 8
+        if cnt > 4096 or pos + cnt * 8 > n:
+            break
+        strip: list[int] = []
+        for i in range(cnt):
+            vi, _ni = struct.unpack_from("<II", data, pos + i * 8)
+            if vi < max_vert:
+                strip.append(vi)
+        pos += cnt * 8
+        for k in range(2, len(strip)):
+            v0, v1, v2 = strip[k - 2], strip[k - 1], strip[k]
+            if v0 == v1 or v1 == v2 or v0 == v2:
+                continue
+            if (k & 1) == 0:
+                tris.append((v0, v1, v2))
+            else:
+                tris.append((v1, v0, v2))
+    return np.array(tris, dtype=np.int32) if tris else np.zeros((0, 3), dtype=np.int32)
+
+
 def _decode_tristrips(strip_bytes: bytes, max_vert: int) -> np.ndarray:
     """Decode BAG3 offs[10]..offs[11] untextured strips per SLPM_620.29 0x002341d8.
 
@@ -175,15 +210,18 @@ def _decode_tristrips(strip_bytes: bytes, max_vert: int) -> np.ndarray:
             pos += 2
             continue
         pos += 2
-        strip: list[int] = []
+        strip: list[tuple[int, bool]] = []
         for _ in range(count):
             v_raw, _c = struct.unpack_from("<HH", strip_bytes, pos)
             pos += 4
             vi = v_raw & 0x7FFF
+            kick = (count == 3) or bool(v_raw & 0x8000)
             if vi < max_vert:
-                strip.append(vi)
+                strip.append((vi, kick))
         for k in range(2, len(strip)):
-            v0, v1, v2 = strip[k - 2], strip[k - 1], strip[k]
+            if not strip[k][1]:
+                continue
+            v0, v1, v2 = strip[k - 2][0], strip[k - 1][0], strip[k][0]
             if v0 == v1 or v1 == v2 or v0 == v2:
                 continue
             if (k & 1) == 0:
@@ -266,17 +304,21 @@ def parse_mdl(data: bytes) -> Bag3Model:
         tex_strip_bytes = data[base + offs[9] * 16 : base + offs[10] * 16] if offs[10] > offs[9] else b""
         tex_tris, tex_uvs = _decode_textured_strips(tex_strip_bytes, len_table_bytes, v_count)
 
-        raw_strip_start = offs[10] if offs[11] > offs[10] else offs[7]
-        raw_strip_end = offs[11] if offs[11] > raw_strip_start else offs[1]
-        flat_tris = _decode_tristrips(data[base + raw_strip_start * 16 : base + raw_strip_end * 16], v_count)
+        g3_count = struct.unpack_from("<I", data, base + 0x88)[0] if base + 0x8C <= len(data) else 0
+        g3_tris = _decode_g3_strips(data, base + offs[8] * 16, g3_count, v_count) if g3_count > 0 else np.zeros((0, 3), dtype=np.int32)
 
         if len(tex_tris) > 0:
-            # offs[10]..offs[11] on textured chunks are PS2 cel-shading outline shells;
-            # keep only textured triangles so outlines do not occlude textures without backface culling.
             tris, tri_uvs = tex_tris, tex_uvs
+            extra_g3 = g3_tris if len(g3_tris) > 0 else None
+        elif len(g3_tris) > 0:
+            tris = g3_tris
+            tri_uvs = np.zeros((len(g3_tris), 3, 2), dtype=np.float32)
+            extra_g3 = None
         else:
-            tris = flat_tris
-            tri_uvs = np.zeros((len(flat_tris), 3, 2), dtype=np.float32)
+            # offs[10]..offs[11] alone (bones 75..91, col=(40,40,40)) is the PS2 shadow/silhouette volume; omit.
+            tris = np.zeros((0, 3), dtype=np.int32)
+            tri_uvs = np.zeros((0, 3, 2), dtype=np.float32)
+            extra_g3 = None
 
         # Per-chunk bone palette from header +0x14 (s16 count, followed by count x s16 bone IDs)
         n_cbones = struct.unpack_from("<h", data, pos + 0x14)[0]
@@ -338,6 +380,23 @@ def parse_mdl(data: bytes) -> Bag3Model:
                 clut_row=0,
             )
         )
+        if extra_g3 is not None:
+            chunks.append(
+                Bag3Chunk(
+                    index=c,
+                    bone_index=cbones[0] if cbones else bone_idx,
+                    bone_indices=tuple(int(b) for b in cbones),
+                    vertex_bone_ids=v_bones,
+                    vertices=verts,
+                    blend_start=blend_start,
+                    blend_indices=blend_indices,
+                    normals=norms,
+                    colors=cols,
+                    triangles=extra_g3,
+                    tri_uvs=np.zeros((len(extra_g3), 3, 2), dtype=np.float32),
+                    clut_row=0,
+                )
+            )
         pos += tot
 
     return Bag3Model(bones=tuple(bones), chunks=tuple(chunks))
