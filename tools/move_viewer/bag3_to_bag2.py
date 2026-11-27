@@ -58,8 +58,8 @@ def _rgba_to_ps1_bgr555(rgba: np.ndarray) -> int:
 
 
 def pom_to_tim_pages(tex: bag3_codec.Bag3Texture) -> list[bytes]:
-    """Split a BAG3 768x256 4-bit POM texture into 3 standard 256x256 4-bit PS1 TIM files."""
-    pages_x = max(1, tex.width // 256)
+    """Split a BAG3 256x768 4-bit POM texture into 3 standard 256x256 4-bit PS1 TIM files."""
+    pages_y = max(1, tex.height // 256)
     clut_rows = max(1, len(tex.cluts))
     clut_data = bytearray()
     for c in range(clut_rows):
@@ -68,8 +68,8 @@ def pom_to_tim_pages(tex: bag3_codec.Bag3Texture) -> list[bytes]:
             clut_data.extend(struct.pack("<H", _rgba_to_ps1_bgr555(row[i])))
 
     tims: list[bytes] = []
-    for p in range(pages_x):
-        sub = tex.indices[:, p * 256 : (p + 1) * 256]
+    for p in range(pages_y):
+        sub = tex.indices[p * 256 : (p + 1) * 256, :]
         h, w = sub.shape
         # Pack 4-bit pixels (2 pixels per byte: low nibble = even x, high nibble = odd x)
         lo = sub[:, 0::2] & 0x0F
@@ -136,19 +136,20 @@ def _pack_mesh_bag2(
 
     # FT3 records (kind 0x2C, 4 words = 16 bytes each)
     default_clut = clut_row % max(1, max_clut)
-    page = 0
     for idx in range(n_tris):
         a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
         u_vals = [float(tri_uvs[idx, k, 0]) for k in range(3)]
         v_vals = [float(tri_uvs[idx, k, 1]) for k in range(3)]
+        v_mean = sum(v_vals) / 3.0
+        page = min(num_pages - 1, max(0, int(v_mean * num_pages)))
         c_row = (int(tri_cluts[idx]) % max(1, max_clut)) if tri_cluts is not None and idx < len(tri_cluts) else default_clut
         tex_word = (c_row << 8) | (page & 0xFF)
         u0 = max(0, min(255, int(round(u_vals[0] * 255.0))))
-        v0 = max(0, min(255, int(round(v_vals[0] * 255.0))))
+        v0 = max(0, min(255, int(round((v_vals[0] * num_pages - page) * 255.0))))
         u1 = max(0, min(255, int(round(u_vals[1] * 255.0))))
-        v1 = max(0, min(255, int(round(v_vals[1] * 255.0))))
+        v1 = max(0, min(255, int(round((v_vals[1] * num_pages - page) * 255.0))))
         u2 = max(0, min(255, int(round(u_vals[2] * 255.0))))
-        v2 = max(0, min(255, int(round(v_vals[2] * 255.0))))
+        v2 = max(0, min(255, int(round((v_vals[2] * num_pages - page) * 255.0))))
         # word0: d=0, a, b, c (model_codec._indices); word1: col=color_base, 0; word2..3: uv0, uv1, uv2, tex_word
         out.extend(struct.pack("<4BHH6BH", 0, a, b_, c, col_idx, 0, u0, v0, u1, v1, u2, v2, tex_word))
     return bytes(out)
@@ -293,7 +294,12 @@ def convert_bag3_model_to_bag2(
         flat_rgb = None
         if not has_uv:
             if len(c.colors) > 0:
-                flat_rgb = (int(c.colors[0, 0]), int(c.colors[0, 1]), int(c.colors[0, 2]))
+                # PS2 GS RGB is 0..128 (0x80 = 1.0); scale to PS1/BAG2 0..255
+                flat_rgb = (
+                    min(255, int(c.colors[0, 0]) * 2),
+                    min(255, int(c.colors[0, 1]) * 2),
+                    min(255, int(c.colors[0, 2]) * 2),
+                )
             else:
                 flat_rgb = (180, 180, 180)
         owner_node = nearest_primary_node(c.bone_index)

@@ -33,7 +33,7 @@ class TestBag3PilotPipeline(unittest.TestCase):
             total_tris = sum(len(c.triangles) for c in mdl.chunks)
             self.assertGreater(len(mdl.bones), 60)
             self.assertGreater(total_tris, 1500, f"break/dancer_{d_idx} triangle count too low")
-            self.assertEqual((pom.width, pom.height), (768, 256))
+            self.assertEqual((pom.width, pom.height), (256, 768))
             self.assertGreaterEqual(len(pom.cluts), 6)
             anm_files = sorted((d_dir / "anims").glob("*.anm"))
             self.assertEqual(len(anm_files), 47)
