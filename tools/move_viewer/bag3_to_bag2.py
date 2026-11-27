@@ -44,6 +44,18 @@ NO_LINK = -1
 BAG2_WORLD_SCALE = 12.0   # BAG3 ~175 units -> BAG2 ~2100 PS1 units (fixed-point)
 MAX_VERTS_PER_MESH = 250  # FT3 vertex indices are u8 (0..255)
 
+# Official Dance Summit 2001 (BAG3) dancer names by team and dancer_0..3 slot
+BAG3_DANCER_NAMES: dict[str, tuple[str, str, str, str]] = {
+    "afri":  ("Sahara", "Cindy", "Kei", "Me"),
+    "break": ("Suzuki", "Honda", "3D", "G-Pan"),
+    "capo":  ("Dragon", "Micro", "Texas", "Utan"),
+    "disco": ("Apollo", "Miranda", "Orion", "Planet"),
+    "hipm":  ("Bat", "Duck", "Jason", "Meat"),
+    "hipw":  ("Betty", "Banbi", "Candy", "Olive"),
+    "house": ("Cherry", "Jasmine", "Marguerite", "Saffron"),
+    "jazz":  ("Tomoe", "Shogun", "Imawa", "Hamamatsu"),
+}
+
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -413,12 +425,14 @@ def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: in
 
     # Articulated 19-bone slot_map (primary bones 0..18 mapped to motion tracks 0..18)
     slot_map = list(range(len(bag3_anim_encode.BAG3_PRIMARY_BONES))) + [255] * (30 - len(bag3_anim_encode.BAG3_PRIMARY_BONES))
+    dancer_names = BAG3_DANCER_NAMES.get(team)
+    dancer_name = dancer_names[dancer_idx] if dancer_names and 0 <= dancer_idx < len(dancer_names) else f"{team.upper()} #{dancer_idx + 1}"
     meta = {
         "schema_version": 1,
         "viewer_only": True,
         "team": team,
         "dancer_index": dancer_idx,
-        "display_name": f"{team.upper()} #{dancer_idx + 1}",
+        "display_name": dancer_name,
         "slot_map": slot_map,
         "texture_files": tex_files,
         "audit": stats,
