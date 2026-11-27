@@ -193,9 +193,10 @@ def bag1_viewer_fever(viewer_work: Path, folder: str, costume: str = 'a', region
 
 def bag3_viewer_source(viewer_work: Path, team: str, dancer: str) -> BankSource | None:
     """Load a viewer-only BAG3->BAG2 prepared package from ``viewer_work/bag3_characters/<team>/<dancer>/``."""
+    import re
     t_clean = team.strip().lower()
     d_clean = dancer.strip().lower()
-    if not t_clean or not d_clean or any(sep in s for s in (t_clean, d_clean) for sep in ('/', '\\', '..')):
+    if not (re.fullmatch(r'[a-z0-9_]+', t_clean) and re.fullmatch(r'[a-z0-9_]+', d_clean)):
         raise ValueError(f'invalid BAG3 key: {team!r}/{dancer!r}')
     pkg_dir = viewer_work / 'bag3_characters' / t_clean / d_clean
     meta_path = pkg_dir / 'meta.json'

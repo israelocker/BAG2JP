@@ -77,8 +77,10 @@ def parse_pom(data: bytes) -> Bag3Texture:
     if len(data) < 0x34 or data[:4] != POM_MAGIC:
         raise ValueError(f"not a POM\\x00 texture: {data[:4]!r}")
     w, h = struct.unpack_from("<II", data, 4)
+    if w <= 0 or h <= 0 or (w * h) % 2 != 0:
+        raise ValueError(f"invalid POM dimensions: {w}x{h}")
     pix_size = (w * h) // 2
-    if pix_size <= 0 or pix_size > len(data) - 0x34:
+    if pix_size > len(data) - 0x34 - 64:
         raise ValueError(f"POM dimensions {w}x{h} exceed buffer size {len(data)}")
     pix_off = len(data) - pix_size
     clut_off = 0x34
@@ -200,6 +202,8 @@ def parse_mdl(data: bytes) -> Bag3Model:
     geom_end = struct.unpack_from("<I", data, 0x1C)[0]
     bone_count = struct.unpack_from("<I", data, 0x20)[0]
     chunk_count = struct.unpack_from("<I", data, 0x28)[0]
+    if bones_off + bone_count * 80 > len(data):
+        raise ValueError(f"MDL bone table exceeds buffer ({bones_off} + {bone_count}*80 > {len(data)})")
 
     bones: list[Bag3Bone] = []
     for b in range(bone_count):
