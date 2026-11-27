@@ -1,0 +1,310 @@
+"""Fase 3: Convert BAG3 (PS2) dancers to BAG2 (PS1) viewer-only format.
+
+Converts ``_work/bag3/extracted/teams/<team>/dancer_<0..3>/`` into
+``_work/move-viewer/bag3_characters/<team>/dancer_<0..3>/``:
+  - ``model.bin``: BAG2 skeletal model (nodes <= 255 verts each, FT3 textured triangles)
+  - ``tex_0.tim``, ``tex_1.tim``, ``tex_2.tim``: 256x256 4-bit TIM pages from ``tex.pom``
+  - ``motions_bag2.bin``: 101-slot BAG2 motion bank (neutral/stand pose bank for viewer pilot)
+  - ``meta.json``: ``viewer_only: true``, ``slot_map``, provenance and conversion audit metrics
+
+Never modifies any game install, ``mods-src/``, ``patches/`` or runtime payload.
+
+Usage:
+    py -3.13 tools/move_viewer/bag3_to_bag2.py --team break
+    py -3.13 tools/move_viewer/bag3_to_bag2.py --all
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.move_viewer import bag3_codec, model_codec  # noqa: E402
+from tools.move_viewer.bag3_extract import BAG3_TEAMS  # noqa: E402
+from tools.workflow.project_config import (  # noqa: E402
+    assert_write_target,
+    load_config,
+    require_paths,
+)
+
+# BAG2 model constants (verified against tools/move_viewer/model_codec.py)
+MESH_HEADER_WORDS = 0x48
+NO_LINK = -1
+BAG2_WORLD_SCALE = 12.0   # BAG3 ~175 units -> BAG2 ~2100 PS1 units (fixed-point)
+MAX_VERTS_PER_MESH = 250  # FT3 vertex indices are u8 (0..255)
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _rgba_to_ps1_bgr555(rgba: np.ndarray) -> int:
+    r = int(rgba[0]) >> 3
+    g = int(rgba[1]) >> 3
+    b = int(rgba[2]) >> 3
+    stp = 1 if int(rgba[3]) >= 128 else 0
+    return (stp << 15) | (b << 10) | (g << 5) | r
+
+
+def pom_to_tim_pages(tex: bag3_codec.Bag3Texture) -> list[bytes]:
+    """Split a BAG3 768x256 4-bit POM texture into 3 standard 256x256 4-bit PS1 TIM files."""
+    pages_x = max(1, tex.width // 256)
+    clut_rows = max(1, len(tex.cluts))
+    clut_data = bytearray()
+    for c in range(clut_rows):
+        row = tex.cluts[c]
+        for i in range(16):
+            clut_data.extend(struct.pack("<H", _rgba_to_ps1_bgr555(row[i])))
+
+    tims: list[bytes] = []
+    for p in range(pages_x):
+        sub = tex.indices[:, p * 256 : (p + 1) * 256]
+        h, w = sub.shape
+        # Pack 4-bit pixels (2 pixels per byte: low nibble = even x, high nibble = odd x)
+        lo = sub[:, 0::2] & 0x0F
+        hi = (sub[:, 1::2] & 0x0F) << 4
+        pix_bytes = (lo | hi).astype(np.uint8).tobytes()
+
+        out = bytearray()
+        # TIM header: magic 0x10, flags 0x08 (4bpp + CLUT)
+        out.extend(struct.pack("<II", 0x10, 0x08))
+        # CLUT block: bnum, dx, dy, w=16, h=clut_rows
+        out.extend(struct.pack("<IHHHH", 12 + len(clut_data), 0, 480, 16, clut_rows))
+        out.extend(clut_data)
+        # Pixel block: bnum, dx, dy, w=w//4 (in 16-bit halfwords), h=h
+        out.extend(struct.pack("<IHHHH", 12 + len(pix_bytes), p * 64, 0, w // 4, h))
+        out.extend(pix_bytes)
+        tims.append(bytes(out))
+    return tims
+
+
+def _pack_mesh_bag2(
+    verts_xyz: np.ndarray,
+    tris: np.ndarray,
+    tri_uvs: np.ndarray,
+    tex_page: int = 0,
+    clut_row: int = 0,
+) -> bytes:
+    """Pack a rigid mesh (<= 255 verts) into BAG2 type-1 mesh format (FT3 primitives)."""
+    n_verts = len(verts_xyz)
+    n_tris = len(tris)
+    hdr = [0] * MESH_HEADER_WORDS
+    hdr[0] = 1                    # type 1 = mesh
+    hdr[0x25] = n_verts           # vertex count
+    hdr[0x26] = 0                 # color_base
+    hdr[0x27] = 1                 # 1 NormalGroup (color + 1 unit normal)
+    hdr[0x2C] = n_tris            # FT3 count (lo halfword of 0x2C)
+
+    out = bytearray(struct.pack(f"<{MESH_HEADER_WORDS}I", *hdr))
+    # Vertices: n_verts * (s16 x, s16 y, s16 z, s16 pad)
+    for v in verts_xyz:
+        x = max(-32767, min(32767, int(round(float(v[0])))))
+        y = max(-32767, min(32767, int(round(float(v[1])))))
+        z = max(-32767, min(32767, int(round(float(v[2])))))
+        out.extend(struct.pack("<4h", x, y, z, 0))
+    # 1 NormalGroup: color=(128,128,128), count=1, normal=(0, 0, 4096, 0)
+    out.extend(struct.pack("<II4h", 0x00808080, 1, 0, 0, 4096, 0))
+
+    # FT3 records (kind 0x2C, 4 words = 16 bytes each)
+    # _textured reads u16 at offset 0x0E: low byte = tex_idx, high byte = clut_row
+    tex_word = (clut_row << 8) | (tex_page & 0xFF)
+    for idx in range(n_tris):
+        a, b, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
+        u0 = max(0, min(255, int(round(float(tri_uvs[idx, 0, 0]) * 255.0))))
+        v0 = max(0, min(255, int(round(float(tri_uvs[idx, 0, 1]) * 255.0))))
+        u1 = max(0, min(255, int(round(float(tri_uvs[idx, 1, 0]) * 255.0))))
+        v1 = max(0, min(255, int(round(float(tri_uvs[idx, 1, 1]) * 255.0))))
+        u2 = max(0, min(255, int(round(float(tri_uvs[idx, 2, 0]) * 255.0))))
+        v2 = max(0, min(255, int(round(float(tri_uvs[idx, 2, 1]) * 255.0))))
+        # word0: d=0, a, b, c (model_codec._indices); word1: col=0, 0; word2..3: uv0, uv1, uv2, tex_word
+        out.extend(struct.pack("<4BHH6BH", 0, a, b, c, 0, 0, u0, v0, u1, v1, u2, v2, tex_word))
+    return bytes(out)
+
+
+def _split_chunk_submeshes(chunk: bag3_codec.Bag3Chunk) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Split a chunk into submeshes with <= MAX_VERTS_PER_MESH vertices each."""
+    if len(chunk.triangles) == 0 or len(chunk.vertices) == 0:
+        return []
+    if len(chunk.vertices) <= MAX_VERTS_PER_MESH:
+        return [(chunk.vertices, chunk.triangles, chunk.tri_uvs)]
+    # Partition triangles into batches whose unique vertex count <= MAX_VERTS_PER_MESH
+    batches: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    cur_tris: list[int] = []
+    cur_verts: dict[int, int] = {}
+    for t_idx in range(len(chunk.triangles)):
+        tri = chunk.triangles[t_idx]
+        new_v = [int(v) for v in tri if int(v) not in cur_verts]
+        if len(cur_verts) + len(new_v) > MAX_VERTS_PER_MESH and cur_tris:
+            v_list = [None] * len(cur_verts)
+            for orig, loc in cur_verts.items():
+                v_list[loc] = chunk.vertices[orig]
+            remapped = np.array([[cur_verts[int(v)] for v in chunk.triangles[ti]] for ti in cur_tris], dtype=np.int32)
+            batches.append((np.array(v_list, dtype=np.float32), remapped, chunk.tri_uvs[cur_tris]))
+            cur_tris, cur_verts = [], {}
+        for v in tri:
+            iv = int(v)
+            if iv not in cur_verts:
+                cur_verts[iv] = len(cur_verts)
+        cur_tris.append(t_idx)
+    if cur_tris:
+        v_list = [None] * len(cur_verts)
+        for orig, loc in cur_verts.items():
+            v_list[loc] = chunk.vertices[orig]
+        remapped = np.array([[cur_verts[int(v)] for v in chunk.triangles[ti]] for ti in cur_tris], dtype=np.int32)
+        batches.append((np.array(v_list, dtype=np.float32), remapped, chunk.tri_uvs[cur_tris]))
+    return batches
+
+
+def convert_bag3_model_to_bag2(mdl: bag3_codec.Bag3Model) -> tuple[bytes, dict[str, int]]:
+    """Convert a decoded Bag3Model into a BAG2 ``model.bin`` byte buffer."""
+    # Compute world pose of each BAG3 bone in rest pose and bake into rigid root-relative nodes
+    # (initial pilot: 1 root node + N submesh child nodes in BAG2 coordinate space).
+    def local_mat(b: bag3_codec.Bag3Bone) -> np.ndarray:
+        f = b.matrix.flatten()
+        rx, ry, rz = float(f[4]), float(f[5]), float(f[6])
+        sx, sy, sz = float(f[8]), float(f[9]), float(f[10])
+        tx, ty, tz = float(f[12]), float(f[13]), float(f[14])
+        cx, sx_ = math.cos(rx), math.sin(rx)
+        cy, sy_ = math.cos(ry), math.sin(ry)
+        cz, sz_ = math.cos(rz), math.sin(rz)
+        Rx = np.array([[1, 0, 0], [0, cx, -sx_], [0, sx_, cx]], dtype=np.float32)
+        Ry = np.array([[cy, 0, sy_], [0, 1, 0], [-sy_, 0, cy]], dtype=np.float32)
+        Rz = np.array([[cz, -sz_, 0], [sz_, cz, 0], [0, 0, 1]], dtype=np.float32)
+        M = np.eye(4, dtype=np.float32)
+        M[:3, :3] = Rz @ Ry @ Rx @ np.diag([sx, sy, sz]).astype(np.float32)
+        M[:3, 3] = [tx, ty, tz]
+        return M
+
+    world: dict[int, np.ndarray] = {}
+
+    def get_world(idx: int) -> np.ndarray:
+        if idx in world:
+            return world[idx]
+        b = mdl.bones[idx]
+        m = local_mat(b)
+        if 0 <= b.parent < len(mdl.bones) and b.parent != idx:
+            m = get_world(b.parent) @ m
+        world[idx] = m
+        return m
+
+    submeshes: list[bytes] = []
+    total_verts = 0
+    total_tris = 0
+    for c in mdl.chunks:
+        m = get_world(c.bone_index) if 0 <= c.bone_index < len(mdl.bones) else np.eye(4, dtype=np.float32)
+        for v_local, tris, uvs in _split_chunk_submeshes(c):
+            v4 = np.hstack([v_local, np.ones((len(v_local), 1), dtype=np.float32)])
+            wp = (v4 @ m.T)[:, :3]
+            # Keep BAG3 Y-up coordinates (render_offline.py projects -Y to screen Y)
+            wp_b2 = np.column_stack([wp[:, 0], wp[:, 1], wp[:, 2]]) * BAG2_WORLD_SCALE
+            submeshes.append(_pack_mesh_bag2(wp_b2, tris, uvs, tex_page=0, clut_row=0))
+            total_verts += len(wp_b2)
+            total_tris += len(tris)
+
+    node_count = 1 + len(submeshes)
+    links: list[list[int]] = []
+    for i in range(node_count):
+        parent = i - 1 if i > 0 else NO_LINK
+        child = i + 1 if i + 1 < node_count else NO_LINK
+        # model_codec.Node: links = [parent, sibling, child, next_root]
+        links.append([parent, NO_LINK, child, NO_LINK])
+
+    out = bytearray(struct.pack("<I", node_count))
+    for row in links:
+        out.extend(struct.pack("<4i", *row))
+
+    # Identity transform (10 words = 40 bytes): rot=(0,0,0), scale=(4096,4096,4096), pad=0, trans=(0,0,0)
+    ident_xf = struct.pack("<3h2x8i", 0, 0, 0, 4096, 4096, 4096, 0, 0, 0, 0, 0)
+    # Node 0: empty root
+    out.extend(struct.pack("<I", 0))
+    out.extend(ident_xf)
+    # Child mesh nodes
+    for mesh_bytes in submeshes:
+        out.extend(mesh_bytes)
+        out.extend(ident_xf)
+
+    model_bytes = bytes(out)
+    # Self-audit: must parse cleanly with BAG2 model_codec.parse_model
+    parsed = model_codec.parse_model(model_bytes)
+    assert len(parsed.nodes) == node_count
+    return model_bytes, {"node_count": node_count, "verts": total_verts, "tris": total_tris}
+
+
+def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: int, ref_bank: bytes) -> dict[str, Any]:
+    src_dir = bag3_work / "extracted" / "teams" / team / f"dancer_{dancer_idx}"
+    mdl_raw = (src_dir / "model.mdl").read_bytes()
+    pom_raw = (src_dir / "tex.pom").read_bytes()
+
+    mdl = bag3_codec.parse_mdl(mdl_raw)
+    pom = bag3_codec.parse_pom(pom_raw)
+    model_b2, stats = convert_bag3_model_to_bag2(mdl)
+    tim_pages = pom_to_tim_pages(pom)
+    for t_bytes in tim_pages:
+        model_codec.parse_tim(t_bytes)
+
+    dest = viewer_work / "bag3_characters" / team / f"dancer_{dancer_idx}"
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "model.bin").write_bytes(model_b2)
+    (dest / "motions_bag2.bin").write_bytes(ref_bank)
+    tex_files: list[str] = []
+    for i, tb in enumerate(tim_pages):
+        fname = f"tex_{i}.tim"
+        (dest / fname).write_bytes(tb)
+        tex_files.append(fname)
+
+    # Neutral slot_map (only root 0 mapped, rest 255) for rest-pose viewer pilot
+    slot_map = [0] + [255] * 29
+    meta = {
+        "schema_version": 1,
+        "viewer_only": True,
+        "team": team,
+        "dancer_index": dancer_idx,
+        "display_name": f"{team.upper()} #{dancer_idx + 1}",
+        "slot_map": slot_map,
+        "texture_files": tex_files,
+        "audit": stats,
+        "inputs": {"mdl_sha256": _sha256(mdl_raw), "pom_sha256": _sha256(pom_raw)},
+        "outputs": {"model_sha256": _sha256(model_b2)},
+    }
+    (dest / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return meta
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--all", action="store_true", help="Convert all 8 teams (32 dancers).")
+    parser.add_argument("--team", action="append", default=[], help="Convert specific team(s).")
+    args = parser.parse_args(argv)
+
+    config = load_config(repo_root=ROOT)
+    bag3_work, viewer_work, assets = require_paths(
+        config, ("paths.bag3_work", "paths.move_viewer_work", "inputs.bag2jp_assets")
+    )
+    assert_write_target(config, (viewer_work / "bag3_characters").resolve(), role="work")
+    ref_bank = (assets / "archive/characters/heat/model_a_p1/001.bin").read_bytes()
+
+    teams = [t for t, _ in BAG3_TEAMS] if (args.all or not args.team) else args.team
+    count = 0
+    for team in teams:
+        for d_idx in range(4):
+            meta = convert_dancer(bag3_work, viewer_work, team, d_idx, ref_bank)
+            count += 1
+            a = meta["audit"]
+            print(f"  OK {team:6s}/dancer_{d_idx}: nodes={a['node_count']:3d} verts={a['verts']:5d} tris={a['tris']:4d} tims={len(meta['texture_files'])}")
+    print(f"Converted {count} BAG3->BAG2 viewer packages")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -4,6 +4,16 @@ updated: 2026-11-25
 ---
 # Move viewer / editor
 
+## 2026-11-27 — 32 personajes de BAG3 (*Dance Summit 2001*, PS2) convertidos a formato BAG2 solo en el visor (Fases 0–5)
+
+- **Alcance:** exclusivamente `tools/move_viewer/`, `config/project.toml` (`paths.bag3_work`), `config/project.local.toml` (`inputs.bag3_disc`) y artefactos offline en `_work/bag3/` y `_work/move-viewer/bag3_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin`.
+- **Implementación:**
+  - `tools/move_viewer/bag3_extract.py`: extrae `SLPM_620.29` y los 8 equipos `DFS/T_*.DFS` (`afri`, `break`, `capo`, `disco`, `hipm`, `hipw`, `house`, `jazz` — 32 bailarines con 47 `.anm` cada uno) e inventaria SHA-256 en `_work/bag3/inventory.json`.
+  - `tools/move_viewer/bag3_codec.py`: decodificadores `parse_pom` (4-bit lineal + CLUTs RGBA32) y `parse_mdl` (huesos 80 B TRS + chunks rígidos por hueso con tiras texturizadas `<4H2f` y tabla de longitudes `u32` en `offs[7]..offs[9]`, más tiras planas `0x42xx`).
+  - `tools/move_viewer/bag3_to_bag2.py`: convierte los 32 bailarines a formato binario BAG2 (`model.bin` con sub-mallas `<= 250` vértices y `FT3`, 3 páginas `tex_0..2.tim` 4-bit 256×256, `motions_bag2.bin` y `meta.json` con `viewer_only: true`).
+  - `tools/move_viewer/bank_source.py` + `app.py`: `bag3_viewer_source`, nodo superior **BAG3** (32 personajes), selector `Traje / Versión` y guard *fail-closed* estructural (`viewer_only=True` + bloqueo de `bag3_characters` en `generate_mod`).
+- **Verificación y Goldfish:** `test_bag3_pipeline` + `test_bag1_roster` **10/10 PASS**, `app.py --smoke` OK, hojas de contacto renderizadas en `_work/move-viewer/bag3-tbreak-sheet.png` y `bag3-all-sheet.png`. Revisión fría Goldfish: **SIN HALLAZGOS BLOQUEANTES** (solo P2 menores documentados). Límites conocidos: selección de `tex_page`/`clut_row` por chunk y retarget de animaciones `ANM\x00` quedan como refinamiento posterior.
+
 ## 2026-11-27 — 14 personajes de BAG1 (traje A y traje B) remapeados a formato BAG2 solo en el visor
 
 - **Alcance:** exclusivamente `tools/move_viewer/` y preparación offline en `_work/move-viewer/bag1_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin` de runtime.

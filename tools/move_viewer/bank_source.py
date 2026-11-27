@@ -44,7 +44,10 @@ def _slot_map(pack_dir: Path, dbi: bytes | None = None, costume: int = 0) -> lis
     """Node->track map from a DBI (None when no player init writes it, see slot_map.py)."""
     from .slot_map import derive_slot_map, find_char_id
     if dbi is None:
-        dbi = sorted(pack_dir.glob('*.dbi'))[0].read_bytes()
+        dbis = sorted(pack_dir.glob('*.dbi'))
+        if not dbis:
+            return None
+        dbi = dbis[0].read_bytes()
     try:
         hits = find_char_id(dbi)
         return derive_slot_map(dbi, hits[0][0], costume=costume) if hits else None
@@ -53,17 +56,23 @@ def _slot_map(pack_dir: Path, dbi: bytes | None = None, costume: int = 0) -> lis
         return None
 
 
-def own_source(characters_dir: Path, folder: str) -> BankSource | None:
-    """Stock bank of costume A, player 1 of `folder` (assets/archive/characters/<folder>)."""
+def own_source(characters_dir: Path, folder: str, costume: str = 'a', region: str = 'jp') -> BankSource | None:
+    """Stock bank of `costume` ('a'/'b'), player 1 of `folder` (archive/characters/<folder>)."""
+    cos = costume.strip().lower()
+    if cos not in ('a', 'b'):
+        raise ValueError(f'unsupported BAG2 costume: {cos!r}')
     base = characters_dir / folder
-    bank, model = base / 'model_a_p1/001.bin', base / 'model_a_p1/000.bin'
-    if not (bank.is_file() and model.is_file() and (base / 'pack_a_p1').is_dir()):
+    bank = base / f'model_{cos}_p1/001.bin'
+    model = base / f'model_{cos}_p1/000.bin'
+    pack_dir = base / f'pack_{cos}_p1'
+    if not (bank.is_file() and model.is_file() and pack_dir.is_dir()):
         return None
-    slot_map = _slot_map(base / 'pack_a_p1')
-    return BankSource(f'{folder} (BAG2)', bank.read_bytes(),
+    slot_map = _slot_map(pack_dir, costume=0 if cos == 'a' else 1)
+    tag = f'{folder} (BAG2 {region.upper()} {cos.upper()})' if (cos != 'a' or region != 'jp') else f'{folder} (BAG2)'
+    return BankSource(tag, bank.read_bytes(),
                       skeleton_of(model.read_bytes(), slot_map),
                       model_data=model.read_bytes(),
-                      texture_data=tuple(p.read_bytes() for p in sorted((base / 'pack_a_p1').glob('*.tim'))
+                      texture_data=tuple(p.read_bytes() for p in sorted(pack_dir.glob('*.tim'))
                                          if p.stem != '000'))
 
 
@@ -119,23 +128,37 @@ def compatible_others(characters_dir: Path, folder: str, own: BankSource) -> lis
     return found
 
 
-def parse_bag1_key(folder: str, costume: str = 'a') -> tuple[str, str]:
-    """Parse '<slug>' or '<slug>:b' into validated canonical (bag1_slug, costume)."""
+def parse_bag1_key(folder: str, costume: str = 'a', region: str = 'usa') -> tuple[str, str, str]:
+    """Parse '<slug>', '<slug>:b', '<slug>:jp_a', '<slug>:usa_b' into (bag1_slug, costume, region)."""
     raw_slug, _, suffix = folder.partition(':')
     raw_slug = raw_slug.strip().lower()
-    cos = (suffix.strip() if suffix else costume.strip()).lower()
+    reg = region.strip().lower()
+    cos = costume.strip().lower()
+    if suffix:
+        suf = suffix.strip().lower()
+        if '_' in suf:
+            reg, _, cos = suf.partition('_')
+        else:
+            cos = suf
+    if reg not in ('usa', 'jp'):
+        raise ValueError(f'unsupported BAG1 region: {reg!r}')
     if cos not in ('a', 'b'):
         raise ValueError(f'unsupported BAG1 costume: {cos!r}')
     if not raw_slug or '/' in raw_slug or '\\' in raw_slug or '..' in raw_slug:
         raise ValueError(f'invalid BAG1 slug: {raw_slug!r}')
     slug = BAG1_VIEWER_ALIASES.get(raw_slug, raw_slug)
-    return slug, cos
+    return slug, cos, reg
 
 
-def bag1_viewer_source(viewer_work: Path, folder: str, costume: str = 'a') -> BankSource | None:
-    """Load a viewer-only BAG1->BAG2 prepared package from ``viewer_work/bag1_characters/<slug>/<costume>/``."""
-    slug, cos = parse_bag1_key(folder, costume)
-    pkg_dir = viewer_work / 'bag1_characters' / slug / cos
+def _bag1_variant_dir(viewer_work: Path, slug: str, cos: str, reg: str) -> Path:
+    sub = cos if reg == 'usa' else f'{reg}_{cos}'
+    return viewer_work / 'bag1_characters' / slug / sub
+
+
+def bag1_viewer_source(viewer_work: Path, folder: str, costume: str = 'a', region: str = 'usa') -> BankSource | None:
+    """Load a viewer-only BAG1->BAG2 prepared package from ``viewer_work/bag1_characters/<slug>/<variant>/``."""
+    slug, cos, reg = parse_bag1_key(folder, costume, region)
+    pkg_dir = _bag1_variant_dir(viewer_work, slug, cos, reg)
     meta_path = pkg_dir / 'meta.json'
     model_path = pkg_dir / 'model.bin'
     bank_path = pkg_dir / 'motions_bag2.bin'
@@ -150,7 +173,7 @@ def bag1_viewer_source(viewer_work: Path, folder: str, costume: str = 'a') -> Ba
         for name in meta.get('texture_files', ())
         if (pkg_dir / name).is_file()
     )
-    label = f"{meta.get('display_name', slug)} (BAG1 {cos.upper()})"
+    label = f"{meta.get('display_name', slug)} (BAG1 {reg.upper()} {cos.upper()})"
     return BankSource(
         label,
         bank_bytes,
@@ -161,11 +184,43 @@ def bag1_viewer_source(viewer_work: Path, folder: str, costume: str = 'a') -> Ba
     )
 
 
-def bag1_viewer_fever(viewer_work: Path, folder: str, costume: str = 'a') -> bytes | None:
+def bag1_viewer_fever(viewer_work: Path, folder: str, costume: str = 'a', region: str = 'usa') -> bytes | None:
     """Load the prepared BAG1 Fever choreography bank if present."""
-    slug, cos = parse_bag1_key(folder, costume)
-    fp = viewer_work / 'bag1_characters' / slug / cos / 'choreography_a.bin'
+    slug, cos, reg = parse_bag1_key(folder, costume, region)
+    fp = _bag1_variant_dir(viewer_work, slug, cos, reg) / 'choreography_a.bin'
     return fp.read_bytes() if fp.is_file() else None
+
+
+def bag3_viewer_source(viewer_work: Path, team: str, dancer: str) -> BankSource | None:
+    """Load a viewer-only BAG3->BAG2 prepared package from ``viewer_work/bag3_characters/<team>/<dancer>/``."""
+    t_clean = team.strip().lower()
+    d_clean = dancer.strip().lower()
+    if not t_clean or not d_clean or any(sep in s for s in (t_clean, d_clean) for sep in ('/', '\\', '..')):
+        raise ValueError(f'invalid BAG3 key: {team!r}/{dancer!r}')
+    pkg_dir = viewer_work / 'bag3_characters' / t_clean / d_clean
+    meta_path = pkg_dir / 'meta.json'
+    model_path = pkg_dir / 'model.bin'
+    bank_path = pkg_dir / 'motions_bag2.bin'
+    if not (meta_path.is_file() and model_path.is_file() and bank_path.is_file()):
+        return None
+    meta = json.loads(meta_path.read_text(encoding='utf-8'))
+    slot_map = meta.get('slot_map')
+    model_bytes = model_path.read_bytes()
+    bank_bytes = bank_path.read_bytes()
+    textures = tuple(
+        (pkg_dir / name).read_bytes()
+        for name in meta.get('texture_files', ())
+        if (pkg_dir / name).is_file()
+    )
+    label = f"{meta.get('display_name', f'{t_clean}/{d_clean}')} (BAG3)"
+    return BankSource(
+        label,
+        bank_bytes,
+        skeleton_of(model_bytes, slot_map),
+        model_data=model_bytes,
+        texture_data=textures,
+        viewer_only=True,
+    )
 
 
 def sources_for(characters_dir: Path, payload_dir: Path | None, folder: str) -> list[BankSource]:

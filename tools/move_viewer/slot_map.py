@@ -227,7 +227,8 @@ def derive_bag1_slot_map(dbi: bytes, costume: int = 0) -> list[int]:
         except NotImplementedError:
             continue
         mp = read_map(mem, BAG1_MAP_OFF, MAP_LEN)
-        if mp[0] == 0 and sum(v != 0xFF for v in mp) >= 10:
+        distinct = {v for v in mp if v != 0xFF}
+        if mp[0] == 0 and len(distinct) >= 10:
             return mp
     raise ValueError('BAG1 DBI: slot_map writer (0x36B4) not found')
 

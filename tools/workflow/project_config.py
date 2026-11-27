@@ -58,11 +58,13 @@ def _field_registry() -> Mapping[str, FieldSpec]:
                   "heat_test_workspace": "output", "heat_stage_workspace": "output",
                   "current_state": "output", "regional_work": "output", "hq_work": "output",
                   "hq_bag1_work": "output", "vs_work": "output", "uipack_work": "output",
-                  "move_viewer_work": "output"}
+                  "move_viewer_work": "output",
+                  "bag3_work": "output"}
     for name, role in path_roles.items():
         operations = ("payload-manifest",) if name in ("build_root", "experimental_install") else ()
         fields[f"paths.{name}"] = FieldSpec("path", "native path", True, role, operations)
     for name in ("bag1_usa_disc", "bag1_jp_disc", "bag1_usa_extraction", "bag1_jp_extraction",
+                 "bag3_disc",
                  "bag1_reference_runtime", "bag1_main_exe", "bag2_main_exe", "bag1_disc_files",
                  "character_inventory", "gaso_profile", "gaso_stock_bio",
                  "gaso_stock_fever", "gaso_motions", "heat_bag1_members", "bag2_cue", "bag2_disc",
@@ -88,6 +90,8 @@ def _field_registry() -> Mapping[str, FieldSpec]:
     fields["harness.key_hold_ms"] = FieldSpec("integer", "milliseconds", False, "policy", expected=100)
     fields["harness.key_gap_ms"] = FieldSpec("integer", "milliseconds", False, "policy", expected=350)
     fields["harness.menu_fade_seconds"] = FieldSpec("number", "seconds", False, "policy", expected=1.3)
+    fields["viewer.preparation_cache_bytes"] = FieldSpec(
+        "integer", "bytes", True, "host_budget", maximum=2147483648)
     workflow = ("repo_root", "paths.work_root", "paths.stable_install", "paths.build_root",
                 "paths.experimental_install", "tools.build_script", "pins.psxrecomp",
                 "pins.recomp_ui", "build.jobs", "wsl.distribution")

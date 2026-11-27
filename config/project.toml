@@ -17,6 +17,7 @@ hq_bag1_work = "_work/wsl/hq_b1"
 vs_work = "_work/wsl/vs"
 uipack_work = "_work/wsl/uipack"
 move_viewer_work = "_work/move-viewer"
+bag3_work = "_work/bag3"
 
 [wsl]
 distribution = "Ubuntu"
@@ -43,6 +44,10 @@ finish_timeout_seconds = 420.0
 key_hold_ms = 100
 key_gap_ms = 350
 menu_fade_seconds = 1.3
+
+[viewer]
+# Selected-motion preparation budget; never changes native animation behavior.
+preparation_cache_bytes = 134217728
 
 [recording]
 # Consumed by bag2_record.py through the shared host resolver.
