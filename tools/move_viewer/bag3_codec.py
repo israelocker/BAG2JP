@@ -77,7 +77,7 @@ def parse_pom(data: bytes) -> Bag3Texture:
     """Decode a BAG3 ``POM\\x00`` 4-bit linear texture and its RGBA32 CLUTs."""
     if len(data) < 0x34 or data[:4] != POM_MAGIC:
         raise ValueError(f"not a POM\\x00 texture: {data[:4]!r}")
-    w, h = struct.unpack_from("<II", data, 4)
+    h, w = struct.unpack_from("<II", data, 4)
     if w <= 0 or h <= 0 or (w * h) % 2 != 0:
         raise ValueError(f"invalid POM dimensions: {w}x{h}")
     pix_size = (w * h) // 2
