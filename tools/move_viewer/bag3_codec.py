@@ -59,6 +59,19 @@ class Bag3Model:
     chunks: tuple[Bag3Chunk, ...]
 
 
+@dataclass(frozen=True)
+class Bag3AnimTrack:
+    bone_id: int
+    rot_keys: np.ndarray    # (K, 4) int32: (rx, ry, rz, frame)
+    pos_keys: np.ndarray    # (M, 4) int32: (tx, ty, tz, frame)
+
+
+@dataclass(frozen=True)
+class Bag3Animation:
+    frame_count: int
+    tracks: tuple[Bag3AnimTrack, ...]
+
+
 def parse_pom(data: bytes) -> Bag3Texture:
     """Decode a BAG3 ``POM\\x00`` 4-bit linear texture and its RGBA32 CLUTs."""
     if len(data) < 0x34 or data[:4] != POM_MAGIC:
@@ -330,3 +343,34 @@ def parse_mdl(data: bytes) -> Bag3Model:
         pos += tot
 
     return Bag3Model(bones=tuple(bones), chunks=tuple(chunks))
+
+
+def parse_anm(data: bytes) -> Bag3Animation:
+    """Decode a BAG3 ``ANM\\x00`` animation file (8-byte <3hH keyframes: x, y, z, frame)."""
+    if len(data) < 0x28 or data[:4] != ANM_MAGIC:
+        raise ValueError(f"not an ANM\\x00 animation: {data[:4]!r}")
+    body_off = struct.unpack_from("<I", data, 0x10)[0]
+    body_end = struct.unpack_from("<I", data, 0x14)[0]
+    _flags, frame_count, _f2, n_tracks = struct.unpack_from("<4H", data, body_off)
+
+    tracks: list[Bag3AnimTrack] = []
+    for t in range(n_tracks):
+        rec = struct.unpack_from("<7H", data, body_off + 8 + t * 14)
+        offs = rec[:6]
+        bone_id = rec[6]
+
+        def _read_keys(start_u: int, end_u: int) -> np.ndarray:
+            s_byte = body_off + start_u * 8
+            e_byte = min(body_end, body_off + end_u * 8)
+            cnt = max(0, (e_byte - s_byte) // 8)
+            if cnt == 0:
+                return np.zeros((0, 4), dtype=np.int32)
+            rows = [struct.unpack_from("<3hH", data, s_byte + k * 8) for k in range(cnt)]
+            return np.array(rows, dtype=np.int32)
+
+        # offs[0]..offs[1]: rotation keyframes; offs[2]..offs[3]: translation keyframes
+        rot_keys = _read_keys(offs[0], offs[1])
+        pos_keys = _read_keys(offs[2], offs[3])
+        tracks.append(Bag3AnimTrack(bone_id=bone_id, rot_keys=rot_keys, pos_keys=pos_keys))
+
+    return Bag3Animation(frame_count=frame_count, tracks=tuple(tracks))
