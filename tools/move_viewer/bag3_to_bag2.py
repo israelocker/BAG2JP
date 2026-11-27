@@ -98,6 +98,7 @@ def _pack_mesh_bag2(
     max_clut: int = 1,
     flat_rgb: tuple[int, int, int] | None = None,
     color_base: int = 0,
+    tri_cluts: np.ndarray | None = None,
 ) -> bytes:
     """Pack a rigid mesh (<= 255 verts) into BAG2 type-1 mesh format (FT3 textured or F3 flat)."""
     n_verts = len(verts_xyz)
@@ -134,13 +135,14 @@ def _pack_mesh_bag2(
         return bytes(out)
 
     # FT3 records (kind 0x2C, 4 words = 16 bytes each)
-    safe_clut = clut_row % max(1, max_clut)
+    default_clut = clut_row % max(1, max_clut)
     page = 0
-    tex_word = (safe_clut << 8) | (page & 0xFF)
     for idx in range(n_tris):
         a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
         u_vals = [float(tri_uvs[idx, k, 0]) for k in range(3)]
         v_vals = [float(tri_uvs[idx, k, 1]) for k in range(3)]
+        c_row = (int(tri_cluts[idx]) % max(1, max_clut)) if tri_cluts is not None and idx < len(tri_cluts) else default_clut
+        tex_word = (c_row << 8) | (page & 0xFF)
         u0 = max(0, min(255, int(round(u_vals[0] * 255.0))))
         v0 = max(0, min(255, int(round(v_vals[0] * 255.0))))
         u1 = max(0, min(255, int(round(u_vals[1] * 255.0))))
@@ -152,14 +154,14 @@ def _pack_mesh_bag2(
     return bytes(out)
 
 
-def _split_chunk_submeshes(chunk: bag3_codec.Bag3Chunk) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+def _split_chunk_submeshes(chunk: bag3_codec.Bag3Chunk) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]]:
     """Split a chunk into submeshes with <= MAX_VERTS_PER_MESH vertices each."""
     if len(chunk.triangles) == 0 or len(chunk.vertices) == 0:
         return []
     if len(chunk.vertices) <= MAX_VERTS_PER_MESH:
-        return [(chunk.vertices, chunk.triangles, chunk.tri_uvs)]
+        return [(chunk.vertices, chunk.triangles, chunk.tri_uvs, chunk.tri_cluts)]
     # Partition triangles into batches whose unique vertex count <= MAX_VERTS_PER_MESH
-    batches: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    batches: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]] = []
     cur_tris: list[int] = []
     cur_verts: dict[int, int] = {}
     for t_idx in range(len(chunk.triangles)):
@@ -170,7 +172,8 @@ def _split_chunk_submeshes(chunk: bag3_codec.Bag3Chunk) -> list[tuple[np.ndarray
             for orig, loc in cur_verts.items():
                 v_list[loc] = chunk.vertices[orig]
             remapped = np.array([[cur_verts[int(v)] for v in chunk.triangles[ti]] for ti in cur_tris], dtype=np.int32)
-            batches.append((np.array(v_list, dtype=np.float32), remapped, chunk.tri_uvs[cur_tris]))
+            sub_cluts = chunk.tri_cluts[cur_tris] if chunk.tri_cluts is not None else None
+            batches.append((np.array(v_list, dtype=np.float32), remapped, chunk.tri_uvs[cur_tris], sub_cluts))
             cur_tris, cur_verts = [], {}
         for v in tri:
             iv = int(v)
@@ -182,7 +185,8 @@ def _split_chunk_submeshes(chunk: bag3_codec.Bag3Chunk) -> list[tuple[np.ndarray
         for orig, loc in cur_verts.items():
             v_list[loc] = chunk.vertices[orig]
         remapped = np.array([[cur_verts[int(v)] for v in chunk.triangles[ti]] for ti in cur_tris], dtype=np.int32)
-        batches.append((np.array(v_list, dtype=np.float32), remapped, chunk.tri_uvs[cur_tris]))
+        sub_cluts = chunk.tri_cluts[cur_tris] if chunk.tri_cluts is not None else None
+        batches.append((np.array(v_list, dtype=np.float32), remapped, chunk.tri_uvs[cur_tris], sub_cluts))
     return batches
 
 
@@ -283,7 +287,7 @@ def convert_bag3_model_to_bag2(
         c_baked = bag3_codec.Bag3Chunk(
             c.index, c.bone_index, c.bone_indices, c.vertex_bone_ids,
             wp_all, c.blend_start, c.blend_indices,
-            c.normals, c.colors, c.triangles, c.tri_uvs, c.clut_row,
+            c.normals, c.colors, c.triangles, c.tri_uvs, c.clut_row, c.tri_cluts,
         )
         has_uv = bool(np.any(c.tri_uvs != 0.0))
         flat_rgb = None
@@ -294,7 +298,7 @@ def convert_bag3_model_to_bag2(
                 flat_rgb = (180, 180, 180)
         owner_node = nearest_primary_node(c.bone_index)
         origin = primary_world_pos[owner_node]
-        for wp, tris, uvs in _split_chunk_submeshes(c_baked):
+        for wp, tris, uvs, sub_cluts in _split_chunk_submeshes(c_baked):
             local_wp = (wp - origin[None, :]) * BAG2_WORLD_SCALE
             submeshes_by_bone[owner_node].append(
                 _pack_mesh_bag2(
@@ -302,6 +306,7 @@ def convert_bag3_model_to_bag2(
                     clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut,
                     flat_rgb=flat_rgb,
                     color_base=next_color_base,
+                    tri_cluts=sub_cluts,
                 )
             )
             next_color_base += 1

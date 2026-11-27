@@ -50,7 +50,8 @@ class Bag3Chunk:
     colors: np.ndarray         # (C, 4) uint8
     triangles: np.ndarray      # (T, 3) int32 vertex indices
     tri_uvs: np.ndarray        # (T, 3, 2) float32 UV per triangle corner (0..1)
-    clut_row: int = 0          # CLUT index (default 0 until POM/GS TEX0 mapping verified)
+    clut_row: int = 0          # CLUT index
+    tri_cluts: np.ndarray | None = None  # (T,) int32 per-triangle CLUT row index
 
 
 @dataclass(frozen=True)
@@ -107,26 +108,32 @@ def _decode_textured_strips(
     strip_bytes: bytes,
     _len_table_bytes: bytes,
     max_vert: int,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Decode BAG3 offs[9]..offs[10] textured primitives per SLPM_620.29 0x00233c48..0x00233d18.
 
     Stream layout:
       - If u32 at +0x08 == 0: 0x40-byte GS register block (TEX1/TEXA/CLAMP/TEX0).
-      - Else count = u32 at +0x08 (>= 3): 0x10-byte header followed by `count` x 16-byte
-        records `<2f2I` = (u, v, v_idx, n_idx). Advances by 0x10 + count * 0x10.
+      - Else count = u32 at +0x08 (>= 3), clut_id = u32 at +0x0C >> 16: 0x10-byte header
+        followed by `count` x 16-byte records `<2f2I` = (u, v, v_idx, n_idx).
     """
     if max_vert <= 0 or len(strip_bytes) < 0x10:
-        return np.zeros((0, 3), dtype=np.int32), np.zeros((0, 3, 2), dtype=np.float32)
+        return (
+            np.zeros((0, 3), dtype=np.int32),
+            np.zeros((0, 3, 2), dtype=np.float32),
+            np.zeros((0,), dtype=np.int32),
+        )
 
     tris: list[tuple[int, int, int]] = []
     uvs: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
+    cluts: list[int] = []
     pos = 0
     n_bytes = len(strip_bytes)
     while pos + 0x10 <= n_bytes:
-        count = struct.unpack_from("<I", strip_bytes, pos + 8)[0]
+        count, clut_word = struct.unpack_from("<II", strip_bytes, pos + 8)
         if count == 0:
             pos += 0x40
             continue
+        strip_clut = (clut_word >> 16) & 0xFFFF
         rec_start = pos + 0x10
         rec_end = rec_start + count * 0x10
         if rec_end > n_bytes:
@@ -150,11 +157,20 @@ def _decode_textured_strips(
             else:
                 tris.append((b, a, c))
                 uvs.append((ub, ua, uc))
+            cluts.append(strip_clut)
         pos = rec_end
 
     if not tris:
-        return np.zeros((0, 3), dtype=np.int32), np.zeros((0, 3, 2), dtype=np.float32)
-    return np.array(tris, dtype=np.int32), np.array(uvs, dtype=np.float32)
+        return (
+            np.zeros((0, 3), dtype=np.int32),
+            np.zeros((0, 3, 2), dtype=np.float32),
+            np.zeros((0,), dtype=np.int32),
+        )
+    return (
+        np.array(tris, dtype=np.int32),
+        np.array(uvs, dtype=np.float32),
+        np.array(cluts, dtype=np.int32),
+    )
 
 
 def _decode_g3_strips(data: bytes, start_off: int, strip_count: int, max_vert: int) -> np.ndarray:
@@ -302,7 +318,7 @@ def parse_mdl(data: bytes) -> Bag3Model:
         )
         len_table_bytes = data[base + offs[7] * 16 : base + offs[9] * 16] if offs[9] > offs[7] else b""
         tex_strip_bytes = data[base + offs[9] * 16 : base + offs[10] * 16] if offs[10] > offs[9] else b""
-        tex_tris, tex_uvs = _decode_textured_strips(tex_strip_bytes, len_table_bytes, v_count)
+        tex_tris, tex_uvs, tex_cluts = _decode_textured_strips(tex_strip_bytes, len_table_bytes, v_count)
 
         g3_count = struct.unpack_from("<I", data, base + 0x88)[0] if base + 0x8C <= len(data) else 0
         g3_tris = _decode_g3_strips(data, base + offs[8] * 16, g3_count, v_count) if g3_count > 0 else np.zeros((0, 3), dtype=np.int32)
@@ -377,7 +393,8 @@ def parse_mdl(data: bytes) -> Bag3Model:
                 colors=cols,
                 triangles=tris,
                 tri_uvs=tri_uvs,
-                clut_row=0,
+                clut_row=int(tex_cluts[0]) if len(tex_tris) > 0 and len(tex_cluts) > 0 else 0,
+                tri_cluts=tex_cluts if len(tex_tris) > 0 else None,
             )
         )
         if extra_g3 is not None:
