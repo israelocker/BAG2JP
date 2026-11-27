@@ -156,42 +156,38 @@ def _decode_textured_strips(
 
 
 def _decode_tristrips(strip_bytes: bytes, max_vert: int) -> np.ndarray:
-    """Decode PS2 BAG3 tristrip index stream (u16 headers 0x42xx + u16 indices with 0x8000 ADC)."""
-    if max_vert <= 0 or len(strip_bytes) < 4:
+    """Decode BAG3 offs[10]..offs[11] untextured strips per SLPM_620.29 0x002341d8.
+
+    Layout: 2-byte header (u8 count_and_flag, u8 mode) where count = b0 & 0x7F,
+    followed by `count` x 4-byte records `<HH` = (v_raw, col_idx).
+    """
+    if max_vert <= 0 or len(strip_bytes) < 6:
         return np.zeros((0, 3), dtype=np.int32)
-    words = struct.unpack_from(f"<{len(strip_bytes) // 2}H", strip_bytes, 0)
     tris: list[tuple[int, int, int]] = []
-    i = 0
-    n = len(words)
-    while i < n:
-        w = words[i]
-        if (w & 0xFF00) == 0x4200:
-            count = w & 0x00FF
-            i += 1
-            strip: list[tuple[int, bool]] = []
-            for _ in range(count):
-                if i >= n:
-                    break
-                val = words[i]
-                i += 1
-                v_idx = val & 0x7FFF
-                adc = bool(val & 0x8000)
-                if v_idx < max_vert:
-                    strip.append((v_idx, adc))
-            for k in range(2, len(strip)):
-                v0, _ = strip[k - 2]
-                v1, _ = strip[k - 1]
-                v2, adc2 = strip[k]
-                if adc2:
-                    continue
-                if v0 == v1 or v1 == v2 or v0 == v2:
-                    continue
-                if (k & 1) == 0:
-                    tris.append((v0, v1, v2))
-                else:
-                    tris.append((v1, v0, v2))
-        else:
-            i += 1
+    pos = 0
+    n = len(strip_bytes)
+    while pos + 2 <= n:
+        b0, b1 = strip_bytes[pos], strip_bytes[pos + 1]
+        count = b0 & 0x7F
+        if count < 3 or pos + 2 + count * 4 > n or b1 == 0:
+            pos += 2
+            continue
+        pos += 2
+        strip: list[int] = []
+        for _ in range(count):
+            v_raw, _c = struct.unpack_from("<HH", strip_bytes, pos)
+            pos += 4
+            vi = v_raw & 0x7FFF
+            if vi < max_vert:
+                strip.append(vi)
+        for k in range(2, len(strip)):
+            v0, v1, v2 = strip[k - 2], strip[k - 1], strip[k]
+            if v0 == v1 or v1 == v2 or v0 == v2:
+                continue
+            if (k & 1) == 0:
+                tris.append((v0, v1, v2))
+            else:
+                tris.append((v1, v0, v2))
     return np.array(tris, dtype=np.int32) if tris else np.zeros((0, 3), dtype=np.int32)
 
 
@@ -270,11 +266,9 @@ def parse_mdl(data: bytes) -> Bag3Model:
         raw_strip_end = offs[11] if offs[11] > raw_strip_start else offs[1]
         flat_tris = _decode_tristrips(data[base + raw_strip_start * 16 : base + raw_strip_end * 16], v_count)
 
-        if len(tex_tris) > 0 and len(flat_tris) > 0:
-            tris = np.concatenate([tex_tris, flat_tris], axis=0)
-            flat_uvs = np.zeros((len(flat_tris), 3, 2), dtype=np.float32)
-            tri_uvs = np.concatenate([tex_uvs, flat_uvs], axis=0)
-        elif len(tex_tris) > 0:
+        if len(tex_tris) > 0:
+            # offs[10]..offs[11] on textured chunks are PS2 cel-shading outline shells;
+            # keep only textured triangles so outlines do not occlude textures without backface culling.
             tris, tri_uvs = tex_tris, tex_uvs
         else:
             tris = flat_tris
