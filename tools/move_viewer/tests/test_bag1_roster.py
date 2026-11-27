@@ -20,9 +20,9 @@ class TestBag1ViewerRoster(unittest.TestCase):
             cls.config, ("inputs.bag1_usa_extraction", "paths.move_viewer_work")
         )
 
-    def test_roster_has_14_characters_and_28_app_entries(self) -> None:
+    def test_roster_has_14_characters_and_14_app_entries(self) -> None:
         self.assertEqual(len(bag1_roster.BAG1_ROSTER), 14)
-        self.assertEqual(len(app.BAG1_CHARACTERS), 28)
+        self.assertEqual(len(app.BAG1_CHARACTERS), 14)
 
     def test_derive_bag1_slot_map_matches_known_references_and_all_28(self) -> None:
         known_prefixes = {
@@ -66,10 +66,19 @@ class TestBag1ViewerRoster(unittest.TestCase):
             self.assertEqual(len(animlib.anim_list(src.bank)), 101)
 
     def test_hiro_uses_bag2_char_id_8(self) -> None:
-        hiro_rows = [row for row in app.BAG1_CHARACTERS if row[2] in ("hiro", "hiro:b")]
-        self.assertEqual(len(hiro_rows), 2)
-        for cid, _name, _key in hiro_rows:
-            self.assertEqual(cid, 8)
+        hiro_rows = [row for row in app.BAG1_CHARACTERS if row[2] == "hiro"]
+        self.assertEqual(len(hiro_rows), 1)
+        self.assertEqual(hiro_rows[0][0], 8)
+
+    def test_available_costumes_for_bag1_and_bag2(self) -> None:
+        b1_opts = app.available_costumes({"bag1_folder": "frida", "character": "FRIDA (BAG1)"})
+        self.assertEqual(
+            [v for _, v in b1_opts],
+            [("usa", "a"), ("usa", "b"), ("jp", "a"), ("jp", "b")],
+        )
+        b2_opts = app.available_costumes({"character": "HEAT"})
+        self.assertIn(("jp", "a"), [v for _, v in b2_opts])
+        self.assertIn(("jp", "b"), [v for _, v in b2_opts])
 
     def test_choreography_handles_fever_bounds_and_bag2_folder_aliases(self) -> None:
         # Fever slot within prepared BAG1 Fever bank returns valid bank + local_slot

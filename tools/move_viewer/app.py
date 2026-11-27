@@ -13,8 +13,9 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QShowEvent
-from PySide6.QtWidgets import (QApplication, QFormLayout, QLabel, QMainWindow, QSplitter,
-                               QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFormLayout, QHBoxLayout, QLabel,
+                               QMainWindow, QSizePolicy, QSplitter, QTabWidget, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
 def _repo_root() -> Path:
     """Source checkout root; a frozen .exe finds it above its own location."""
@@ -63,6 +64,12 @@ class MoveViewer(QMainWindow):
         form = QFormLayout()
         for name, label in self.fields.items():
             form.addRow(name, label)
+        # Costume / region selector above the 3D view (applies to both BAG1 and BAG2).
+        costume_row = QHBoxLayout()
+        costume_row.addWidget(QLabel("Traje / Versión:"))
+        self.costume_combo = QComboBox()
+        self.costume_combo.currentIndexChanged.connect(self._on_costume_changed)
+        costume_row.addWidget(self.costume_combo, 1)
         # Slot for the renderer from model_codec.py; replace via set_view_widget().
         self.view_slot = QVBoxLayout()
         self.view_widget: QWidget = QLabel("3D view: pending (model_codec.py)")
@@ -71,7 +78,10 @@ class MoveViewer(QMainWindow):
         self.view_slot.addWidget(self.view_widget, 1)
         right = QVBoxLayout(details)
         right.addLayout(form)
+        right.addLayout(costume_row)
         right.addLayout(self.view_slot, 1)
+        self._current_move: dict | None = None
+        self._preferred_variant: tuple[str, str] | None = None
         self.combos = ComboView()
         self.combos.set_bag1_source_resolver(bag1_character_source)
         self.combos.slot_selected.connect(self.show_combo_slot)
@@ -84,6 +94,8 @@ class MoveViewer(QMainWindow):
         self.tree.setColumnWidth(2, 48)
         self.tree.setColumnWidth(3, 55)
         self.tabs = QTabWidget()
+        self.tabs.setMinimumWidth(220)
+        self.tabs.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.tabs.addTab(self.tree, "Moves")
         self.tabs.addTab(self.combos, "Combos")
         self.tabs.addTab(self.sim, "Simulador")
@@ -107,7 +119,7 @@ class MoveViewer(QMainWindow):
         super().showEvent(event)
         if not getattr(self, "_sized", False):
             self._sized = True
-            self.splitter.setSizes([520, 340, 340])
+            self.splitter.setSizes([380, 340, 280])
 
     def set_view_widget(self, widget: QWidget) -> None:
         self.view_slot.insertWidget(0, widget, 1)
@@ -170,7 +182,7 @@ class MoveViewer(QMainWindow):
                                                    str(move["slot"]), str(move["frames_a"])])
                 item.setData(0, MOVE_ROLE, dict(move, character=char["name"]))
         for char_id, display_name, folder in BAG1_CHARACTERS:
-            base_char = by_id.get(char_id)
+            base_char = by_id.get(char_id) or by_id.get(0)
             if base_char is None:
                 continue
             char_item = QTreeWidgetItem(bag1_root, [f"{char_id:2d} {display_name}"])
@@ -185,44 +197,111 @@ class MoveViewer(QMainWindow):
                                                 bag1_folder=folder))
         self.tree.addTopLevelItem(bag1_root)
         self.tree.addTopLevelItem(bag2_root)
+        bag3_root = QTreeWidgetItem(["BAG3"])
+        base_template = by_id.get(0)
+        if base_template is not None:
+            for team, dancer, display_name in BAG3_CHARACTERS:
+                char_item = QTreeWidgetItem(bag3_root, [display_name])
+                roles = {}
+                for move in base_template["moves"]:
+                    role_item = roles.get(move["role"])
+                    if role_item is None:
+                        role_item = roles[move["role"]] = QTreeWidgetItem(char_item, [move["role"]])
+                    item = QTreeWidgetItem(role_item, [move["label"], str(move["request"]),
+                                                       str(move["slot"]), str(move["frames_a"])])
+                    item.setData(0, MOVE_ROLE, dict(move, character=f"{display_name} (BAG3)",
+                                                    bag3_key=(team, dancer)))
+        self.tree.addTopLevelItem(bag3_root)
         bag1_root.setExpanded(True)
         bag2_root.setExpanded(True)
+        bag3_root.setExpanded(False)
+
+    def _sync_costume_combo(self, move: dict | None) -> None:
+        options = available_costumes(move) if move else []
+        prev = self._preferred_variant
+        self.costume_combo.blockSignals(True)
+        self.costume_combo.clear()
+        selected_idx = 0
+        for idx, (label, variant) in enumerate(options):
+            self.costume_combo.addItem(label, variant)
+            if prev is not None and variant == prev:
+                selected_idx = idx
+        self.costume_combo.setEnabled(bool(options))
+        if options:
+            self.costume_combo.setCurrentIndex(selected_idx)
+        self.costume_combo.blockSignals(False)
+
+    def _on_costume_changed(self, _index: int) -> None:
+        variant = self.costume_combo.currentData()
+        if isinstance(variant, tuple) and len(variant) == 2:
+            self._preferred_variant = variant
+        self._render_current_move()
+
+    def _render_current_move(self) -> None:
+        move = self._current_move
+        if not isinstance(self.view_widget, AnimationView):
+            return
+        bag1_folder = move.get("bag1_folder") if move else None
+        bag3_key = move.get("bag3_key") if move else None
+        variant = self.costume_combo.currentData()
+        if bag3_key and move:
+            team, dancer = bag3_key
+            source = bag3_character_source(team, dancer)
+            slot = move["slot"]
+            if source is not None and slot is not None:
+                self.view_widget.show_source(source, slot)
+            else:
+                self.view_widget.status.setText(f"{move['character']}: BAG3 package unavailable")
+        elif bag1_folder and move:
+            region, costume = variant if isinstance(variant, tuple) and len(variant) == 2 else ("usa", "a")
+            key = bag1_folder if (region == "usa" and costume == "a") else f"{bag1_folder}:{region}_{costume}"
+            source = bag1_character_source(key)
+            slot = move["slot"]
+            role = move.get("role", "")
+            if source is not None and slot is not None:
+                choreo_bank, local_slot = bag1_choreography_bank_for_move(key, role, slot)
+                if choreo_bank is not None and local_slot is not None:
+                    from dataclasses import replace
+                    source = replace(source, bank=choreo_bank)
+                    slot = local_slot
+                self.view_widget.show_source(source, slot)
+            else:
+                self.view_widget.status.setText(f"{move['character']}: BAG1 payload unavailable")
+        else:
+            char_name = move["character"] if move else ""
+            slot = move["slot"] if move else None
+            role = move.get("role", "") if move else ""
+            choreo_bank, choreo_slot = choreography_bank_for_move(char_name, role, slot)
+            if move and isinstance(variant, tuple) and len(variant) == 2 and variant != ("jp", "a"):
+                region, costume = variant
+                source = bag2_character_source(char_name, costume=costume, region=region)
+                if source is not None and choreo_slot is not None:
+                    if choreo_bank is not None:
+                        from dataclasses import replace
+                        source = replace(source, bank=choreo_bank)
+                    self.view_widget.show_source(source, choreo_slot)
+                    return
+            self.view_widget.show_motion(char_name, choreo_slot, choreo_bank)
 
     def show_move(self, item: QTreeWidgetItem | None, _previous=None) -> None:
         self._close_comparison()
         move = item.data(0, MOVE_ROLE) if item is not None else None
+        self._current_move = move
         for name, label in self.fields.items():
             label.setText(str(move.get(name)) if move else "-")
         bag1_folder = move.get("bag1_folder") if move else None
-        if move and not bag1_folder:
+        bag3_key = move.get("bag3_key") if move else None
+        if move and not bag1_folder and not bag3_key:
             self._character = move["character"]
             self.combos.set_character(move["character"])
             self.assign.set_character(character_bank(move["character"]),
                                       character_sources(move["character"]))
-        elif move and bag1_folder:
+        elif move and (bag1_folder or bag3_key):
             self._character = ""
             self.assign.set_character(None, [])
         self.assign.set_slot(move["slot"] if move else None, move["label"] if move else "")
-        if isinstance(self.view_widget, AnimationView):
-            if bag1_folder and move:
-                source = bag1_character_source(bag1_folder)
-                slot = move["slot"]
-                role = move.get("role", "")
-                if source is not None and slot is not None:
-                    choreo_bank, local_slot = bag1_choreography_bank_for_move(bag1_folder, role, slot)
-                    if choreo_bank is not None and local_slot is not None:
-                        from dataclasses import replace
-                        source = replace(source, bank=choreo_bank)
-                        slot = local_slot
-                    self.view_widget.show_source(source, slot)
-                else:
-                    self.view_widget.status.setText(f"{move['character']}: BAG1 payload unavailable")
-            else:
-                char_name = move["character"] if move else ""
-                slot = move["slot"] if move else None
-                role = move.get("role", "") if move else ""
-                choreo_bank, choreo_slot = choreography_bank_for_move(char_name, role, slot)
-                self.view_widget.show_motion(char_name, choreo_slot, choreo_bank)
+        self._sync_costume_combo(move)
+        self._render_current_move()
 
     def _close_comparison(self) -> None:
         if hasattr(self, '_comparison'):
@@ -267,34 +346,98 @@ class MoveViewer(QMainWindow):
 
 BAG1_CHARACTERS = (
     (0, "HEAT", "heat"),
-    (0, "HEAT (B)", "heat:b"),
     (1, "STRIKE", "strike"),
-    (1, "STRIKE (B)", "strike:b"),
     (2, "FRIDA", "frida"),
-    (2, "FRIDA (B)", "frida:b"),
-    (0, "HAMM", "hamm"),
-    (0, "HAMM (B)", "hamm:b"),
     (4, "KELLY", "kelly"),
-    (4, "KELLY (B)", "kelly:b"),
     (5, "SHORTY", "shorty"),
-    (5, "SHORTY (B)", "shorty:b"),
-    (8, "HIRO", "hiro"),
-    (8, "HIRO (B)", "hiro:b"),
-    (0, "PINKY", "pinky"),
-    (0, "PINKY (B)", "pinky:b"),
     (7, "KITTY-N", "kitty_n"),
-    (7, "KITTY-N (B)", "kitty_n:b"),
+    (8, "HIRO", "hiro"),
     (9, "GAS-O", "bi_o"),
-    (9, "GAS-O (B)", "gas_o:b"),
     (10, "CAPOEIRA", "capoeira"),
-    (10, "CAPOEIRA (B)", "capoeira:b"),
     (11, "ROBO-Z", "robo_z"),
-    (11, "ROBO-Z (B)", "robo_z:b"),
-    (0, "BURGER DOG", "burger_dog"),
-    (0, "BURGER DOG (B)", "burger_dog:b"),
     (12, "COLUMBO", "columbo"),
-    (12, "COLUMBO (B)", "columbo:b"),
+    (18, "HAMM", "hamm"),
+    (19, "PINKY", "pinky"),
+    (20, "BURGER DOG", "burger_dog"),
 )
+
+
+BAG3_CHARACTERS: tuple[tuple[str, str, str], ...] = tuple(
+    (team, f"dancer_{idx}", f"{team.upper()} #{idx + 1}")
+    for team in ("afri", "break", "capo", "disco", "hipm", "hipw", "house", "jazz")
+    for idx in range(4)
+)
+
+
+def bag3_character_source(team: str, dancer: str):
+    config = load_config(repo_root=ROOT)
+    viewer_work = config.values.get("paths.move_viewer_work")
+    if isinstance(viewer_work, Path):
+        try:
+            return bank_source.bag3_viewer_source(viewer_work, team, dancer)
+        except (OSError, ValueError, KeyError):
+            return None
+    return None
+
+
+def _bag2_chars_dir(config, region: str) -> Path | None:
+    key = "inputs.bag2jp_assets" if region == "jp" else "inputs.bag2us_assets"
+    root = config.values.get(key)
+    if not isinstance(root, Path) or not root.is_dir():
+        return None
+    sub = root / "archive/characters"
+    return sub if sub.is_dir() else root
+
+
+def bag2_character_source(name: str, costume: str = "a", region: str = "jp"):
+    config = load_config(repo_root=ROOT)
+    cdir = _bag2_chars_dir(config, region)
+    if cdir is None:
+        return None
+    folder = asset_folder(name)
+    src = bank_source.own_source(cdir, folder, costume=costume, region=region)
+    if src is not None and src.skeleton.slot_map is None and region != "jp":
+        jp_dir = _bag2_chars_dir(config, "jp")
+        jp_src = bank_source.own_source(jp_dir, folder, costume=costume, region="jp") if jp_dir else None
+        if jp_src is not None and jp_src.skeleton.slot_map is not None:
+            from dataclasses import replace
+            src = replace(src, skeleton=replace(src.skeleton, slot_map=jp_src.skeleton.slot_map))
+    return src
+
+
+def available_costumes(move: dict) -> list[tuple[str, tuple[str, str]]]:
+    """Return available (label, (region, costume)) choices for the selected BAG1 or BAG2 move."""
+    config = load_config(repo_root=ROOT)
+    bag1_folder = move.get("bag1_folder")
+    bag3_key = move.get("bag3_key")
+    options: list[tuple[str, tuple[str, str]]] = []
+    if bag3_key:
+        viewer_work = config.values.get("paths.move_viewer_work")
+        team, dancer = bag3_key
+        if isinstance(viewer_work, Path) and (viewer_work / "bag3_characters" / team / dancer / "model.bin").is_file():
+            options.append(("Japonesa (JP) — Base", ("jp", "a")))
+        return options
+    if bag1_folder:
+        viewer_work = config.values.get("paths.move_viewer_work")
+        slug, _c, _r = bank_source.parse_bag1_key(bag1_folder)
+        for reg, reg_label in (("usa", "Global (USA)"), ("jp", "Japonesa (JP)")):
+            for cos in ("a", "b"):
+                has_pkg = (
+                    isinstance(viewer_work, Path)
+                    and (bank_source._bag1_variant_dir(viewer_work, slug, cos, reg) / "model.bin").is_file()
+                )
+                if has_pkg or (reg == "usa" and cos == "a" and bag1_folder in bank_source.VARIANT_CHARACTER_ID):
+                    options.append((f"{reg_label} — Traje {cos.upper()}", (reg, cos)))
+    else:
+        folder = asset_folder(move.get("character", ""))
+        for reg, reg_label in (("usa", "Global (USA)"), ("jp", "Japonesa (JP)")):
+            cdir = _bag2_chars_dir(config, reg)
+            if cdir is None:
+                continue
+            for cos in ("a", "b"):
+                if (cdir / folder / f"model_{cos}_p1/000.bin").is_file():
+                    options.append((f"{reg_label} — Traje {cos.upper()}", (reg, cos)))
+    return options
 
 
 def bag1_choreography_bank_for_move(folder: str, role: str, slot: int | None) -> tuple[bytes | None, int | None]:
@@ -336,7 +479,7 @@ def bag1_choreography_bank_for_move(folder: str, role: str, slot: int | None) ->
     assets, = require_paths(config, ("inputs.bag2jp_assets",))
     sub = "choreography_a/000.bin" if role == "Fever" else "choreography_b/000.bin"
     from tools.move_viewer import bag1_roster
-    slug, _cos = bank_source.parse_bag1_key(folder)
+    slug, _cos, _reg = bank_source.parse_bag1_key(folder)
     spec = bag1_roster.ROSTER_BY_SLUG.get(slug)
     base_folder = (spec.bag2_folder if spec and spec.bag2_folder else slug)
     path = assets / "archive/characters" / base_folder / sub
@@ -415,9 +558,10 @@ def generate_mod(bank: Path, pairs: list[tuple[int, int]],
     config = load_config(repo_root=ROOT)
     viewer_work = config.values.get("paths.move_viewer_work")
     if isinstance(viewer_work, Path):
-        bag1_root = (viewer_work / "bag1_characters").resolve()
-        if bag1_root in bank.resolve().parents:
-            raise ValueError(f"viewer-only BAG1 bank cannot generate a game mod: {bank}")
+        for viewer_sub in ("bag1_characters", "bag3_characters"):
+            v_root = (viewer_work / viewer_sub).resolve()
+            if v_root in bank.resolve().parents:
+                raise ValueError(f"viewer-only bank cannot generate a game mod: {bank}")
     disc, work = require_paths(config, ("inputs.bag2_disc", "paths.move_viewer_work"))
     swap_mod.check_disc(disc)
     folder = bank.parents[1].name
