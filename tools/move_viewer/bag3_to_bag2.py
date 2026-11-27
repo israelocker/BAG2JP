@@ -93,8 +93,9 @@ def _pack_mesh_bag2(
     verts_xyz: np.ndarray,
     tris: np.ndarray,
     tri_uvs: np.ndarray,
-    tex_page: int = 0,
     clut_row: int = 0,
+    num_pages: int = 3,
+    max_clut: int = 1,
 ) -> bytes:
     """Pack a rigid mesh (<= 255 verts) into BAG2 type-1 mesh format (FT3 primitives)."""
     n_verts = len(verts_xyz)
@@ -117,16 +118,20 @@ def _pack_mesh_bag2(
     out.extend(struct.pack("<II4h", 0x00808080, 1, 0, 0, 4096, 0))
 
     # FT3 records (kind 0x2C, 4 words = 16 bytes each)
-    # _textured reads u16 at offset 0x0E: low byte = tex_idx, high byte = clut_row
-    tex_word = (clut_row << 8) | (tex_page & 0xFF)
+    safe_clut = clut_row % max(1, max_clut)
     for idx in range(n_tris):
         a, b, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
-        u0 = max(0, min(255, int(round(float(tri_uvs[idx, 0, 0]) * 255.0))))
-        v0 = max(0, min(255, int(round(float(tri_uvs[idx, 0, 1]) * 255.0))))
-        u1 = max(0, min(255, int(round(float(tri_uvs[idx, 1, 0]) * 255.0))))
-        v1 = max(0, min(255, int(round(float(tri_uvs[idx, 1, 1]) * 255.0))))
-        u2 = max(0, min(255, int(round(float(tri_uvs[idx, 2, 0]) * 255.0))))
-        v2 = max(0, min(255, int(round(float(tri_uvs[idx, 2, 1]) * 255.0))))
+        u_vals = [float(tri_uvs[idx, k, 0]) for k in range(3)]
+        v_vals = [float(tri_uvs[idx, k, 1]) for k in range(3)]
+        u_mean = sum(u_vals) / 3.0
+        page = min(num_pages - 1, max(0, int(u_mean * num_pages)))
+        tex_word = (safe_clut << 8) | (page & 0xFF)
+        u0 = max(0, min(255, int(round((u_vals[0] * num_pages - page) * 255.0))))
+        v0 = max(0, min(255, int(round(v_vals[0] * 255.0))))
+        u1 = max(0, min(255, int(round((u_vals[1] * num_pages - page) * 255.0))))
+        v1 = max(0, min(255, int(round(v_vals[1] * 255.0))))
+        u2 = max(0, min(255, int(round((u_vals[2] * num_pages - page) * 255.0))))
+        v2 = max(0, min(255, int(round(v_vals[2] * 255.0))))
         # word0: d=0, a, b, c (model_codec._indices); word1: col=0, 0; word2..3: uv0, uv1, uv2, tex_word
         out.extend(struct.pack("<4BHH6BH", 0, a, b, c, 0, 0, u0, v0, u1, v1, u2, v2, tex_word))
     return bytes(out)
@@ -166,7 +171,11 @@ def _split_chunk_submeshes(chunk: bag3_codec.Bag3Chunk) -> list[tuple[np.ndarray
     return batches
 
 
-def convert_bag3_model_to_bag2(mdl: bag3_codec.Bag3Model) -> tuple[bytes, dict[str, int]]:
+def convert_bag3_model_to_bag2(
+    mdl: bag3_codec.Bag3Model,
+    num_pages: int = 3,
+    max_clut: int = 1,
+) -> tuple[bytes, dict[str, int]]:
     """Convert a decoded Bag3Model into a BAG2 ``model.bin`` byte buffer."""
     # Compute world pose of each BAG3 bone in rest pose and bake into rigid root-relative nodes
     # (initial pilot: 1 root node + N submesh child nodes in BAG2 coordinate space).
@@ -202,13 +211,36 @@ def convert_bag3_model_to_bag2(mdl: bag3_codec.Bag3Model) -> tuple[bytes, dict[s
     total_verts = 0
     total_tris = 0
     for c in mdl.chunks:
-        m = get_world(c.bone_index) if 0 <= c.bone_index < len(mdl.bones) else np.eye(4, dtype=np.float32)
-        for v_local, tris, uvs in _split_chunk_submeshes(c):
-            v4 = np.hstack([v_local, np.ones((len(v_local), 1), dtype=np.float32)])
-            wp = (v4 @ m.T)[:, :3]
-            # Keep BAG3 Y-up coordinates (render_offline.py projects -Y to screen Y)
+        if len(c.vertices) == 0 or len(c.triangles) == 0:
+            continue
+        # Transform each rigid vertex by its own bone matrix (per SLPM_620.29 0x00232030)
+        wp_all = np.zeros_like(c.vertices)
+        rigid_n = min(len(c.vertices), c.blend_start)
+        if rigid_n > 0:
+            rigid_bids = c.vertex_bone_ids[:rigid_n]
+            for bid in np.unique(rigid_bids):
+                mask = rigid_bids == bid
+                m = get_world(int(bid)) if 0 <= int(bid) < len(mdl.bones) else np.eye(4, dtype=np.float32)
+                v_sub = c.vertices[:rigid_n][mask]
+                v4 = np.hstack([v_sub, np.ones((len(v_sub), 1), dtype=np.float32)])
+                wp_all[:rigid_n][mask] = (v4 @ m.T)[:, :3]
+        # Resolve blended joint vertices (SLPM_620.29 0x00232540): average of 4 referenced rigid vertices
+        for bi in range(len(c.blend_indices)):
+            dst = rigid_n + bi
+            if dst >= len(wp_all):
+                break
+            idxs = c.blend_indices[bi]
+            valid = [int(i) for i in idxs if 0 <= int(i) < dst]
+            if valid:
+                wp_all[dst] = wp_all[valid].mean(axis=0)
+        c_baked = bag3_codec.Bag3Chunk(
+            c.index, c.bone_index, c.bone_indices, c.vertex_bone_ids,
+            wp_all, c.blend_start, c.blend_indices,
+            c.normals, c.colors, c.triangles, c.tri_uvs, c.clut_row,
+        )
+        for wp, tris, uvs in _split_chunk_submeshes(c_baked):
             wp_b2 = np.column_stack([wp[:, 0], wp[:, 1], wp[:, 2]]) * BAG2_WORLD_SCALE
-            submeshes.append(_pack_mesh_bag2(wp_b2, tris, uvs, tex_page=0, clut_row=0))
+            submeshes.append(_pack_mesh_bag2(wp_b2, tris, uvs, clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut))
             total_verts += len(wp_b2)
             total_tris += len(tris)
 
@@ -248,8 +280,8 @@ def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: in
 
     mdl = bag3_codec.parse_mdl(mdl_raw)
     pom = bag3_codec.parse_pom(pom_raw)
-    model_b2, stats = convert_bag3_model_to_bag2(mdl)
     tim_pages = pom_to_tim_pages(pom)
+    model_b2, stats = convert_bag3_model_to_bag2(mdl, num_pages=len(tim_pages), max_clut=len(pom.cluts))
     for t_bytes in tim_pages:
         model_codec.parse_tim(t_bytes)
 
