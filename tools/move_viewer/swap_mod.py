@@ -135,6 +135,7 @@ class BankSource:
     retarget: object | None = None
     model_data: bytes | None = None
     texture_data: tuple[bytes, ...] = ()
+    viewer_only: bool = False
 
 
 class CrossBank(NamedTuple):

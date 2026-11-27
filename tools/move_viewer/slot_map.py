@@ -26,6 +26,7 @@ def _exe_path() -> Path:
 EXE_BASE = 0x80010000
 INIT_TABLE = 0x800535DC
 MAP_OFF, MAP_LEN, MAP2_OFF, MAP2_LEN = 0x7CC, 30, 0x7EA, 36
+BAG1_MAP_OFF = 0x36B4
 P1_DBI_BASE = 0x801CC084   # verified below: table entries land on prologues with this base
 P2_DBI_BASE = 0x801D37C4   # native second-player DBI load region, same init-table stride
 PLAYER = 0x10000000
@@ -38,12 +39,10 @@ def init_table(side: int = 0) -> list[int]:
     exe = _exe_path().read_bytes()
     off = INIT_TABLE - EXE_BASE + side * 19 * 4
     t = list(struct.unpack_from('<19I', exe, off))
-    # FUN_800319fc hard-wires chars 6 and 12 instead of using the table.
-    # Columbo's DBI (9208 B) has its init at the TABLE entry 0x801CD194 and nothing at
-    # 0x801CE818, so for 12 keep both candidates (see report: unresolved).
-    hard = (0x801CF1E8, 0x801CE818) if side == 0 else (0x801D6928, 0x801D5F58)
-    return [[a] for a in t[:6]] + [[hard[0]]] + [[a] for a in t[7:12]] + \
-        [[hard[1], t[12]]] + [[a] for a in t[13:]]
+    # Main-actor init (FUN_80031d3c) dispatches every character — including Pander (6)
+    # and Columbo (12) — through table 0x800535DC[char_id + side*19]. The hard-wired
+    # addresses 0x801CF1E8 / 0x801CE818 in FUN_800319fc are for companions only.
+    return [[a] for a in t]
 
 
 def map_writer_start(dbi: bytes, base: int, addr: int) -> bool:
@@ -61,14 +60,15 @@ def map_writer_start(dbi: bytes, base: int, addr: int) -> bool:
     return False
 
 
-def emulate_init(dbi: bytes, base: int, entry: int, costume: int = 0, max_steps: int = 4000):
+def emulate_init(dbi: bytes, base: int, entry: int, costume: int = 0, max_steps: int = 4000,
+                 map_off: int = MAP_OFF):
     """Run the DBI init until its outer jr ra; return bytes written to player memory."""
     regs = {r: 0 for r in range(32)}
     regs_by_name = {}
     mem: dict[int, int] = {}
     mem[PLAYER + 6] = costume
     for i in range(MAP_LEN):
-        mem[PLAYER + MAP_OFF + i] = 0xFF
+        mem[PLAYER + map_off + i] = 0xFF
     R = {}
     def rid(name):
         return md.reg_id(name) if False else name
@@ -204,6 +204,32 @@ def derive_slot_map(dbi: bytes, char_id: int, costume: int = 0, side: int = 0,
     cands = [a for a in init_table(side)[char_id] if map_writer_start(dbi, base, a)]
     entry = cands[0]
     return read_map(emulate_init(dbi, base, entry, costume), MAP_OFF, MAP_LEN)
+
+
+def derive_bag1_slot_map(dbi: bytes, costume: int = 0) -> list[int]:
+    """Derive the 30-byte node->track map (player+0x36B4) from a BAG1 character DBI."""
+    for off in range(0, len(dbi) - 3, 4):
+        w = struct.unpack_from('<I', dbi, off)[0]
+        is_addiu = (w >> 26) == 0x09 and (w & 0xFFFF) == BAG1_MAP_OFF
+        is_sb = (w >> 26) == 0x28 and (w & 0xFFFF) == BAG1_MAP_OFF
+        if not (is_addiu or is_sb):
+            continue
+        # Step back up to 2 instructions if preceded by addiu sp, sp, -N
+        start = off
+        for back in (4, 8):
+            if off - back >= 0:
+                pw = struct.unpack_from('<I', dbi, off - back)[0]
+                if (pw >> 16) == 0x27BD and (pw & 0x8000):
+                    start = off - back
+                    break
+        try:
+            mem = emulate_init(dbi, 0, start, costume=costume, map_off=BAG1_MAP_OFF)
+        except NotImplementedError:
+            continue
+        mp = read_map(mem, BAG1_MAP_OFF, MAP_LEN)
+        if mp[0] == 0 and sum(v != 0xFF for v in mp) >= 10:
+            return mp
+    raise ValueError('BAG1 DBI: slot_map writer (0x36B4) not found')
 
 
 def main():

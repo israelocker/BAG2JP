@@ -20,6 +20,7 @@ from .swap_mod import BankSource, incompatibilities, skeleton_of
 logger = logging.getLogger('move_viewer.bank_source')
 # alt_report.json 'chr' of the characters that have a BAG1 variant (alt_report rows, kind 0).
 VARIANT_CHARACTER_ID = {'heat': 0, 'strike': 1, 'bi_o': 9}
+BAG1_VIEWER_ALIASES = {'bi_o': 'gas_o', 'robo_z_gold': 'robo_z'}
 PLAYER_ONE, DBI_MAGIC = 0, b'DBI_'
 
 
@@ -116,6 +117,55 @@ def compatible_others(characters_dir: Path, folder: str, own: BankSource) -> lis
         if other is not None and not incompatibilities(own, other):
             found.append(other)
     return found
+
+
+def parse_bag1_key(folder: str, costume: str = 'a') -> tuple[str, str]:
+    """Parse '<slug>' or '<slug>:b' into validated canonical (bag1_slug, costume)."""
+    raw_slug, _, suffix = folder.partition(':')
+    raw_slug = raw_slug.strip().lower()
+    cos = (suffix.strip() if suffix else costume.strip()).lower()
+    if cos not in ('a', 'b'):
+        raise ValueError(f'unsupported BAG1 costume: {cos!r}')
+    if not raw_slug or '/' in raw_slug or '\\' in raw_slug or '..' in raw_slug:
+        raise ValueError(f'invalid BAG1 slug: {raw_slug!r}')
+    slug = BAG1_VIEWER_ALIASES.get(raw_slug, raw_slug)
+    return slug, cos
+
+
+def bag1_viewer_source(viewer_work: Path, folder: str, costume: str = 'a') -> BankSource | None:
+    """Load a viewer-only BAG1->BAG2 prepared package from ``viewer_work/bag1_characters/<slug>/<costume>/``."""
+    slug, cos = parse_bag1_key(folder, costume)
+    pkg_dir = viewer_work / 'bag1_characters' / slug / cos
+    meta_path = pkg_dir / 'meta.json'
+    model_path = pkg_dir / 'model.bin'
+    bank_path = pkg_dir / 'motions_bag2.bin'
+    if not (meta_path.is_file() and model_path.is_file() and bank_path.is_file()):
+        return None
+    meta = json.loads(meta_path.read_text(encoding='utf-8'))
+    slot_map = meta.get('slot_map')
+    model_bytes = model_path.read_bytes()
+    bank_bytes = bank_path.read_bytes()
+    textures = tuple(
+        (pkg_dir / name).read_bytes()
+        for name in meta.get('texture_files', ())
+        if (pkg_dir / name).is_file()
+    )
+    label = f"{meta.get('display_name', slug)} (BAG1 {cos.upper()})"
+    return BankSource(
+        label,
+        bank_bytes,
+        skeleton_of(model_bytes, slot_map),
+        model_data=model_bytes,
+        texture_data=textures,
+        viewer_only=True,
+    )
+
+
+def bag1_viewer_fever(viewer_work: Path, folder: str, costume: str = 'a') -> bytes | None:
+    """Load the prepared BAG1 Fever choreography bank if present."""
+    slug, cos = parse_bag1_key(folder, costume)
+    fp = viewer_work / 'bag1_characters' / slug / cos / 'choreography_a.bin'
+    return fp.read_bytes() if fp.is_file() else None
 
 
 def sources_for(characters_dir: Path, payload_dir: Path | None, folder: str) -> list[BankSource]:

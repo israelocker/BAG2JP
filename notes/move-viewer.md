@@ -4,6 +4,17 @@ updated: 2026-11-25
 ---
 # Move viewer / editor
 
+## 2026-11-27 — 14 personajes de BAG1 (traje A y traje B) remapeados a formato BAG2 solo en el visor
+
+- **Alcance:** exclusivamente `tools/move_viewer/` y preparación offline en `_work/move-viewer/bag1_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin` de runtime.
+- **Implementación:**
+  - `tools/move_viewer/bag1_roster.py`: inventario 14/14 (traje A `PLAYER1E`/`PLAYER2` y traje B `PLAYER3E`/`PLAYER4` desde `inputs.bag1_usa_extraction`) guardado en `_work/move-viewer/bag1-roster-inventory.json`.
+  - `tools/move_viewer/slot_map.py`: `derive_bag1_slot_map` (emulación MIPS del escritor nativo BAG1 en `player + 0x36B4`), verificado 28/28 contra `heat`, `frida`, `strike` y `gas_o`.
+  - `tools/move_viewer/bag1_prepare.py`: prepara los 28 paquetes en formato BAG2 (`model.bin`, `motions_bag2.bin` 101 slots, `choreography_a.bin` Fever 3 slots, `tex_*.tim`, `meta.json` con `viewer_only: true`).
+  - `tools/move_viewer/bank_source.py`, `swap_mod.py`, `app.py`: carga genérica (`bag1_viewer_source`/`bag1_viewer_fever`), 28 entradas en `BAG1_CHARACTERS` (manteniendo `inputs.bag1_alt_payload` para Heat/Strike/Gas-O traje A) y guard *fail-closed* estructural (`viewer_only=True` + ruta `bag1_characters`) en `generate_mod`.
+- **Revisión fría Goldfish:** detectó 4 P1 (`HIRO` con `char_id=3` en vez de `8`, `FEVER3+` sin comprobar límite de slots, fallback de coreografía para `gas_o:b`/`robo_z`, guard basado en texto en vez de `viewer_only` estructural) y P2 de validación en `parse_bag1_key`. Todos los P1 y los P2 clave fueron corregidos y cubiertos con regresiones. Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+- **Verificación:** `tools.move_viewer.tests.test_bag1_roster` **6/6 PASS**; `app.py --smoke` OK; hojas de contacto renderizadas y revisadas (`_work/move-viewer/bag1-all-a-sheet.png` y `bag1-all-b-sheet.png`, corrigiendo intercambio inicial de etiquetas `PET_`=`COLUMBO` / `SHOP`=`BURGER DOG`).
+
 ## 2026-11-25 — Toma grabada `viewer-e-online-precolour-n` ACEPTADA (`GTV1` + `PHV2`, 0 stalls)
 
 - **Ejecución:** `take-precolour-n.ps1` lanzada vía `Invoke-Interactive.ps1` sobre `13BBE134...` (Capoeira A vs B en StrikeBAG2, ventana corta `--prehistory-frame 12460 --prehistory-count 4 --precolour`, WGC + process audio). Runner exit 0, recorder exit 0, restauración de `keybinds.ini`/`settings.toml`/`mods/state.toml` y 150 saves verificada; `BAG2JP-win` intacto.
