@@ -100,6 +100,10 @@ def extract_team(disc: Any, file_map: dict[str, tuple[int, int]], team: str, iso
     poms = [(i, m) for i, m in enumerate(members) if _classify_magic(m) == "POM"]
     anm_dfs = [(i, m) for i, m in enumerate(members) if _classify_magic(m) == "DFS"]
 
+    if len(mdls) < 4 or len(poms) < 4 or len(anm_dfs) < 4:
+        raise ValueError(
+            f"team {team} incomplete: mdls={len(mdls)} poms={len(poms)} anm_dfs={len(anm_dfs)}"
+        )
     # First 4 entries of MDL, POM, and nested DFS correspond to the 4 team dancers.
     dancers: list[dict[str, Any]] = []
     for d_idx in range(4):

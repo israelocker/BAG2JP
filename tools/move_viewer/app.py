@@ -370,12 +370,13 @@ BAG3_CHARACTERS: tuple[tuple[str, str, str], ...] = tuple(
 
 
 def bag3_character_source(team: str, dancer: str):
+    import struct as _struct
     config = load_config(repo_root=ROOT)
     viewer_work = config.values.get("paths.move_viewer_work")
     if isinstance(viewer_work, Path):
         try:
             return bank_source.bag3_viewer_source(viewer_work, team, dancer)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, _struct.error):
             return None
     return None
 
@@ -554,7 +555,7 @@ def generate_mod(bank: Path, pairs: list[tuple[int, int]],
         getattr(cross.source, "viewer_only", False)
         or getattr(cross.target, "viewer_only", False)
     ):
-        raise ValueError(f"viewer-only BAG1 source cannot generate a game mod: {cross.source.label}")
+        raise ValueError(f"viewer-only source cannot generate a game mod: {cross.source.label}")
     config = load_config(repo_root=ROOT)
     viewer_work = config.values.get("paths.move_viewer_work")
     if isinstance(viewer_work, Path):

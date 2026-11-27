@@ -1,4 +1,4 @@
-"""Tests for Fases 0-4 of the viewer-only BAG3 (PS2) -> BAG2 (PS1) pipeline (T_BREAK pilot)."""
+"""Tests for the viewer-only BAG3 (PS2) -> BAG2 (PS1) pipeline (32 dancers, articulated + animated)."""
 from __future__ import annotations
 
 import json
@@ -60,6 +60,8 @@ class TestBag3PilotPipeline(unittest.TestCase):
             self.assertEqual(img.size, (120, 160))
 
     def test_all_32_bag3_characters_load_in_app_and_fail_closed_in_generate_mod(self) -> None:
+        if not (self.viewer_work / "bag3_characters" / "break" / "dancer_0" / "model.bin").is_file():
+            self.skipTest("BAG3 converted packages not present under _work/move-viewer")
         self.assertEqual(len(app.BAG3_CHARACTERS), 32)
         for team, dancer, _label in app.BAG3_CHARACTERS:
             src = app.bag3_character_source(team, dancer)
