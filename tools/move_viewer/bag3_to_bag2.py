@@ -62,11 +62,13 @@ def _sha256(data: bytes) -> str:
 
 
 def _rgba_to_ps1_bgr555(rgba: np.ndarray) -> int:
+    if int(rgba[3]) < 16:
+        return 0x0000  # PS1 TIM transparent texel
     r = int(rgba[0]) >> 3
     g = int(rgba[1]) >> 3
     b = int(rgba[2]) >> 3
-    stp = 1 if int(rgba[3]) >= 128 else 0
-    return (stp << 15) | (b << 10) | (g << 5) | r
+    bgr = (b << 10) | (g << 5) | r
+    return bgr if bgr != 0 else 0x8000  # opaque black uses STP=1 so it is not transparent
 
 
 def pom_to_tim_pages(tex: bag3_codec.Bag3Texture) -> list[bytes]:
@@ -111,6 +113,7 @@ def _pack_mesh_bag2(
     flat_rgb: tuple[int, int, int] | None = None,
     color_base: int = 0,
     tri_cluts: np.ndarray | None = None,
+    tex_height: int = 768,
 ) -> bytes:
     """Pack a rigid mesh (<= 255 verts) into BAG2 type-1 mesh format (FT3 textured or F3 flat)."""
     n_verts = len(verts_xyz)
@@ -122,9 +125,9 @@ def _pack_mesh_bag2(
     hdr[0x26] = color_base        # unique global color_base in pose.py color table
     hdr[0x27] = 1                 # 1 NormalGroup (color + 1 unit normal)
     if use_flat:
-        hdr[0x2B] = n_tris        # F3 flat-colored triangle count (lo halfword of 0x2B)
+        hdr[0x2B] = n_tris * 2    # F3 double-sided (PS2 GS has no backface culling)
     else:
-        hdr[0x2C] = n_tris        # FT3 textured triangle count (lo halfword of 0x2C)
+        hdr[0x2C] = n_tris * 2    # FT3 double-sided (PS2 GS has no backface culling)
 
     out = bytearray(struct.pack(f"<{MESH_HEADER_WORDS}I", *hdr))
     # Vertices: n_verts * (s16 x, s16 y, s16 z, s16 pad)
@@ -140,30 +143,36 @@ def _pack_mesh_bag2(
 
     col_idx = color_base & 0xFFFF
     if use_flat:
-        # F3 records (kind 0x2B, 2 words = 8 bytes each): word0=(0,a,b,c), word1=(col=color_base, 0)
+        # F3 records (kind 0x2B, 2 words = 8 bytes each): emit both windings for PS2 GS parity
         for idx in range(n_tris):
             a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
             out.extend(struct.pack("<4BHH", 0, a, b_, c, col_idx, 0))
+            out.extend(struct.pack("<4BHH", 0, a, c, b_, col_idx, 0))
         return bytes(out)
 
-    # FT3 records (kind 0x2C, 4 words = 16 bytes each)
+    # FT3 records (kind 0x2C, 4 words = 16 bytes each): emit both windings for PS2 GS parity.
+    # PS2 GS TEX0_1 TH must be a power of 2 (768 -> 1024, 512 -> 512, 256 -> 256),
+    # so normalized v in [0, tex_height / tex_h_pow2] maps to pixel row v * tex_h_pow2.
+    tex_h_pow2 = float(1 << (max(1, tex_height) - 1).bit_length())
     default_clut = clut_row % max(1, max_clut)
     for idx in range(n_tris):
         a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
         u_vals = [float(tri_uvs[idx, k, 0]) for k in range(3)]
-        v_vals = [float(tri_uvs[idx, k, 1]) for k in range(3)]
-        v_mean = sum(v_vals) / 3.0
-        page = min(num_pages - 1, max(0, int(v_mean * num_pages)))
+        v_px = [float(tri_uvs[idx, k, 1]) * tex_h_pow2 for k in range(3)]
+        v_px_mean = sum(v_px) / 3.0
+        page = min(num_pages - 1, max(0, int(v_px_mean // 256.0)))
+        page_y0 = page * 256.0
         c_row = (int(tri_cluts[idx]) % max(1, max_clut)) if tri_cluts is not None and idx < len(tri_cluts) else default_clut
         tex_word = (c_row << 8) | (page & 0xFF)
         u0 = max(0, min(255, int(round(u_vals[0] * 255.0))))
-        v0 = max(0, min(255, int(round((v_vals[0] * num_pages - page) * 255.0))))
+        v0 = max(0, min(255, int(round(v_px[0] - page_y0))))
         u1 = max(0, min(255, int(round(u_vals[1] * 255.0))))
-        v1 = max(0, min(255, int(round((v_vals[1] * num_pages - page) * 255.0))))
+        v1 = max(0, min(255, int(round(v_px[1] - page_y0))))
         u2 = max(0, min(255, int(round(u_vals[2] * 255.0))))
-        v2 = max(0, min(255, int(round((v_vals[2] * num_pages - page) * 255.0))))
+        v2 = max(0, min(255, int(round(v_px[2] - page_y0))))
         # word0: d=0, a, b, c (model_codec._indices); word1: col=color_base, 0; word2..3: uv0, uv1, uv2, tex_word
         out.extend(struct.pack("<4BHH6BH", 0, a, b_, c, col_idx, 0, u0, v0, u1, v1, u2, v2, tex_word))
+        out.extend(struct.pack("<4BHH6BH", 0, a, c, b_, col_idx, 0, u0, v0, u2, v2, u1, v1, tex_word))
     return bytes(out)
 
 
@@ -207,6 +216,7 @@ def convert_bag3_model_to_bag2(
     mdl: bag3_codec.Bag3Model,
     num_pages: int = 3,
     max_clut: int = 1,
+    tex_height: int = 768,
 ) -> tuple[bytes, dict[str, int]]:
     """Convert a decoded Bag3Model into a BAG2 ``model.bin`` byte buffer."""
     # Compute world pose of each BAG3 bone in rest pose and bake into rigid root-relative nodes
@@ -288,15 +298,28 @@ def convert_bag3_model_to_bag2(
                 v_sub = c.vertices[:rigid_n][mask]
                 v4 = np.hstack([v_sub, np.ones((len(v_sub), 1), dtype=np.float32)])
                 wp_all[:rigid_n][mask] = (v4 @ m.T)[:, :3]
-        # Resolve blended joint vertices (SLPM_620.29 0x00232540): average of 4 referenced rigid vertices
-        for bi in range(len(c.blend_indices)):
-            dst = rigid_n + bi
-            if dst >= len(wp_all):
-                break
-            idxs = c.blend_indices[bi]
-            valid = [int(i) for i in idxs if 0 <= int(i) < dst]
-            if valid:
-                wp_all[dst] = wp_all[valid].mean(axis=0)
+        # Evaluate exact PS2 VU0 5-loop Loop subdivision vertices (SLPM_620.29 FUN_00232030 lines 457-620)
+        if c.subdiv_ops:
+            for dst, src_ids, weights in c.subdiv_ops:
+                if dst >= len(wp_all):
+                    break
+                acc = np.zeros(3, dtype=np.float32)
+                w_sum = 0.0
+                for si, w in zip(src_ids, weights):
+                    if 0 <= si < dst:
+                        acc += wp_all[si] * w
+                        w_sum += w
+                if w_sum > 0.0:
+                    wp_all[dst] = acc / w_sum if abs(w_sum - 1.0) > 1e-3 else acc
+        else:
+            for bi in range(len(c.blend_indices)):
+                dst = rigid_n + bi
+                if dst >= len(wp_all):
+                    break
+                idxs = c.blend_indices[bi]
+                valid = [int(i) for i in idxs if 0 <= int(i) < dst]
+                if valid:
+                    wp_all[dst] = wp_all[valid].mean(axis=0)
         c_baked = bag3_codec.Bag3Chunk(
             c.index, c.bone_index, c.bone_indices, c.vertex_bone_ids,
             wp_all, c.blend_start, c.blend_indices,
@@ -320,6 +343,7 @@ def convert_bag3_model_to_bag2(
                     flat_rgb=flat_rgb,
                     color_base=next_color_base,
                     tri_cluts=sub_cluts,
+                    tex_height=tex_height,
                 )
             )
             next_color_base += 1
@@ -397,7 +421,7 @@ def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: in
     mdl = bag3_codec.parse_mdl(mdl_raw)
     pom = bag3_codec.parse_pom(pom_raw)
     tim_pages = pom_to_tim_pages(pom)
-    model_b2, stats = convert_bag3_model_to_bag2(mdl, num_pages=len(tim_pages), max_clut=len(pom.cluts))
+    model_b2, stats = convert_bag3_model_to_bag2(mdl, num_pages=len(tim_pages), max_clut=len(pom.cluts), tex_height=pom.height)
     for t_bytes in tim_pages:
         model_codec.parse_tim(t_bytes)
 

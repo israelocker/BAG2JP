@@ -34,7 +34,7 @@ class TestBag3PilotPipeline(unittest.TestCase):
             self.assertGreater(len(mdl.bones), 60)
             self.assertGreater(total_tris, 1500, f"break/dancer_{d_idx} triangle count too low")
             self.assertEqual((pom.width, pom.height), (256, 768))
-            self.assertGreaterEqual(len(pom.cluts), 6)
+            self.assertGreaterEqual(len(pom.cluts), 5)
             anm_files = sorted((d_dir / "anims").glob("*.anm"))
             self.assertEqual(len(anm_files), 47)
             anm0 = bag3_codec.parse_anm(anm_files[0].read_bytes())

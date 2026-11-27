@@ -362,8 +362,10 @@ BAG1_CHARACTERS = (
 )
 
 
+from .bag3_to_bag2 import BAG3_DANCER_NAMES as _BAG3_DANCER_NAMES
+
 BAG3_CHARACTERS: tuple[tuple[str, str, str], ...] = tuple(
-    (team, f"dancer_{idx}", f"{team.upper()} #{idx + 1}")
+    (team, f"dancer_{idx}", _BAG3_DANCER_NAMES[team][idx])
     for team in ("afri", "break", "capo", "disco", "hipm", "hipw", "house", "jazz")
     for idx in range(4)
 )
