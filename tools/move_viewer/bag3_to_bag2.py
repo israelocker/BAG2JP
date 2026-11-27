@@ -306,12 +306,7 @@ def convert_bag3_model_to_bag2(
         flat_rgb = None
         if not has_uv:
             if len(c.colors) > 0:
-                # PS2 GS RGB is 0..128 (0x80 = 1.0); scale to PS1/BAG2 0..255
-                flat_rgb = (
-                    min(255, int(c.colors[0, 0]) * 2),
-                    min(255, int(c.colors[0, 1]) * 2),
-                    min(255, int(c.colors[0, 2]) * 2),
-                )
+                flat_rgb = (int(c.colors[0, 0]), int(c.colors[0, 1]), int(c.colors[0, 2]))
             else:
                 flat_rgb = (180, 180, 180)
         owner_node = nearest_primary_node(c.bone_index)
