@@ -97,6 +97,7 @@ def _pack_mesh_bag2(
     num_pages: int = 3,
     max_clut: int = 1,
     flat_rgb: tuple[int, int, int] | None = None,
+    color_base: int = 0,
 ) -> bytes:
     """Pack a rigid mesh (<= 255 verts) into BAG2 type-1 mesh format (FT3 textured or F3 flat)."""
     n_verts = len(verts_xyz)
@@ -105,7 +106,7 @@ def _pack_mesh_bag2(
     hdr = [0] * MESH_HEADER_WORDS
     hdr[0] = 1                    # type 1 = mesh
     hdr[0x25] = n_verts           # vertex count
-    hdr[0x26] = 0                 # color_base
+    hdr[0x26] = color_base        # unique global color_base in pose.py color table
     hdr[0x27] = 1                 # 1 NormalGroup (color + 1 unit normal)
     if use_flat:
         hdr[0x2B] = n_tris        # F3 flat-colored triangle count (lo halfword of 0x2B)
@@ -124,30 +125,30 @@ def _pack_mesh_bag2(
     col_word = (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16)
     out.extend(struct.pack("<II4h", col_word, 1, 0, 0, 4096, 0))
 
+    col_idx = color_base & 0xFFFF
     if use_flat:
-        # F3 records (kind 0x2B, 2 words = 8 bytes each): word0=(0,a,b,c), word1=(col=0, 0)
+        # F3 records (kind 0x2B, 2 words = 8 bytes each): word0=(0,a,b,c), word1=(col=color_base, 0)
         for idx in range(n_tris):
             a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
-            out.extend(struct.pack("<4BHH", 0, a, b_, c, 0, 0))
+            out.extend(struct.pack("<4BHH", 0, a, b_, c, col_idx, 0))
         return bytes(out)
 
     # FT3 records (kind 0x2C, 4 words = 16 bytes each)
     safe_clut = clut_row % max(1, max_clut)
+    page = 0
+    tex_word = (safe_clut << 8) | (page & 0xFF)
     for idx in range(n_tris):
         a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
         u_vals = [float(tri_uvs[idx, k, 0]) for k in range(3)]
         v_vals = [float(tri_uvs[idx, k, 1]) for k in range(3)]
-        u_mean = sum(u_vals) / 3.0
-        page = min(num_pages - 1, max(0, int(u_mean * num_pages)))
-        tex_word = (safe_clut << 8) | (page & 0xFF)
-        u0 = max(0, min(255, int(round((u_vals[0] * num_pages - page) * 255.0))))
+        u0 = max(0, min(255, int(round(u_vals[0] * 255.0))))
         v0 = max(0, min(255, int(round(v_vals[0] * 255.0))))
-        u1 = max(0, min(255, int(round((u_vals[1] * num_pages - page) * 255.0))))
+        u1 = max(0, min(255, int(round(u_vals[1] * 255.0))))
         v1 = max(0, min(255, int(round(v_vals[1] * 255.0))))
-        u2 = max(0, min(255, int(round((u_vals[2] * num_pages - page) * 255.0))))
+        u2 = max(0, min(255, int(round(u_vals[2] * 255.0))))
         v2 = max(0, min(255, int(round(v_vals[2] * 255.0))))
-        # word0: d=0, a, b, c (model_codec._indices); word1: col=0, 0; word2..3: uv0, uv1, uv2, tex_word
-        out.extend(struct.pack("<4BHH6BH", 0, a, b_, c, 0, 0, u0, v0, u1, v1, u2, v2, tex_word))
+        # word0: d=0, a, b, c (model_codec._indices); word1: col=color_base, 0; word2..3: uv0, uv1, uv2, tex_word
+        out.extend(struct.pack("<4BHH6BH", 0, a, b_, c, col_idx, 0, u0, v0, u1, v1, u2, v2, tex_word))
     return bytes(out)
 
 
@@ -255,6 +256,7 @@ def convert_bag3_model_to_bag2(
     submeshes_by_bone: list[list[bytes]] = [[] for _ in range(len(primary))]
     total_verts = 0
     total_tris = 0
+    next_color_base = 0
     for c in mdl.chunks:
         if len(c.vertices) == 0 or len(c.triangles) == 0:
             continue
@@ -299,8 +301,10 @@ def convert_bag3_model_to_bag2(
                     local_wp, tris, uvs,
                     clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut,
                     flat_rgb=flat_rgb,
+                    color_base=next_color_base,
                 )
             )
+            next_color_base += 1
             total_verts += len(local_wp)
             total_tris += len(tris)
 
