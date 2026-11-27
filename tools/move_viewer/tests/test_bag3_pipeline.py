@@ -35,6 +35,11 @@ class TestBag3PilotPipeline(unittest.TestCase):
             self.assertGreater(total_tris, 1500, f"break/dancer_{d_idx} triangle count too low")
             self.assertEqual((pom.width, pom.height), (768, 256))
             self.assertGreaterEqual(len(pom.cluts), 6)
+            anm_files = sorted((d_dir / "anims").glob("*.anm"))
+            self.assertEqual(len(anm_files), 47)
+            anm0 = bag3_codec.parse_anm(anm_files[0].read_bytes())
+            self.assertGreater(anm0.frame_count, 0)
+            self.assertGreater(len(anm0.tracks), 20)
 
     def test_tbreak_pilot_bag2_packages_parse_and_render_cleanly(self) -> None:
         if not self.tbreak_converted.is_dir():
