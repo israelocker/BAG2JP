@@ -41,11 +41,16 @@ class Bag3Bone:
 class Bag3Chunk:
     index: int
     bone_index: int
+    bone_indices: tuple[int, ...]
+    vertex_bone_ids: np.ndarray  # (N,) int32 bone index per vertex
     vertices: np.ndarray       # (N, 3) float32
+    blend_start: int           # first blended vertex index (SLPM_620.29 0x0023250c)
+    blend_indices: np.ndarray  # (B, 4) int32 source vertex indices for blended vertices
     normals: np.ndarray        # (M, 3) float32 (may be empty)
     colors: np.ndarray         # (C, 4) uint8
     triangles: np.ndarray      # (T, 3) int32 vertex indices
     tri_uvs: np.ndarray        # (T, 3, 2) float32 UV per triangle corner (0..1)
+    clut_row: int = 0          # CLUT index (default 0 until POM/GS TEX0 mapping verified)
 
 
 @dataclass(frozen=True)
@@ -85,42 +90,40 @@ def parse_pom(data: bytes) -> Bag3Texture:
 
 def _decode_textured_strips(
     strip_bytes: bytes,
-    len_table_bytes: bytes,
+    _len_table_bytes: bytes,
     max_vert: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Decode BAG3 textured tristrips: 0x48-byte header + 16-byte <4H2f records, split by u32 lengths."""
-    if max_vert <= 0 or len(strip_bytes) < 0x48 + 48:
-        return np.zeros((0, 3), dtype=np.int32), np.zeros((0, 3, 2), dtype=np.float32)
+    """Decode BAG3 offs[9]..offs[10] textured primitives per SLPM_620.29 0x00233c48..0x00233d18.
 
-    rec_bytes = strip_bytes[0x48:]
-    n_rec = len(rec_bytes) // 16
-    if n_rec < 3:
+    Stream layout:
+      - If u32 at +0x08 == 0: 0x40-byte GS register block (TEX1/TEXA/CLAMP/TEX0).
+      - Else count = u32 at +0x08 (>= 3): 0x10-byte header followed by `count` x 16-byte
+        records `<2f2I` = (u, v, v_idx, n_idx). Advances by 0x10 + count * 0x10.
+    """
+    if max_vert <= 0 or len(strip_bytes) < 0x10:
         return np.zeros((0, 3), dtype=np.int32), np.zeros((0, 3, 2), dtype=np.float32)
-
-    # Read strip lengths from offs[7]..offs[9] (u32 entries, stop at 0)
-    strip_lens: list[int] = []
-    if len(len_table_bytes) >= 4:
-        for (val,) in struct.iter_unpack("<I", len_table_bytes[: (len(len_table_bytes) // 4) * 4]):
-            if val == 0:
-                break
-            if 3 <= val <= n_rec:
-                strip_lens.append(val)
-    if not strip_lens:
-        strip_lens = [n_rec]
 
     tris: list[tuple[int, int, int]] = []
     uvs: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
-    cursor = 0
-    for slen in strip_lens:
-        end = min(n_rec, cursor + slen)
+    pos = 0
+    n_bytes = len(strip_bytes)
+    while pos + 0x10 <= n_bytes:
+        count = struct.unpack_from("<I", strip_bytes, pos + 8)[0]
+        if count == 0:
+            pos += 0x40
+            continue
+        rec_start = pos + 0x10
+        rec_end = rec_start + count * 0x10
+        if rec_end > n_bytes:
+            break
         strip_v: list[int] = []
         strip_uv: list[tuple[float, float]] = []
-        for idx in range(cursor, end):
-            vk, _fk, _nk, _hk, uk, tvk = struct.unpack_from("<4H2f", rec_bytes, idx * 16)
-            vi = vk & 0x7FFF
+        for k in range(count):
+            u, tv, v_raw, _n_raw = struct.unpack_from("<2f2I", strip_bytes, rec_start + k * 0x10)
+            vi = v_raw & 0x7FFF
             if vi < max_vert:
                 strip_v.append(vi)
-                strip_uv.append((uk, tvk))
+                strip_uv.append((u, tv))
         for k in range(2, len(strip_v)):
             a, b, c = strip_v[k - 2], strip_v[k - 1], strip_v[k]
             if a == b or b == c or a == c:
@@ -132,9 +135,7 @@ def _decode_textured_strips(
             else:
                 tris.append((b, a, c))
                 uvs.append((ub, ua, uc))
-        cursor = end
-        if cursor >= n_rec:
-            break
+        pos = rec_end
 
     if not tris:
         return np.zeros((0, 3), dtype=np.int32), np.zeros((0, 3, 2), dtype=np.float32)
@@ -266,15 +267,64 @@ def parse_mdl(data: bytes) -> Bag3Model:
             tris = flat_tris
             tri_uvs = np.zeros((len(flat_tris), 3, 2), dtype=np.float32)
 
+        # Per-chunk bone palette from header +0x14 (s16 count, followed by count x s16 bone IDs)
+        n_cbones = struct.unpack_from("<h", data, pos + 0x14)[0]
+        if n_cbones > 0 and pos + 0x16 + n_cbones * 2 <= base:
+            cbones = struct.unpack_from(f"<{n_cbones}h", data, pos + 0x16)
+        else:
+            cbones = (bone_idx,)
+
+        # Assign each vertex to its bone from SLPM_620.29 0x00232030 tables (s1 at offs[2], t2 at s1+(s4+1)*16)
+        v_bones = np.full(v_count, cbones[0] if cbones else bone_idx, dtype=np.int32)
+        s4 = struct.unpack_from("<I", data, base + 0x38)[0] if base + 0x3C <= len(data) else 0
+        if s4 > 0 and v_count > 0:
+            s1_off = base + offs[2] * 16
+            t2_off = s1_off + (s4 + 1) * 16
+            cur = 0
+            # Pass 1: s1[i].w2 (if >0), Pass 2: t2[i].w3, Pass 3: s1[i].w3
+            for tbl_off, field_idx in ((s1_off, 2), (t2_off, 3), (s1_off, 3)):
+                for bi in range(s4):
+                    rec_off = tbl_off + bi * 16
+                    if rec_off + 16 > len(data):
+                        break
+                    cnt_v = struct.unpack_from("<4i", data, rec_off)[field_idx]
+                    if cnt_v > 0 and cur < v_count:
+                        end_v = min(v_count, cur + cnt_v)
+                        b_id = cbones[bi] if bi < len(cbones) else cbones[0]
+                        v_bones[cur:end_v] = b_id
+                        cur = end_v
+
+        # Blended joint vertices (SLPM_620.29 0x0023250c):
+        # start_blend = *(base+0x4c) + *(base+0x50) + *(base+0x54); tail qwords are <4I source vertex indices.
+        if base + 0x58 <= len(data):
+            b0, b1, b2 = struct.unpack_from("<3I", data, base + 0x4C)
+            blend_start = min(v_count, int(b0 + b1 + b2))
+        else:
+            blend_start = v_count
+        blend_count = max(0, v_count - blend_start)
+        if blend_count > 0:
+            blend_indices = (
+                np.frombuffer(data, dtype="<u4", count=blend_count * 4, offset=base + (v_start + blend_start) * 16)
+                .reshape(blend_count, 4)
+                .astype(np.int32)
+            )
+        else:
+            blend_indices = np.zeros((0, 4), dtype=np.int32)
+
         chunks.append(
             Bag3Chunk(
                 index=c,
-                bone_index=bone_idx,
+                bone_index=cbones[0] if cbones else bone_idx,
+                bone_indices=tuple(int(b) for b in cbones),
+                vertex_bone_ids=v_bones,
                 vertices=verts,
+                blend_start=blend_start,
+                blend_indices=blend_indices,
                 normals=norms,
                 colors=cols,
                 triangles=tris,
                 tri_uvs=tri_uvs,
+                clut_row=0,
             )
         )
         pos += tot
