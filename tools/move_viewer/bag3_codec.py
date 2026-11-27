@@ -44,14 +44,15 @@ class Bag3Chunk:
     bone_indices: tuple[int, ...]
     vertex_bone_ids: np.ndarray  # (N,) int32 bone index per vertex
     vertices: np.ndarray       # (N, 3) float32
-    blend_start: int           # first blended vertex index (SLPM_620.29 0x0023250c)
-    blend_indices: np.ndarray  # (B, 4) int32 source vertex indices for blended vertices
+    blend_start: int           # first subdivided vertex index (SLPM_620.29 0x0023250c)
+    blend_indices: np.ndarray  # (B, 4) int32 raw tail qwords (legacy/inspection)
     normals: np.ndarray        # (M, 3) float32 (may be empty)
     colors: np.ndarray         # (C, 4) uint8
     triangles: np.ndarray      # (T, 3) int32 vertex indices
     tri_uvs: np.ndarray        # (T, 3, 2) float32 UV per triangle corner (0..1)
     clut_row: int = 0          # CLUT index
     tri_cluts: np.ndarray | None = None  # (T,) int32 per-triangle CLUT row index
+    subdiv_ops: tuple[tuple[int, tuple[int, ...], tuple[float, ...]], ...] = ()  # (dst_idx, src_indices, weights)
 
 
 @dataclass(frozen=True)
@@ -74,23 +75,29 @@ class Bag3Animation:
 
 
 def parse_pom(data: bytes) -> Bag3Texture:
-    """Decode a BAG3 ``POM\\x00`` 4-bit linear texture and its RGBA32 CLUTs."""
-    if len(data) < 0x34 or data[:4] != POM_MAGIC:
+    """Decode a BAG3 ``POM\\x00`` 4-bit linear texture and its RGBA32 CLUTs.
+
+    Verified layout across all 8 teams:
+      - 0x00..0x30: 48-byte header (`h` at +0x04, `w` at +0x08, `(n_extra_cluts << 16) | 16` at +0x18).
+      - 0x30..pix_off: `clut_count = n_extra_cluts + 1` CLUTs x 64 bytes (16 RGBA32 entries each).
+      - pix_off..pix_off+pix_size: `(w * h) // 2` bytes of 4-bit linear pixels (`256 x 768`).
+      - pix_off+pix_size..EOF: 16-byte `.act` palette filename records.
+    """
+    if len(data) < 0x30 or data[:4] != POM_MAGIC:
         raise ValueError(f"not a POM\\x00 texture: {data[:4]!r}")
     h, w = struct.unpack_from("<II", data, 4)
     if w <= 0 or h <= 0 or (w * h) % 2 != 0:
         raise ValueError(f"invalid POM dimensions: {w}x{h}")
     pix_size = (w * h) // 2
-    if pix_size > len(data) - 0x34 - 64:
-        raise ValueError(f"POM dimensions {w}x{h} exceed buffer size {len(data)}")
-    pix_off = len(data) - pix_size
-    clut_off = 0x34
-    clut_count = max(1, (pix_off - clut_off) // 64)
+    n_extra_cluts = struct.unpack_from("<I", data, 0x18)[0] >> 16
+    clut_count = n_extra_cluts + 1
+    clut_off = 0x30
+    pix_off = clut_off + clut_count * 64
+    if pix_off + pix_size > len(data):
+        raise ValueError(f"POM payload {pix_off}+{pix_size} exceeds buffer size {len(data)}")
     cluts: list[np.ndarray] = []
     for c in range(clut_count):
         base = clut_off + c * 64
-        if base + 64 > pix_off:
-            break
         raw = np.frombuffer(data, dtype=np.uint8, count=64, offset=base).reshape(16, 4).copy()
         # PS2 GS alpha is 0..128 (0x80 = opaque); scale to 0..255
         raw[:, 3] = np.clip(raw[:, 3].astype(np.int32) * 2, 0, 255).astype(np.uint8)
@@ -247,6 +254,104 @@ def _decode_tristrips(strip_bytes: bytes, max_vert: int) -> np.ndarray:
     return np.array(tris, dtype=np.int32) if tris else np.zeros((0, 3), dtype=np.int32)
 
 
+# Exact PS2 VU0 Loop subdivision weight table from SLPM_620.29 @ 0x0028f2b0 (N=0..17)
+# For N >= 2: v_out = w_center * v[pu[1]] + w_nbr * sum(v[pu[2..N]]), where w_center + (N-1)*w_nbr == 1.0
+_LOOP5_WEIGHTS: tuple[tuple[float, float], ...] = (
+    (0.125, 0.125),
+    (0.5, 0.5),
+    (0.765625, 0.234375),
+    (0.390625, 0.3046875),
+    (0.4375, 0.1875),
+    (0.515625, 0.12109375),
+    (0.579534, 0.0840932),
+    (0.625, 0.0625),
+    (0.656826, 0.0490249),
+    (0.679458, 0.0400678),
+    (0.695935, 0.033785),
+    (0.708222, 0.0291778),
+    (0.717592, 0.0256735),
+    (0.72488, 0.0229267),
+    (0.73065, 0.0207192),
+    (0.735291, 0.0189078),
+    (0.739075, 0.017395),
+    (0.742199, 0.0161126),
+)
+
+
+def _decode_subdiv_ops(
+    data: bytes,
+    base: int,
+    v_start: int,
+    v_count: int,
+    blend_start: int,
+) -> tuple[tuple[int, tuple[int, ...], tuple[float, ...]], ...]:
+    """Decode SLPM_620.29 FUN_00232030 (lines 457-620) 5-loop VU0 Loop subdivision ops."""
+    if base + 0x70 > len(data) or blend_start >= v_count:
+        return ()
+    n_l1, n_l2, n_l3, n_l4, n_l5 = struct.unpack_from("<5I", data, base + 0x5C)
+    ops: list[tuple[int, tuple[int, ...], tuple[float, ...]]] = []
+    byte_end = base + (v_start + v_count) * 16
+    p = base + (v_start + blend_start) * 16
+    dst = blend_start
+
+    # Loop 1 (0x28f290): 4-vertex odd edge [3/8, 3/8, 1/8, 1/8]
+    for _ in range(n_l1):
+        if p + 16 > byte_end:
+            break
+        i0, i1, i2, i3 = struct.unpack_from("<4I", data, p)
+        ops.append((dst, (i0, i1, i2, i3), (0.375, 0.375, 0.125, 0.125)))
+        p += 16
+        dst += 1
+
+    # Loop 2 (0x28f2a0): 3-vertex crease [7/16, 7/16, 1/8]
+    for _ in range(n_l2):
+        if p + 16 > byte_end:
+            break
+        i0, i1, i2, _ = struct.unpack_from("<4I", data, p)
+        ops.append((dst, (i0, i1, i2), (0.4375, 0.4375, 0.125)))
+        p += 16
+        dst += 1
+
+    # Loop 3 (0x28f2b0): 3-vertex boundary crease [1/8, 1/8, 3/4]
+    for _ in range(n_l3):
+        if p + 16 > byte_end:
+            break
+        i0, i1, i2, _ = struct.unpack_from("<4I", data, p)
+        ops.append((dst, (i0, i1, i2), (0.125, 0.125, 0.75)))
+        p += 16
+        dst += 1
+
+    # Loop 4 (0x28f2c0): 2-vertex boundary midpoint [1/2, 1/2]
+    for _ in range(n_l4):
+        if p + 16 > byte_end:
+            break
+        i0, i1, _, _ = struct.unpack_from("<4I", data, p)
+        ops.append((dst, (i0, i1), (0.5, 0.5)))
+        p += 16
+        dst += 1
+
+    # Loop 5 (0x28f2b0 + N*16): variable N-vertex Loop even vertex
+    for _ in range(n_l5):
+        if p + 16 > byte_end:
+            break
+        n_verts = struct.unpack_from("<I", data, p)[0]
+        step = (n_verts * 4 + 0x13) & ~0xF
+        if n_verts < 2 or p + (n_verts + 1) * 4 > byte_end:
+            break
+        raw_ids = struct.unpack_from(f"<{n_verts}I", data, p + 4)
+        if n_verts < len(_LOOP5_WEIGHTS):
+            w_c, w_n = _LOOP5_WEIGHTS[n_verts]
+        else:
+            w_c = 0.625
+            w_n = (1.0 - w_c) / max(1, n_verts - 1)
+        weights = (w_c,) + (w_n,) * (n_verts - 1)
+        ops.append((dst, raw_ids, weights))
+        p += step
+        dst += 1
+
+    return tuple(ops)
+
+
 def parse_mdl(data: bytes) -> Bag3Model:
     """Decode a BAG3 ``MDL\\x00`` skeletal model (bones + per-bone rigid geometry chunks)."""
     if len(data) < 0x30 or data[:4] != MDL_MAGIC:
@@ -380,6 +485,8 @@ def parse_mdl(data: bytes) -> Bag3Model:
         else:
             blend_indices = np.zeros((0, 4), dtype=np.int32)
 
+        subdiv_ops = _decode_subdiv_ops(data, base, v_start, v_count, blend_start)
+
         chunks.append(
             Bag3Chunk(
                 index=c,
@@ -395,6 +502,7 @@ def parse_mdl(data: bytes) -> Bag3Model:
                 tri_uvs=tri_uvs,
                 clut_row=int(tex_cluts[0]) if len(tex_tris) > 0 and len(tex_cluts) > 0 else 0,
                 tri_cluts=tex_cluts if len(tex_tris) > 0 else None,
+                subdiv_ops=subdiv_ops,
             )
         )
         if extra_g3 is not None:
@@ -412,6 +520,7 @@ def parse_mdl(data: bytes) -> Bag3Model:
                     triangles=extra_g3,
                     tri_uvs=np.zeros((len(extra_g3), 3, 2), dtype=np.float32),
                     clut_row=0,
+                    subdiv_ops=subdiv_ops,
                 )
             )
         pos += tot
