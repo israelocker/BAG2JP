@@ -221,7 +221,38 @@ def convert_bag3_model_to_bag2(
         world[idx] = m
         return m
 
-    submeshes: list[bytes] = []
+    primary = bag3_anim_encode.BAG3_PRIMARY_BONES
+    primary_set = set(primary)
+    primary_to_node = {bid: idx for idx, bid in enumerate(primary)}
+
+    def nearest_primary_node(bid: int) -> int:
+        cur = bid
+        seen: set[int] = set()
+        while 0 <= cur < len(mdl.bones) and cur not in seen:
+            if cur in primary_to_node:
+                return primary_to_node[cur]
+            seen.add(cur)
+            p = mdl.bones[cur].parent
+            if p == cur or p < 0:
+                break
+            cur = p
+        return 0
+
+    # World rest positions of the 19 primary bones
+    primary_world_pos: list[np.ndarray] = []
+    primary_parent_node: list[int] = []
+    for idx, bid in enumerate(primary):
+        wpos = get_world(bid)[:3, 3] if 0 <= bid < len(mdl.bones) else np.zeros(3, dtype=np.float32)
+        primary_world_pos.append(wpos)
+        if idx == 0:
+            primary_parent_node.append(NO_LINK)
+        else:
+            p_bid = mdl.bones[bid].parent if 0 <= bid < len(mdl.bones) else 0
+            p_node = nearest_primary_node(p_bid)
+            primary_parent_node.append(p_node if p_node != idx else 0)
+
+    # Group submeshes by their nearest primary bone node (0..18)
+    submeshes_by_bone: list[list[bytes]] = [[] for _ in range(len(primary))]
     total_verts = 0
     total_tris = 0
     for c in mdl.chunks:
@@ -259,39 +290,75 @@ def convert_bag3_model_to_bag2(
                 flat_rgb = (int(c.colors[0, 0]), int(c.colors[0, 1]), int(c.colors[0, 2]))
             else:
                 flat_rgb = (180, 180, 180)
+        owner_node = nearest_primary_node(c.bone_index)
+        origin = primary_world_pos[owner_node]
         for wp, tris, uvs in _split_chunk_submeshes(c_baked):
-            wp_b2 = np.column_stack([wp[:, 0], wp[:, 1], wp[:, 2]]) * BAG2_WORLD_SCALE
-            submeshes.append(
+            local_wp = (wp - origin[None, :]) * BAG2_WORLD_SCALE
+            submeshes_by_bone[owner_node].append(
                 _pack_mesh_bag2(
-                    wp_b2, tris, uvs,
+                    local_wp, tris, uvs,
                     clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut,
                     flat_rgb=flat_rgb,
                 )
             )
-            total_verts += len(wp_b2)
+            total_verts += len(local_wp)
             total_tris += len(tris)
 
-    node_count = 1 + len(submeshes)
-    links: list[list[int]] = []
-    for i in range(node_count):
-        parent = i - 1 if i > 0 else NO_LINK
-        child = i + 1 if i + 1 < node_count else NO_LINK
-        # model_codec.Node: links = [parent, sibling, child, next_root]
-        links.append([parent, NO_LINK, child, NO_LINK])
+    # Build articulated tree: nodes 0..18 are primary bones; nodes 19..N-1 are child submeshes
+    n_bones = len(primary)
+    mesh_payloads: list[bytes | None] = [None] * n_bones
+    node_parents: list[int] = list(primary_parent_node)
+    node_trans: list[tuple[int, int, int]] = []
+    for idx in range(n_bones):
+        p = primary_parent_node[idx]
+        rel = primary_world_pos[idx] if p < 0 else (primary_world_pos[idx] - primary_world_pos[p])
+        t = tuple(int(round(float(x) * BAG2_WORLD_SCALE)) for x in rel)
+        node_trans.append(t)
+
+    for b_node, mlist in enumerate(submeshes_by_bone):
+        for mbytes in mlist:
+            mesh_payloads.append(mbytes)
+            node_parents.append(b_node)
+            node_trans.append((0, 0, 0))
+
+    node_count = len(mesh_payloads)
+    # Build children lists to populate model_codec links = [parent, sibling, child, next_root]
+    children_of: list[list[int]] = [[] for _ in range(node_count)]
+    for nid in range(1, node_count):
+        children_of[node_parents[nid]].append(nid)
+
+    links: list[list[int]] = [[NO_LINK, NO_LINK, NO_LINK, NO_LINK] for _ in range(node_count)]
+    for nid in range(node_count):
+        links[nid][0] = node_parents[nid]
+        kids = children_of[nid]
+        if kids:
+            links[nid][2] = kids[0]  # child
+            for k_i in range(len(kids) - 1):
+                links[kids[k_i]][1] = kids[k_i + 1]  # sibling
+
+    # Serialize nodes in exact model_codec._walk order (child then sibling)
+    walk_order: list[int] = []
+    stack = [0]
+    while stack:
+        n = stack.pop()
+        if n < 0:
+            continue
+        walk_order.append(n)
+        stack.extend((links[n][2], links[n][1]))
 
     out = bytearray(struct.pack("<I", node_count))
     for row in links:
         out.extend(struct.pack("<4i", *row))
 
-    # Identity transform (10 words = 40 bytes): rot=(0,0,0), scale=(4096,4096,4096), pad=0, trans=(0,0,0)
-    ident_xf = struct.pack("<3h2x8i", 0, 0, 0, 4096, 4096, 4096, 0, 0, 0, 0, 0)
-    # Node 0: empty root
-    out.extend(struct.pack("<I", 0))
-    out.extend(ident_xf)
-    # Child mesh nodes
-    for mesh_bytes in submeshes:
-        out.extend(mesh_bytes)
-        out.extend(ident_xf)
+    for n in walk_order:
+        mb = mesh_payloads[n]
+        if mb is None:
+            out.extend(struct.pack("<I", 0))
+        else:
+            out.extend(mb)
+        tx, ty, tz = node_trans[n]
+        # Transform: rot=(0,0,0), scale=(4096,4096,4096), pad=0, trans=(tx,ty,tz), pad=0
+        out.extend(struct.pack("<3h2x8i", 0, 0, 0, 4096, 4096, 4096, 0, tx, ty, tz, 0))
 
     model_bytes = bytes(out)
     # Self-audit: must parse cleanly with BAG2 model_codec.parse_model
@@ -329,8 +396,8 @@ def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: in
         (dest / fname).write_bytes(tb)
         tex_files.append(fname)
 
-    # Neutral slot_map (only root 0 mapped, rest 255) for rest-pose viewer pilot
-    slot_map = [0] + [255] * 29
+    # Articulated 19-bone slot_map (primary bones 0..18 mapped to motion tracks 0..18)
+    slot_map = list(range(len(bag3_anim_encode.BAG3_PRIMARY_BONES))) + [255] * (30 - len(bag3_anim_encode.BAG3_PRIMARY_BONES))
     meta = {
         "schema_version": 1,
         "viewer_only": True,
