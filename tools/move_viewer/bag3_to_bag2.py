@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.move_viewer import bag3_codec, model_codec  # noqa: E402
+from tools.move_viewer import bag3_anim_encode, bag3_codec, model_codec  # noqa: E402
 from tools.move_viewer.bag3_extract import BAG3_TEAMS  # noqa: E402
 from tools.workflow.project_config import (  # noqa: E402
     assert_write_target,
@@ -96,16 +96,21 @@ def _pack_mesh_bag2(
     clut_row: int = 0,
     num_pages: int = 3,
     max_clut: int = 1,
+    flat_rgb: tuple[int, int, int] | None = None,
 ) -> bytes:
-    """Pack a rigid mesh (<= 255 verts) into BAG2 type-1 mesh format (FT3 primitives)."""
+    """Pack a rigid mesh (<= 255 verts) into BAG2 type-1 mesh format (FT3 textured or F3 flat)."""
     n_verts = len(verts_xyz)
     n_tris = len(tris)
+    use_flat = flat_rgb is not None
     hdr = [0] * MESH_HEADER_WORDS
     hdr[0] = 1                    # type 1 = mesh
     hdr[0x25] = n_verts           # vertex count
     hdr[0x26] = 0                 # color_base
     hdr[0x27] = 1                 # 1 NormalGroup (color + 1 unit normal)
-    hdr[0x2C] = n_tris            # FT3 count (lo halfword of 0x2C)
+    if use_flat:
+        hdr[0x2B] = n_tris        # F3 flat-colored triangle count (lo halfword of 0x2B)
+    else:
+        hdr[0x2C] = n_tris        # FT3 textured triangle count (lo halfword of 0x2C)
 
     out = bytearray(struct.pack(f"<{MESH_HEADER_WORDS}I", *hdr))
     # Vertices: n_verts * (s16 x, s16 y, s16 z, s16 pad)
@@ -114,13 +119,22 @@ def _pack_mesh_bag2(
         y = max(-32767, min(32767, int(round(float(v[1])))))
         z = max(-32767, min(32767, int(round(float(v[2])))))
         out.extend(struct.pack("<4h", x, y, z, 0))
-    # 1 NormalGroup: color=(128,128,128), count=1, normal=(0, 0, 4096, 0)
-    out.extend(struct.pack("<II4h", 0x00808080, 1, 0, 0, 4096, 0))
+    # 1 NormalGroup: color=(r,g,b), count=1, normal=(0, 0, 4096, 0)
+    r, g, b = flat_rgb if flat_rgb is not None else (128, 128, 128)
+    col_word = (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16)
+    out.extend(struct.pack("<II4h", col_word, 1, 0, 0, 4096, 0))
+
+    if use_flat:
+        # F3 records (kind 0x2B, 2 words = 8 bytes each): word0=(0,a,b,c), word1=(col=0, 0)
+        for idx in range(n_tris):
+            a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
+            out.extend(struct.pack("<4BHH", 0, a, b_, c, 0, 0))
+        return bytes(out)
 
     # FT3 records (kind 0x2C, 4 words = 16 bytes each)
     safe_clut = clut_row % max(1, max_clut)
     for idx in range(n_tris):
-        a, b, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
+        a, b_, c = int(tris[idx, 0]), int(tris[idx, 1]), int(tris[idx, 2])
         u_vals = [float(tri_uvs[idx, k, 0]) for k in range(3)]
         v_vals = [float(tri_uvs[idx, k, 1]) for k in range(3)]
         u_mean = sum(u_vals) / 3.0
@@ -133,7 +147,7 @@ def _pack_mesh_bag2(
         u2 = max(0, min(255, int(round((u_vals[2] * num_pages - page) * 255.0))))
         v2 = max(0, min(255, int(round(v_vals[2] * 255.0))))
         # word0: d=0, a, b, c (model_codec._indices); word1: col=0, 0; word2..3: uv0, uv1, uv2, tex_word
-        out.extend(struct.pack("<4BHH6BH", 0, a, b, c, 0, 0, u0, v0, u1, v1, u2, v2, tex_word))
+        out.extend(struct.pack("<4BHH6BH", 0, a, b_, c, 0, 0, u0, v0, u1, v1, u2, v2, tex_word))
     return bytes(out)
 
 
@@ -238,9 +252,22 @@ def convert_bag3_model_to_bag2(
             wp_all, c.blend_start, c.blend_indices,
             c.normals, c.colors, c.triangles, c.tri_uvs, c.clut_row,
         )
+        has_uv = bool(np.any(c.tri_uvs != 0.0))
+        flat_rgb = None
+        if not has_uv:
+            if len(c.colors) > 0:
+                flat_rgb = (int(c.colors[0, 0]), int(c.colors[0, 1]), int(c.colors[0, 2]))
+            else:
+                flat_rgb = (180, 180, 180)
         for wp, tris, uvs in _split_chunk_submeshes(c_baked):
             wp_b2 = np.column_stack([wp[:, 0], wp[:, 1], wp[:, 2]]) * BAG2_WORLD_SCALE
-            submeshes.append(_pack_mesh_bag2(wp_b2, tris, uvs, clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut))
+            submeshes.append(
+                _pack_mesh_bag2(
+                    wp_b2, tris, uvs,
+                    clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut,
+                    flat_rgb=flat_rgb,
+                )
+            )
             total_verts += len(wp_b2)
             total_tris += len(tris)
 
@@ -288,7 +315,14 @@ def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: in
     dest = viewer_work / "bag3_characters" / team / f"dancer_{dancer_idx}"
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "model.bin").write_bytes(model_b2)
-    (dest / "motions_bag2.bin").write_bytes(ref_bank)
+    anm_dir = src_dir / "anims"
+    if anm_dir.is_dir() and any(anm_dir.glob("*.anm")):
+        import animlib as _animlib
+        ref_blob = _animlib.anim_list(ref_bank)[71]
+        motions_bytes, anm_slot_map = bag3_anim_encode.build_bag3_motion_bank(anm_dir, ref_blob)
+    else:
+        motions_bytes, anm_slot_map = ref_bank, {}
+    (dest / "motions_bag2.bin").write_bytes(motions_bytes)
     tex_files: list[str] = []
     for i, tb in enumerate(tim_pages):
         fname = f"tex_{i}.tim"
