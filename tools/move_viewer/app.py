@@ -362,7 +362,10 @@ BAG1_CHARACTERS = (
 )
 
 
-from .bag3_to_bag2 import BAG3_DANCER_NAMES as _BAG3_DANCER_NAMES
+try:
+    from .bag3_to_bag2 import BAG3_DANCER_NAMES as _BAG3_DANCER_NAMES
+except ImportError:
+    from bag3_to_bag2 import BAG3_DANCER_NAMES as _BAG3_DANCER_NAMES
 
 BAG3_CHARACTERS: tuple[tuple[str, str, str], ...] = tuple(
     (team, f"dancer_{idx}", _BAG3_DANCER_NAMES[team][idx])
