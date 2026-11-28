@@ -171,13 +171,45 @@ label = "Bust A Groove 1 (Gas-O)"
 value = "bag2"
 label = "Bust A Groove 2 (Bi-O)"
 
+[[option]]
+feature = "bag1-heat"
+id = "frida_p1"
+label = "Frida version, player 1"
+description = "Experimental Frida import replacing Comet for player 1. Not accepted in game."
+type = "choice"
+default = "bag2"
+
+[[option.choice]]
+value = "bag1"
+label = "Bust A Groove 1 (Frida)"
+
+[[option.choice]]
+value = "bag2"
+label = "Bust A Groove 2 (Comet)"
+
+[[option]]
+feature = "bag1-heat"
+id = "frida_p2"
+label = "Frida version, player 2"
+description = "Experimental Frida import replacing Comet for player 2 (or the CPU). Not accepted in game."
+type = "choice"
+default = "bag2"
+
+[[option.choice]]
+value = "bag1"
+label = "Bust A Groove 1 (Frida)"
+
+[[option.choice]]
+value = "bag2"
+label = "Bust A Groove 2 (Comet)"
+
 [[overlay]]
 feature = "bag1-heat"
 target = "disc_user"
 offset = 458823680
 file = "payload/bag1_alt.bin"
-sha256 = "c8c0b4f163fa014299ce2c7abb7a52ffeb8eca5d8bcaabebd3a25428ac7d7a15"
-expected_sha256 = "bf336032a3133b2c4e322f83ad3739ae86c44831fb9e73ff4abec9790fa88a4f"
+sha256 = "6635fb37f515aad715e7969a8ee8618ce98222d8d2b7183455525f1371bfc35a"
+expected_sha256 = "d6ed0a06f6d7eb1a3682ce8aa43f852b6c748665710eab9e914534af659ab8f8"
 
 [[feature]]
 id = "bag1-gaso-caught"

@@ -53,6 +53,19 @@ template_role: "Plantilla reutilizable de importación BAG1 -> BAG2JP asistida p
   4. Cablear el selector BAG1/BAG2 para Comet/Frida y las opciones regionales USA/JP existentes (sin crear un selector nuevo).
 - **Aceptación:** Tests de host + `check_payload_manifest.py` + revisión fría **Goldfish** sobre todo código/payload modificable.
 
+### Evidencia del candidato — 2026-11-28
+- 9 DFS por región (8 del personaje + Fever solo, entrada 21). DBI de Comet adaptado con guardas de hash/palabras y cotejado con los cuatro prototipos MIPS. El DBI nativo JP de Frida no se verificó; las dos variantes usan el mismo DBI adaptado de Comet.
+- Comet sigue por defecto. El selector existente ofrece la alternativa BAG1; el HUD exige que el hook haya registrado la lectura del pack alternativo. Pruebas de host de assets, HUD y enrutado: **19 OK** (`py -3.13 -B -m unittest tools.test.test_frida_routing tools.test.test_gaso_hud_runtime tools.test.test_frida_assets`). Compilación Windows del candidato: **passed** (`_work/frida/phase3/build-append.log`, 38,28 s).
+- `bag1_alt.bin`: **12.613.632 / 27.648.000 bytes** de DUMMY. Verificados offset y ambos SHA del manifiesto contra el payload y el disco; los 10.004.480 bytes del prefijo y las 30 filas previas, incluidos todos sus offsets, permanecen intactos. Las 18 variantes nuevas coinciden con los DFS. Índice de 39 filas, tag `6635FB37`. Informe: `_work/frida/phase3/t4/append/out/alt_report.json`; comprobación y verificador: `_work/frida/phase3/append-verify.log`.
+- Sin despliegue ni validación en partida. La F del HUD deriva de una E nativa; quedan por confirmar en partida su aspecto, las llamadas de nombre, escala, comportamiento regional y CAUGHT. Fever dúo (39) no se importa en este candidato.
+
+### Goldfish — 2026-11-28
+- Dos revisiones útiles, **CON HALLAZGOS** sobre el candidato `840772E3` (spec y hashes: `_work/goldfish/{spec-frida-phase3.md,frida-phase3-sha256.txt}`); el intento anterior con Opus agotó cuota y no cuenta como revisión.
+- Confirmada la colisión entre el offset anterior del Fever de Heat y el Fever de Frida en el primer candidato. Corrección: anexar Frida sin mover ni reutilizar los bytes del payload anterior. La verificación comprueba el prefijo exacto y las 30 filas idénticas; no implica compatibilidad general de savestates de otros builds.
+- Capacidad/ubicación: aclarado con la lectura independiente del disco y `check_payload_manifest.py` (4/4 coinciden con su propio manifiesto; experimental conserva el payload anterior). El arnés de enrutado ejecuta el plugin y el índice reales con RAM simulada: P1 Comet/P2 Frida, packs y modelos USA/JP, Fever solo según el puntero ganador válido, Fever dúo intacto y latch activado por lectura, no por reescritura de DF2_. El origen UV, la residencia real en VRAM y el momento de inicialización del puntero ganador se validarán en partida.
+- Cierre de Fase 3: **candidato WIP verificado en host**. El diagnóstico de regresión conservó dos errores de compilación de arneses ya presentes antes del cambio (regiones/preview); `test-stage-select` sigue sin compilar por `cpu_state.h` ausente. No se declara verde la suite completa.
+- Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+
 ---
 
 ## Fase 4 — Validación en Juego Grabada del Personaje (`BAG2JP-exp-8mb`)

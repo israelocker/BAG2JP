@@ -23,8 +23,8 @@
 
 int bag2jp_bag1_offset_is_alt(unsigned entry, uint32_t offset);
 
-/* Gas-O packs: entries 53/54 (costume A, P1/P2) and 125/126 (costume B). */
-static uint8_t b1load_hud_alt[4];
+/* Gas-O and Frida packs, four slots per character (A/B, P1/P2). */
+static uint8_t b1load_hud_alt[8];
 
 static int b1load_hud_slot(unsigned entry) {
     switch (entry) {
@@ -32,6 +32,10 @@ static int b1load_hud_slot(unsigned entry) {
     case 54u: return 1;
     case 125u: return 2;
     case 126u: return 3;
+    case 57u: return 4;
+    case 58u: return 5;
+    case 129u: return 6;
+    case 130u: return 7;
     default: return -1;
     }
 }
