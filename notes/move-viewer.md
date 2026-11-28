@@ -1,8 +1,19 @@
 ---
 summary: Move viewer/editor (tools/move_viewer) state, motion reassignment and growth packages, evidence and limits.
-updated: 2026-11-25
+updated: 2026-11-27
 ---
 # Move viewer / editor
+
+## 2026-11-27 — Fidelidad 1:1 y esqueletos sincronizados de 49 huesos para los 32 personajes de BAG3 (solo visor)
+
+- **Alcance:** exclusivamente `tools/move_viewer/{bag3_codec.py,bag3_anim_encode.py,bag3_to_bag2.py,app.py,tests/test_bag3_pipeline.py}` y paquetes offline `_work/move-viewer/bag3_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin`.
+- **Evidencia Ghidra (`SLPM_620.29`, proyecto headless `_work/bag3/ghidra/BAG3.gpr`) y binarios `MDL\0` / `POM\0` / `ANM\0`:**
+  - **Geometría real (`FUN_00232030`):** los strips Gouraud/flat reales residen en `offs[8]..offs[9]` (`*(base + 0x88)`), mientras `offs[10]..offs[11]` (`col=(40,40,40)`, huesos `75..91`) es el volumen de sombra/silueta; chunks mixtos emiten ambos (`FT3` + `F3`), con `color_base` único por submesh y doble cara (paridad con PS2 GS sin backface culling).
+  - **Subdivisión Loop PS2 VU0 (`FUN_00232030` líneas 457–620 + tabla `0x0028f290..0x0028f3c0`):** implementados los 5 lazos exactos (4-vert `[3/8,3/8,1/8,1/8]`, 3-vert `[7/16,7/16,1/8]` y `[1/8,1/8,3/4]`, 2-vert `[1/2,1/2]` y 5.º lazo de longitud variable `N=2..17` con avance `((N*4+0x13) & ~0xF)`).
+  - **Texturas `POM\0` y UVs PS2 GS:** cabecera `0x00..0x30` (`h` en `+0x04`, `w` en `+0x08` -> `256×768`), CLUTs RGBA32 desde `0x30` (`n_extra_cluts + 1`), píxeles inmediatamente después (`pix_off = 0x30 + clut_count * 64`) seguidos por la tabla de nombres `.act`, CLUT por triángulo (`w[3] >> 16`), transparencia TIM `0x0000` (`alpha < 16`) y escalado `v * tex_h_pow2` (`TH = 1024` para `768` px, `v_max = 0.7490`).
+  - **Esqueletos y animaciones `ANM\0`:** rotaciones `<4H` centradas en `0x8000`, traslaciones `<4f` de 16 B, emparejamiento top-down `match_anm_to_mdl` de los ~49 huesos canónicos por personaje, conjugación de pose en reposo `M_i(t) = Q_p @ R_i(t) @ Q_i^T` con continuidad Euler `Rz @ Ry @ Rx`, propiedad de hueso por triángulo y `slot_map` generado sobre `parsed.walk()` (DFS).
+  - **Nombres oficiales:** los 32 bailarines muestran sus nombres propios de *Dance Summit 2001* (`BAG3_DANCER_NAMES` en `bag3_to_bag2.py` y `BAG3_CHARACTERS` en `app.py`).
+- **Verificación y Goldfish:** **32/32 bailarines regenerados**, `test_bag3_pipeline` + `test_bag1_roster` **10/10 PASS**, `app.py --smoke` y `-m tools.move_viewer.app --smoke` OK; capturas visuales verificadas en `_work/bag3/bag3_8teams_1to1.png`, `_work/bag3/sahara_suzuki_wait_anim.png` y `_work/bag3/bag3_8teams_wait_f20.png`. Checkpoints locales: `41c21d4`, `da4f33f`, `b5b4ca4`. Revisión fría Goldfish: **`SIN HALLAZGOS BLOQUEANTES`** (0 P0, 0 P1; solo 7 sugerencias P2 de endurecimiento ante binarios truncados/sintéticos). *Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.*
 
 ## 2026-11-27 — 32 personajes de BAG3 (*Dance Summit 2001*, PS2) convertidos a formato BAG2 solo en el visor (Fases 0–5)
 
