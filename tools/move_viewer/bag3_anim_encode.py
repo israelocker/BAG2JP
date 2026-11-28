@@ -142,11 +142,16 @@ def match_anm_to_mdl(mdl: bag3_codec.Bag3Model, anm: bag3_codec.Bag3Animation) -
             children.setdefault(b.parent, []).append(b.index)
 
     subtree_size: dict[int, int] = {}
+    visiting: set[int] = set()
 
     def _sub_sz(bid: int) -> int:
         if bid in subtree_size:
             return subtree_size[bid]
+        if bid in visiting:
+            return 0
+        visiting.add(bid)
         sz = 1 + sum(_sub_sz(c) for c in children.get(bid, ()))
+        visiting.discard(bid)
         subtree_size[bid] = sz
         return sz
 
@@ -296,10 +301,13 @@ def encode_bag3_anm_to_bag2(
     n_keys = motion_codec.keyframes(frames, STEP)
     by_bone = {t.bone_id: t for t in anm.tracks}
 
-    # Root translation (track 0): BAG2 pose_model scales root by player_scale/128 (32x non-root)
+    # Root translation (track 0): pose.sample_motion shifts root keys right by 1 (`>> 1`),
+    # then pose_model multiplies by player_scale/128 (while non-root bones scale by 128/4096 = 1/32).
+    # So stored root = world_units * world_scale / 16.0 -> rendered = stored / 2 = world_units * world_scale / 32.
+    # Negate X to convert right-handed BAG3 (+X=left) -> left-handed BAG2 (-X=left).
     root_anm_id = anm_bone_pairs[0][0]
     root_tr = by_bone.get(root_anm_id)
-    pos_factor = world_scale / 32.0
+    pos_factor = world_scale / 16.0
     tx_l, ty_l, tz_l = [], [], []
     for k in range(n_keys):
         fr = float(min(frames - 1, k * STEP))
@@ -307,11 +315,12 @@ def encode_bag3_anm_to_bag2(
             x, y, z = _sample_pos_f32(root_tr.pos_keys, fr)
         else:
             x, y, z = 0.0, 0.0, 0.0
-        tx_l.append(int(round(x * pos_factor)))
+        tx_l.append(int(round(-x * pos_factor)))
         ty_l.append(int(round(y * pos_factor)))
         tz_l.append(int(round(z * pos_factor)))
 
     eye3 = np.eye(3, dtype=np.float64)
+    flip_x = np.diag([-1.0, 1.0, 1.0])
     rad_to_b2 = 4096.0 / (2.0 * math.pi)
     rotations: list[list[list[int]]] = []
     for node_idx, (anm_id, mdl_bid) in enumerate(anm_bone_pairs):
@@ -331,8 +340,9 @@ def encode_bag3_anm_to_bag2(
             if tr is not None and len(tr.rot_keys) > 0:
                 rx, ry, rz = _sample_rot_rad(tr.rot_keys, fr)
                 R_local = euler_zyx_matrix(rx, ry, rz)
-                # Conjugate into BAG2 rest-baked world axes: M_i(t) = Q_p @ R_i(t) @ Q_i^T
-                M_b2 = Q_p @ R_local @ Q_i_T
+                # Conjugate into rest-baked world axes and mirror X into left-handed BAG2:
+                # M_b2 = S @ (Q_p @ R_i(t) @ Q_i^T) @ S, S = diag(-1, 1, 1)
+                M_b2 = flip_x @ (Q_p @ R_local @ Q_i_T) @ flip_x
                 a, b, c = _mat_to_euler_zyx(M_b2, prev_eul)
                 prev_eul = (a, b, c)
                 rx_l.append(int(round(a * rad_to_b2)))
