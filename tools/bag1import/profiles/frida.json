@@ -6,22 +6,61 @@
   "target_character_id": 2,
   "target_display_name": "Comet",
   "source_layout": {
-    "costume_a": {"pack_directory": "PLAYER1E", "pack_number": 1, "model_directory": "PLAYER2", "model_number": 2},
-    "costume_b": {"pack_directory": "PLAYER3E", "pack_number": 3, "model_directory": "PLAYER4", "model_number": 4},
-    "side_suffixes": {"p1": "A", "p2": "B"},
+    "costume_a": {
+      "pack_directory": "PLAYER1E",
+      "pack_number": 1,
+      "model_directory": "PLAYER2",
+      "model_number": 2
+    },
+    "costume_b": {
+      "pack_directory": "PLAYER3E",
+      "pack_number": 3,
+      "model_directory": "PLAYER4",
+      "model_number": 4
+    },
+    "side_suffixes": {
+      "p1": "A",
+      "p2": "B"
+    },
     "regions": {
-      "usa": {"pack_directories": {"costume_a": "PLAYER1E", "costume_b": "PLAYER3E"}},
-      "jp": {"pack_directories": {"costume_a": "PLAYER1", "costume_b": "PLAYER3"}}
+      "usa": {
+        "pack_directories": {
+          "costume_a": "PLAYER1E",
+          "costume_b": "PLAYER3E"
+        }
+      },
+      "jp": {
+        "pack_directories": {
+          "costume_a": "PLAYER1",
+          "costume_b": "PLAYER3"
+        }
+      }
     },
     "evidence": "Owner selected Comet (id=2, Frida's sister) as target BAG2 slot on 2026-11-25. Files P_FRIEA1..4 / P_FRIEB1..4 verified in both full disc extractions (_work/bag1_disc_full and _work/bag1jp_disc_full)."
   },
   "target_entries": {
-    "packs_a": [57, 58],
-    "packs_b": [129, 130],
-    "models_a": [93, 94],
-    "models_b": [165, 166],
+    "packs_a": [
+      57,
+      58
+    ],
+    "packs_b": [
+      129,
+      130
+    ],
+    "models_a": [
+      93,
+      94
+    ],
+    "models_b": [
+      165,
+      166
+    ],
     "stage": 199,
-    "evidence": "Ghidra SLPM_862.19 tables 0x80055180/0x80055258/0x80055360 index 2 (2026-11-25): packs_a 0x39/0x3a (57/58), models_a 0x5d/0x5e (93/94), stage 0xc7 (199)."
+    "evidence": "Ghidra SLPM_862.19 tables 0x80055180/0x80055258/0x80055360 index 2 (2026-11-25): packs_a 0x39/0x3a (57/58), models_a 0x5d/0x5e (93/94), stage 0xc7 (199). Fever table 0x8005510C (xref FUN_800326d4): chr2 -> 0x15/0x27 = 21 (solo) / 39 (phase 3 lead, Ghidra).",
+    "fever_choreography": [
+      21,
+      39
+    ]
   },
   "stage": "inventory",
   "exception_assessment": "pending",
@@ -29,8 +68,14 @@
   "game_catalog": "tools/bag1import/contracts/bag1-usa-bag2jp.roles.json",
   "capabilities": {
     "costumes": true,
-    "versions": ["bag2", "bag1-usa", "bag1-jp"],
-    "fever": ["solo"],
+    "versions": [
+      "bag2",
+      "bag1-usa",
+      "bag1-jp"
+    ],
+    "fever": [
+      "solo"
+    ],
     "stage": true,
     "song": true,
     "ending": true
@@ -42,5 +87,174 @@
       "status": "pending",
       "reason": "Owner rule 2026-11-06: offer USA and JP variants. Model differs by 508 bytes between USA (54524 B) and JP (55032 B); packs differ in members 1..5; motion bank is byte-identical."
     }
-  ]
+  ],
+  "stock_target": {
+    "directory": "assets/archive/characters/comet",
+    "pack_members": {
+      "p1": {
+        "portrait": 0,
+        "dbi": 1,
+        "body1": 2,
+        "body2": 3,
+        "extra": 4,
+        "voice": 5,
+        "vs": 6
+      },
+      "p2": {
+        "dbi": 0,
+        "body1": 1,
+        "body2": 2,
+        "extra": 3,
+        "voice": 4,
+        "vs": 5
+      }
+    },
+    "evidence": "assets/archive/characters/comet/pack_*/_container.json. Member 004.tim (256x128, purpose unknown) stays stock (phase 3 audio-hud report open item 1)."
+  },
+  "source_members": {
+    "dbi": 3,
+    "body1": 4,
+    "body2": 5,
+    "voice": 6,
+    "announcer": 7,
+    "packs": {
+      "a_p1": "P_FRIEA1.DFS",
+      "a_p2": "P_FRIEB1.DFS",
+      "b_p1": "P_FRIEA3.DFS",
+      "b_p2": "P_FRIEB3.DFS"
+    },
+    "models": {
+      "a": "P_FRIEA2.DFS",
+      "b": "P_FRIEA4.DFS"
+    },
+    "model_member": 0,
+    "animation_member": 1
+  },
+  "dbi_patch_spec": "tools/bag1import/profiles/frida-dbi-patch-spec.json",
+  "hud_name": {
+    "source_rect": {
+      "usa": [
+        126,
+        239,
+        211,
+        256
+      ],
+      "jp": [
+        126,
+        239,
+        236,
+        256
+      ]
+    },
+    "stock_rect": [
+      0,
+      124,
+      79,
+      131
+    ],
+    "stock_rect_costume_b": [
+      0,
+      160,
+      79,
+      167
+    ],
+    "target_rect": [
+      128,
+      244,
+      195,
+      251
+    ],
+    "text": "FRIDA",
+    "glyphs": [
+      {
+        "character": "F",
+        "source": "assets/archive/characters/capoeira/pack_a_p1/003.tim",
+        "rect": [
+          190,
+          64,
+          204,
+          71
+        ],
+        "derived": {
+          "kind": "copy_row",
+          "from_row": 4,
+          "to_row": 5
+        },
+        "status": "experimental/owner-pending: no native F exists in any BAG2 HUD label. Native E (7 rows: outline, top bar, stem, middle bar, stem, bottom bar, outline) with its bottom-bar row replaced by the stem row above it, so only native pixel values are used (the proposal clear-to-index-0 variant would also erase the stem foot)."
+      },
+      {
+        "character": "R",
+        "source": "assets/archive/characters/capoeira/pack_a_p1/003.tim",
+        "rect": [
+          212,
+          64,
+          227,
+          71
+        ]
+      },
+      {
+        "character": "I",
+        "source": "assets/archive/characters/capoeira/pack_a_p1/003.tim",
+        "rect": [
+          204,
+          64,
+          212,
+          71
+        ]
+      },
+      {
+        "character": "D",
+        "source": "assets/archive/characters/pander/pack_a_p1/003.tim",
+        "rect": [
+          111,
+          248,
+          126,
+          255
+        ]
+      },
+      {
+        "character": "A",
+        "source": "assets/archive/characters/capoeira/pack_a_p1/003.tim",
+        "rect": [
+          144,
+          64,
+          159,
+          71
+        ]
+      }
+    ],
+    "evidence": "_work/frida/phase3/audio-hud/proposal.json and report.md (2026-11-28). Per-draw sprite override u=128 v=244 w=67 h=7 tex=1 is a HYPOTHESIS pending phase 4; glyph seams unverified in game."
+  },
+  "voice_bank": {
+    "max_body_bytes": 74224,
+    "source_cue_base": "0x1100",
+    "rebased_cue_base": "0x6200",
+    "cue_count": 7,
+    "animation_event_count": 7,
+    "reason": "Stock Comet voice body (pack_a_p1/005.sedt) is 74224 B; same-character VS loads two banks (see gaso.json)."
+  },
+  "announcer": {
+    "source_region": "jp",
+    "source_member": 7,
+    "voice_cues": {
+      "0x1208": "0x2020"
+    },
+    "vs_cues": {
+      "p1": {
+        "0x3020": "0x2020"
+      },
+      "p2": {
+        "0x3021": "0x2021"
+      }
+    },
+    "evidence": "HYPOTHESIS (structural analogy with Gas-O 0x2090/0x2091; not listened to): 0x2020/0x2021 are the Frida name calls. Owner listening pending. Victory name table 0x80051424 chr2 = 0x1208."
+  },
+  "fever": {
+    "sources": [
+      82,
+      83,
+      82
+    ],
+    "solo_member_kept_stock": 1
+  }
 }

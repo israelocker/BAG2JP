@@ -27,12 +27,13 @@ static uint16_t psx_mod_read_half(uint32_t a) { return (uint16_t)read_value(a, 2
 static uint8_t psx_mod_read_byte(uint32_t a) { return (uint8_t)read_value(a, 1); }
 static void psx_mod_write_half(uint32_t a, uint16_t v) { ++writes; put(a, v, 2); }
 static void psx_mod_write_byte(uint32_t a, uint8_t v) { ++writes; put(a, v, 1); }
-int bag2jp_bag1_get_version(int chr, int side) { assert(chr == 9 && side >= 0 && side <= 1); return versions[side]; }
+int bag2jp_bag1_get_version(int chr, int side) { assert((chr == 9 || chr == 2) && side >= 0 && side <= 1); return versions[side]; }
 /* Synthetic BAG1 offsets; the real index lookup is covered by test_bag1_stage_shim. */
 static uint32_t alt_offset(unsigned entry) { return 0x01000000u + entry * 0x800u; }
 static uint32_t stock_offset(unsigned entry) { return 0x00100000u + entry * 0x800u; }
 int bag2jp_bag1_offset_is_alt(unsigned entry, uint32_t offset) {
-    assert(entry == 53u || entry == 54u || entry == 125u || entry == 126u);
+    assert(entry == 53u || entry == 54u || entry == 125u || entry == 126u
+        || entry == 57u || entry == 58u || entry == 129u || entry == 130u);
     ++offset_queries;
     return offset == alt_offset(entry);
 }
@@ -181,6 +182,23 @@ int main(int argc, char **argv) {
                 ram[SPRITE - BASE + i] = saved[SPRITE - BASE + i];
         assert(!memcmp(saved, ram, SIZE));
         versions[side] = 0; versions[side ^ 1u] = 1; denied(&cpu, 0x80093F6C);
+    }
+    for (unsigned side = 0; side < 2; ++side) for (unsigned costume = 0; costume < 2; ++costume) {
+        struct CPUState cpu = fixture(argv[1], side, costume);
+        const unsigned entry = 57u + side + costume * 72u;
+        cpu.gpr[19] = 0x8009E6ACu + costume * 0x6Cu;
+        put(DANCER + 4u, 2, 1);
+        put(0x80053544u + (side * 19u + 2u) * 4u, TEXTURES, 4);
+        put(TEXTURE + 14, 0, 2);
+        put(SPRITE + 8, 420 - 79 * side, 2);
+        put(SPRITE + 12, 0, 1); put(SPRITE + 13, costume ? 160 : 124, 1);
+        put(SPRITE + 16, 79, 2);
+        denied(&cpu, 0x80093F6C); /* Gas-O latch cannot enable Frida. */
+        loader(alt_offset); read_entry(entry); loader(stock_offset);
+        b1hud_sprite_hook(&cpu, 0x80093F6C);
+        assert(writes == 5 && psx_mod_read_half(SPRITE + 8) == 420 - 67 * side);
+        assert(psx_mod_read_byte(SPRITE + 12) == 128 && psx_mod_read_byte(SPRITE + 13) == 244);
+        assert(psx_mod_read_half(SPRITE + 16) == 67 && psx_mod_read_half(SPRITE + 18) == 7);
     }
     for (unsigned kind = 0; kind < 18; ++kind) {
         struct CPUState cpu = fixture(argv[1], 0, 0);
