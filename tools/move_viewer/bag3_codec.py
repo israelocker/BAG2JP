@@ -529,7 +529,13 @@ def parse_mdl(data: bytes) -> Bag3Model:
 
 
 def parse_anm(data: bytes) -> Bag3Animation:
-    """Decode a BAG3 ``ANM\\x00`` animation file (8-byte <3hH keyframes: x, y, z, frame)."""
+    """Decode a BAG3 ``ANM\\x00`` animation file.
+
+    Verified binary layout:
+      - offs[0]..offs[1] (8-byte units from body_off): rotation keys `<4H` = (rx_u16, ry_u16, rz_u16, frame)
+        where angles are centered at 0x8000: signed = u16 - 0x8000 (angle_rad = signed * 2*pi / 65536).
+      - offs[2]..offs[3] (8-byte units from body_off): translation keys `<4f` = (tx, ty, tz, frame_float) (16 bytes each).
+    """
     if len(data) < 0x28 or data[:4] != ANM_MAGIC:
         raise ValueError(f"not an ANM\\x00 animation: {data[:4]!r}")
     body_off = struct.unpack_from("<I", data, 0x10)[0]
@@ -542,18 +548,26 @@ def parse_anm(data: bytes) -> Bag3Animation:
         offs = rec[:6]
         bone_id = rec[6]
 
-        def _read_keys(start_u: int, end_u: int) -> np.ndarray:
-            s_byte = body_off + start_u * 8
-            e_byte = min(body_end, body_off + end_u * 8)
-            cnt = max(0, (e_byte - s_byte) // 8)
-            if cnt == 0:
-                return np.zeros((0, 4), dtype=np.int32)
-            rows = [struct.unpack_from("<3hH", data, s_byte + k * 8) for k in range(cnt)]
-            return np.array(rows, dtype=np.int32)
+        # offs[0]..offs[1]: rotation keyframes (8 bytes each: <4H, centered at 0x8000)
+        rs_byte = body_off + offs[0] * 8
+        re_byte = min(body_end, body_off + offs[1] * 8)
+        r_cnt = max(0, (re_byte - rs_byte) // 8)
+        if r_cnt > 0:
+            r_raw = np.frombuffer(data, dtype="<u2", count=r_cnt * 4, offset=rs_byte).reshape(r_cnt, 4).astype(np.int32)
+            r_raw[:, :3] -= 0x8000
+            rot_keys = r_raw
+        else:
+            rot_keys = np.zeros((0, 4), dtype=np.int32)
 
-        # offs[0]..offs[1]: rotation keyframes; offs[2]..offs[3]: translation keyframes
-        rot_keys = _read_keys(offs[0], offs[1])
-        pos_keys = _read_keys(offs[2], offs[3])
+        # offs[2]..offs[3]: translation keyframes (16 bytes each: <4f)
+        ps_byte = body_off + offs[2] * 8
+        pe_byte = min(body_end, body_off + offs[3] * 8)
+        p_cnt = max(0, (pe_byte - ps_byte) // 16)
+        if p_cnt > 0:
+            pos_keys = np.frombuffer(data, dtype="<f4", count=p_cnt * 4, offset=ps_byte).reshape(p_cnt, 4).copy()
+        else:
+            pos_keys = np.zeros((0, 4), dtype=np.float32)
+
         tracks.append(Bag3AnimTrack(bone_id=bone_id, rot_keys=rot_keys, pos_keys=pos_keys))
 
     return Bag3Animation(frame_count=frame_count, tracks=tuple(tracks))

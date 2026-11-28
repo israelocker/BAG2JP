@@ -217,27 +217,22 @@ def convert_bag3_model_to_bag2(
     num_pages: int = 3,
     max_clut: int = 1,
     tex_height: int = 768,
-) -> tuple[bytes, dict[str, int]]:
+    anm_bone_pairs: list[tuple[int, int]] | None = None,
+) -> tuple[bytes, dict[str, Any]]:
     """Convert a decoded Bag3Model into a BAG2 ``model.bin`` byte buffer."""
-    # Compute world pose of each BAG3 bone in rest pose and bake into rigid root-relative nodes
-    # (initial pilot: 1 root node + N submesh child nodes in BAG2 coordinate space).
     def local_mat(b: bag3_codec.Bag3Bone) -> np.ndarray:
         f = b.matrix.flatten()
         rx, ry, rz = float(f[4]), float(f[5]), float(f[6])
         sx, sy, sz = float(f[8]), float(f[9]), float(f[10])
         tx, ty, tz = float(f[12]), float(f[13]), float(f[14])
-        cx, sx_ = math.cos(rx), math.sin(rx)
-        cy, sy_ = math.cos(ry), math.sin(ry)
-        cz, sz_ = math.cos(rz), math.sin(rz)
-        Rx = np.array([[1, 0, 0], [0, cx, -sx_], [0, sx_, cx]], dtype=np.float32)
-        Ry = np.array([[cy, 0, sy_], [0, 1, 0], [-sy_, 0, cy]], dtype=np.float32)
-        Rz = np.array([[cz, -sz_, 0], [sz_, cz, 0], [0, 0, 1]], dtype=np.float32)
+        R = bag3_anim_encode.euler_zyx_matrix(rx, ry, rz).astype(np.float32)
         M = np.eye(4, dtype=np.float32)
-        M[:3, :3] = Rz @ Ry @ Rx @ np.diag([sx, sy, sz]).astype(np.float32)
+        M[:3, :3] = R @ np.diag([sx, sy, sz]).astype(np.float32)
         M[:3, 3] = [tx, ty, tz]
         return M
 
     world: dict[int, np.ndarray] = {}
+    world_rot: dict[int, np.ndarray] = {}
 
     def get_world(idx: int) -> np.ndarray:
         if idx in world:
@@ -249,9 +244,24 @@ def convert_bag3_model_to_bag2(
         world[idx] = m
         return m
 
-    primary = bag3_anim_encode.BAG3_PRIMARY_BONES
-    primary_set = set(primary)
-    primary_to_node = {bid: idx for idx, bid in enumerate(primary)}
+    def get_world_rot(idx: int) -> np.ndarray:
+        if idx in world_rot:
+            return world_rot[idx]
+        b = mdl.bones[idx]
+        f = b.matrix.flatten()
+        r = bag3_anim_encode.euler_zyx_matrix(float(f[4]), float(f[5]), float(f[6]))
+        if 0 <= b.parent < len(mdl.bones) and b.parent != idx:
+            r = get_world_rot(b.parent) @ r
+        world_rot[idx] = r
+        return r
+
+    if anm_bone_pairs is None:
+        primary_mdl = [b for b in bag3_anim_encode.BAG3_PRIMARY_BONES if 0 <= b < len(mdl.bones)]
+        if not primary_mdl:
+            primary_mdl = [0]
+    else:
+        primary_mdl = [mdl_bid for _anm_id, mdl_bid in anm_bone_pairs]
+    primary_to_node = {bid: idx for idx, bid in enumerate(primary_mdl)}
 
     def nearest_primary_node(bid: int) -> int:
         cur = bid
@@ -266,11 +276,13 @@ def convert_bag3_model_to_bag2(
             cur = p
         return 0
 
-    # World rest positions of the 19 primary bones
+    # World rest positions and pure rotations of all animated bones
     primary_world_pos: list[np.ndarray] = []
     primary_parent_node: list[int] = []
-    for idx, bid in enumerate(primary):
+    rest_world_rots: dict[int, np.ndarray] = {}
+    for idx, bid in enumerate(primary_mdl):
         wpos = get_world(bid)[:3, 3] if 0 <= bid < len(mdl.bones) else np.zeros(3, dtype=np.float32)
+        rest_world_rots[bid] = get_world_rot(bid) if 0 <= bid < len(mdl.bones) else np.eye(3, dtype=np.float64)
         primary_world_pos.append(wpos)
         if idx == 0:
             primary_parent_node.append(NO_LINK)
@@ -279,8 +291,9 @@ def convert_bag3_model_to_bag2(
             p_node = nearest_primary_node(p_bid)
             primary_parent_node.append(p_node if p_node != idx else 0)
 
-    # Group submeshes by their nearest primary bone node (0..18)
-    submeshes_by_bone: list[list[bytes]] = [[] for _ in range(len(primary))]
+    # Group submeshes by per-triangle actual bone owner (0..n_bones-1)
+    n_bones = len(primary_mdl)
+    submeshes_by_bone: list[list[bytes]] = [[] for _ in range(n_bones)]
     total_verts = 0
     total_tris = 0
     next_color_base = 0
@@ -289,9 +302,10 @@ def convert_bag3_model_to_bag2(
             continue
         # Transform each rigid vertex by its own bone matrix (per SLPM_620.29 0x00232030)
         wp_all = np.zeros_like(c.vertices)
+        v_bone_all = c.vertex_bone_ids.copy()
         rigid_n = min(len(c.vertices), c.blend_start)
         if rigid_n > 0:
-            rigid_bids = c.vertex_bone_ids[:rigid_n]
+            rigid_bids = v_bone_all[:rigid_n]
             for bid in np.unique(rigid_bids):
                 mask = rigid_bids == bid
                 m = get_world(int(bid)) if 0 <= int(bid) < len(mdl.bones) else np.eye(4, dtype=np.float32)
@@ -311,6 +325,8 @@ def convert_bag3_model_to_bag2(
                         w_sum += w
                 if w_sum > 0.0:
                     wp_all[dst] = acc / w_sum if abs(w_sum - 1.0) > 1e-3 else acc
+                if src_ids and 0 <= src_ids[0] < dst:
+                    v_bone_all[dst] = v_bone_all[src_ids[0]]
         else:
             for bi in range(len(c.blend_indices)):
                 dst = rigid_n + bi
@@ -320,11 +336,8 @@ def convert_bag3_model_to_bag2(
                 valid = [int(i) for i in idxs if 0 <= int(i) < dst]
                 if valid:
                     wp_all[dst] = wp_all[valid].mean(axis=0)
-        c_baked = bag3_codec.Bag3Chunk(
-            c.index, c.bone_index, c.bone_indices, c.vertex_bone_ids,
-            wp_all, c.blend_start, c.blend_indices,
-            c.normals, c.colors, c.triangles, c.tri_uvs, c.clut_row, c.tri_cluts,
-        )
+                    v_bone_all[dst] = v_bone_all[valid[0]]
+
         has_uv = bool(np.any(c.tri_uvs != 0.0))
         flat_rgb = None
         if not has_uv:
@@ -332,26 +345,52 @@ def convert_bag3_model_to_bag2(
                 flat_rgb = (int(c.colors[0, 0]), int(c.colors[0, 1]), int(c.colors[0, 2]))
             else:
                 flat_rgb = (180, 180, 180)
-        owner_node = nearest_primary_node(c.bone_index)
-        origin = primary_world_pos[owner_node]
-        for wp, tris, uvs, sub_cluts in _split_chunk_submeshes(c_baked):
-            local_wp = (wp - origin[None, :]) * BAG2_WORLD_SCALE
-            submeshes_by_bone[owner_node].append(
-                _pack_mesh_bag2(
-                    local_wp, tris, uvs,
-                    clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut,
-                    flat_rgb=flat_rgb,
-                    color_base=next_color_base,
-                    tri_cluts=sub_cluts,
-                    tex_height=tex_height,
-                )
-            )
-            next_color_base += 1
-            total_verts += len(local_wp)
-            total_tris += len(tris)
 
-    # Build articulated tree: nodes 0..18 are primary bones; nodes 19..N-1 are child submeshes
-    n_bones = len(primary)
+        # Assign each triangle to its primary bone (majority bone of its 3 vertices)
+        tri_owners = np.empty(len(c.triangles), dtype=np.int32)
+        for ti in range(len(c.triangles)):
+            v0, v1, v2 = int(c.triangles[ti, 0]), int(c.triangles[ti, 1]), int(c.triangles[ti, 2])
+            b0 = nearest_primary_node(int(v_bone_all[v0]))
+            b1 = nearest_primary_node(int(v_bone_all[v1]))
+            b2 = nearest_primary_node(int(v_bone_all[v2]))
+            if b1 == b2:
+                tri_owners[ti] = b1
+            else:
+                tri_owners[ti] = b0
+
+        for owner_node in np.unique(tri_owners):
+            owner_i = int(owner_node)
+            tmask = tri_owners == owner_i
+            sub_tris = c.triangles[tmask]
+            sub_uvs = c.tri_uvs[tmask]
+            sub_cluts = c.tri_cluts[tmask] if c.tri_cluts is not None else None
+            # Compact unique vertices for this bone group
+            uniq_v, inv = np.unique(sub_tris.reshape(-1), return_inverse=True)
+            compact_wp = wp_all[uniq_v]
+            compact_tris = inv.reshape(-1, 3).astype(np.int32)
+            c_sub = bag3_codec.Bag3Chunk(
+                c.index, c.bone_index, c.bone_indices, v_bone_all[uniq_v],
+                compact_wp, len(compact_wp), np.zeros((0, 4), dtype=np.int32),
+                c.normals, c.colors, compact_tris, sub_uvs, c.clut_row, sub_cluts,
+            )
+            origin = primary_world_pos[owner_i]
+            for wp, tris, uvs, batch_cluts in _split_chunk_submeshes(c_sub):
+                local_wp = (wp - origin[None, :]) * BAG2_WORLD_SCALE
+                submeshes_by_bone[owner_i].append(
+                    _pack_mesh_bag2(
+                        local_wp, tris, uvs,
+                        clut_row=c.clut_row, num_pages=num_pages, max_clut=max_clut,
+                        flat_rgb=flat_rgb,
+                        color_base=next_color_base,
+                        tri_cluts=batch_cluts,
+                        tex_height=tex_height,
+                    )
+                )
+                next_color_base += 1
+                total_verts += len(local_wp)
+                total_tris += len(tris)
+
+    # Build articulated tree: nodes 0..n_bones-1 are animated bones; nodes n_bones..N-1 are child submeshes
     mesh_payloads: list[bytes | None] = [None] * n_bones
     node_parents: list[int] = list(primary_parent_node)
     node_trans: list[tuple[int, int, int]] = []
@@ -410,7 +449,17 @@ def convert_bag3_model_to_bag2(
     # Self-audit: must parse cleanly with BAG2 model_codec.parse_model
     parsed = model_codec.parse_model(model_bytes)
     assert len(parsed.nodes) == node_count
-    return model_bytes, {"node_count": node_count, "verts": total_verts, "tris": total_tris}
+    # Exact DFS slot_map matching pose.pose_model's matrix_index = {n: i for i, n in enumerate(model.walk())}
+    dfs_slot_map = [nid if nid < n_bones else 255 for nid in parsed.walk()]
+    return model_bytes, {
+        "node_count": node_count,
+        "verts": total_verts,
+        "tris": total_tris,
+        "bone_count": n_bones,
+        "slot_map": dfs_slot_map,
+        "rest_world_rots": rest_world_rots,
+        "primary_parent_node": primary_parent_node,
+    }
 
 
 def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: int, ref_bank: bytes) -> dict[str, Any]:
@@ -421,18 +470,38 @@ def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: in
     mdl = bag3_codec.parse_mdl(mdl_raw)
     pom = bag3_codec.parse_pom(pom_raw)
     tim_pages = pom_to_tim_pages(pom)
-    model_b2, stats = convert_bag3_model_to_bag2(mdl, num_pages=len(tim_pages), max_clut=len(pom.cluts), tex_height=pom.height)
+
+    anm_dir = src_dir / "anims"
+    anm_files = sorted(anm_dir.glob("*.anm")) if anm_dir.is_dir() else []
+    anm_bone_pairs: list[tuple[int, int]] | None = None
+    if anm_files:
+        anm0 = bag3_codec.parse_anm(anm_files[0].read_bytes())
+        anm_bone_pairs = bag3_anim_encode.match_anm_to_mdl(mdl, anm0)
+
+    model_b2, build_info = convert_bag3_model_to_bag2(
+        mdl,
+        num_pages=len(tim_pages),
+        max_clut=len(pom.cluts),
+        tex_height=pom.height,
+        anm_bone_pairs=anm_bone_pairs,
+    )
     for t_bytes in tim_pages:
         model_codec.parse_tim(t_bytes)
 
     dest = viewer_work / "bag3_characters" / team / f"dancer_{dancer_idx}"
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "model.bin").write_bytes(model_b2)
-    anm_dir = src_dir / "anims"
-    if anm_dir.is_dir() and any(anm_dir.glob("*.anm")):
+    if anm_files:
         import animlib as _animlib
         ref_blob = _animlib.anim_list(ref_bank)[71]
-        motions_bytes, anm_slot_map = bag3_anim_encode.build_bag3_motion_bank(anm_dir, ref_blob)
+        motions_bytes, anm_slot_map = bag3_anim_encode.build_bag3_motion_bank(
+            anm_dir,
+            ref_blob,
+            anm_bone_pairs=anm_bone_pairs,
+            rest_world_rots=build_info["rest_world_rots"],
+            mdl_parent_of_node=build_info["primary_parent_node"],
+            world_scale=BAG2_WORLD_SCALE,
+        )
     else:
         motions_bytes, anm_slot_map = ref_bank, {}
     (dest / "motions_bag2.bin").write_bytes(motions_bytes)
@@ -442,8 +511,13 @@ def convert_dancer(bag3_work: Path, viewer_work: Path, team: str, dancer_idx: in
         (dest / fname).write_bytes(tb)
         tex_files.append(fname)
 
-    # Articulated 19-bone slot_map (primary bones 0..18 mapped to motion tracks 0..18)
-    slot_map = list(range(len(bag3_anim_encode.BAG3_PRIMARY_BONES))) + [255] * (30 - len(bag3_anim_encode.BAG3_PRIMARY_BONES))
+    slot_map = build_info["slot_map"]
+    stats = {
+        "node_count": build_info["node_count"],
+        "verts": build_info["verts"],
+        "tris": build_info["tris"],
+        "bone_count": build_info["bone_count"],
+    }
     dancer_names = BAG3_DANCER_NAMES.get(team)
     dancer_name = dancer_names[dancer_idx] if dancer_names and 0 <= dancer_idx < len(dancer_names) else f"{team.upper()} #{dancer_idx + 1}"
     meta = {
