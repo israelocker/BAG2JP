@@ -1,8 +1,41 @@
 ---
 summary: Move viewer/editor (tools/move_viewer) state, motion reassignment and growth packages, evidence and limits.
-updated: 2026-11-25
+updated: 2026-11-27
 ---
 # Move viewer / editor
+
+## 2026-11-27 — Fidelidad 1:1 y esqueletos sincronizados de 49 huesos para los 32 personajes de BAG3 (solo visor)
+
+- **Alcance:** exclusivamente `tools/move_viewer/{bag3_codec.py,bag3_anim_encode.py,bag3_to_bag2.py,app.py,tests/test_bag3_pipeline.py}` y paquetes offline `_work/move-viewer/bag3_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin`.
+- **Evidencia Ghidra (`SLPM_620.29`, proyecto headless `_work/bag3/ghidra/BAG3.gpr`) y binarios `MDL\0` / `POM\0` / `ANM\0`:**
+  - **Geometría real (`FUN_00232030`):** los strips Gouraud/flat reales residen en `offs[8]..offs[9]` (`*(base + 0x88)`), mientras `offs[10]..offs[11]` (`col=(40,40,40)`, huesos `75..91`) es el volumen de sombra/silueta; chunks mixtos emiten ambos (`FT3` + `F3`), con `color_base` único por submesh y doble cara (paridad con PS2 GS sin backface culling).
+  - **Subdivisión Loop PS2 VU0 (`FUN_00232030` líneas 457–620 + tabla `0x0028f290..0x0028f3c0`):** implementados los 5 lazos exactos (4-vert `[3/8,3/8,1/8,1/8]`, 3-vert `[7/16,7/16,1/8]` y `[1/8,1/8,3/4]`, 2-vert `[1/2,1/2]` y 5.º lazo de longitud variable `N=2..17` con avance `((N*4+0x13) & ~0xF)`).
+  - **Texturas `POM\0` y UVs PS2 GS:** cabecera `0x00..0x30` (`h` en `+0x04`, `w` en `+0x08` -> `256×768`), CLUTs RGBA32 desde `0x30` (`n_extra_cluts + 1`), píxeles inmediatamente después (`pix_off = 0x30 + clut_count * 64`) seguidos por la tabla de nombres `.act`, CLUT por triángulo (`w[3] >> 16`), transparencia TIM `0x0000` (`alpha < 16`) y escalado `v * tex_h_pow2` (`TH = 1024` para `768` px, `v_max = 0.7490`).
+  - **Esqueletos y animaciones `ANM\0`:** rotaciones `<4H` centradas en `0x8000`, traslaciones `<4f` de 16 B, emparejamiento top-down `match_anm_to_mdl` de los ~49 huesos canónicos por personaje, conjugación de pose en reposo `M_i(t) = Q_p @ R_i(t) @ Q_i^T` con continuidad Euler `Rz @ Ry @ Rx`, propiedad de hueso por triángulo y `slot_map` generado sobre `parsed.walk()` (DFS).
+  - **Nombres oficiales:** los 32 bailarines muestran sus nombres propios de *Dance Summit 2001* (`BAG3_DANCER_NAMES` en `bag3_to_bag2.py` y `BAG3_CHARACTERS` en `app.py`).
+- **Verificación y Goldfish:** **32/32 bailarines regenerados**, `test_bag3_pipeline` + `test_bag1_roster` **10/10 PASS**, `app.py --smoke` y `-m tools.move_viewer.app --smoke` OK; capturas visuales verificadas en `_work/bag3/bag3_8teams_1to1.png`, `_work/bag3/sahara_suzuki_wait_anim.png` y `_work/bag3/bag3_8teams_wait_f20.png`. Checkpoints locales: `41c21d4`, `da4f33f`, `b5b4ca4`. Revisión fría Goldfish: **`SIN HALLAZGOS BLOQUEANTES`** (0 P0, 0 P1; solo 7 sugerencias P2 de endurecimiento ante binarios truncados/sintéticos). *Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.*
+
+## 2026-11-27 — 32 personajes de BAG3 (*Dance Summit 2001*, PS2) convertidos a formato BAG2 solo en el visor (Fases 0–5)
+
+- **Alcance:** exclusivamente `tools/move_viewer/`, `config/project.toml` (`paths.bag3_work`), `config/project.local.toml` (`inputs.bag3_disc`) y artefactos offline en `_work/bag3/` y `_work/move-viewer/bag3_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin`.
+- **Implementación:**
+  - `tools/move_viewer/bag3_extract.py`: extrae `SLPM_620.29` y los 8 equipos `DFS/T_*.DFS` (`afri`, `break`, `capo`, `disco`, `hipm`, `hipw`, `house`, `jazz` — 32 bailarines con 47 `.anm` cada uno) e inventaria SHA-256 en `_work/bag3/inventory.json`.
+  - `tools/move_viewer/bag3_codec.py`: decodificadores `parse_pom` (4-bit lineal + CLUTs RGBA32) y `parse_mdl` (huesos 80 B TRS + chunks rígidos por hueso con tiras texturizadas `<4H2f` y tabla de longitudes `u32` en `offs[7]..offs[9]`, más tiras planas `0x42xx`).
+  - `tools/move_viewer/bag3_to_bag2.py`: convierte los 32 bailarines a formato binario BAG2 (`model.bin` con sub-mallas `<= 250` vértices y `FT3`, 3 páginas `tex_0..2.tim` 4-bit 256×256, `motions_bag2.bin` y `meta.json` con `viewer_only: true`).
+  - `tools/move_viewer/bank_source.py` + `app.py`: `bag3_viewer_source`, nodo superior **BAG3** (32 personajes), selector `Traje / Versión` y guard *fail-closed* estructural (`viewer_only=True` + bloqueo de `bag3_characters` en `generate_mod`).
+- **Verificación y Goldfish:** `test_bag3_pipeline` + `test_bag1_roster` **10/10 PASS**, `app.py --smoke` OK, hojas de contacto renderizadas en `_work/move-viewer/bag3-tbreak-sheet.png`, `bag3-faseA-tbreak.png`, `bag3-faseB-tbreak.png`, `bag3-tbreak-anim-sheet.png` y `bag3-all-sheet.png`. Revisión fría Goldfish: **SIN HALLAZGOS BLOQUEANTES**; P2 menores endurecidos en Fase F (`[a-z0-9_]+` en `bag3_viewer_source`, validación de cotas en `parse_pom`/`parse_mdl`/`extract_team`, `struct.error` en `bag3_character_source` y `skipTest` en `test_bag3_pipeline.py`).
+- **Fidelidad completada (Fases A–F):** decodificador multi-hueso VU0 (`0x00232030`) + vértices mezclados `<4I` (`0x0023250c`) + tiras texturizadas `<2f2I` (`0x00233c48`) + tiras sin textura `(*s1)&0x7F` (`0x002341d8`, separación `F3`/`FT3` evitando que el outline cel-shading tape las texturas), decodificador `parse_anm` (`ANM\x00`), codificador `bag3_anim_encode.py` (47 `.anm` → `motions_bag2.bin` de 101 slots mapeados a roles BAG2) y esqueleto articulado de 19 huesos reconstruido para los **32/32 bailarines**. Límite residual conocido: los bloques sin textura quedan en gris neutro mientras se localiza el parcheador de CLUTs `POM\x00` en VRAM.
+
+## 2026-11-27 — 14 personajes de BAG1 (traje A y traje B) remapeados a formato BAG2 solo en el visor
+
+- **Alcance:** exclusivamente `tools/move_viewer/` y preparación offline en `_work/move-viewer/bag1_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin` de runtime.
+- **Implementación:**
+  - `tools/move_viewer/bag1_roster.py`: inventario 14/14 (traje A `PLAYER1E`/`PLAYER2` y traje B `PLAYER3E`/`PLAYER4` desde `inputs.bag1_usa_extraction`) guardado en `_work/move-viewer/bag1-roster-inventory.json`.
+  - `tools/move_viewer/slot_map.py`: `derive_bag1_slot_map` (emulación MIPS del escritor nativo BAG1 en `player + 0x36B4`), verificado 28/28 contra `heat`, `frida`, `strike` y `gas_o`.
+  - `tools/move_viewer/bag1_prepare.py`: prepara los 28 paquetes en formato BAG2 (`model.bin`, `motions_bag2.bin` 101 slots, `choreography_a.bin` Fever 3 slots, `tex_*.tim`, `meta.json` con `viewer_only: true`).
+  - `tools/move_viewer/bank_source.py`, `swap_mod.py`, `app.py`: carga genérica (`bag1_viewer_source`/`bag1_viewer_fever`), 28 entradas en `BAG1_CHARACTERS` (manteniendo `inputs.bag1_alt_payload` para Heat/Strike/Gas-O traje A) y guard *fail-closed* estructural (`viewer_only=True` + ruta `bag1_characters`) en `generate_mod`.
+- **Revisión fría Goldfish:** detectó 4 P1 (`HIRO` con `char_id=3` en vez de `8`, `FEVER3+` sin comprobar límite de slots, fallback de coreografía para `gas_o:b`/`robo_z`, guard basado en texto en vez de `viewer_only` estructural) y P2 de validación en `parse_bag1_key`. Todos los P1 y los P2 clave fueron corregidos y cubiertos con regresiones. Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+- **Verificación:** `tools.move_viewer.tests.test_bag1_roster` **6/6 PASS**; `app.py --smoke` OK; hojas de contacto renderizadas y revisadas (`_work/move-viewer/bag1-all-a-sheet.png` y `bag1-all-b-sheet.png`, corrigiendo intercambio inicial de etiquetas `PET_`=`COLUMBO` / `SHOP`=`BURGER DOG`).
 
 ## 2026-11-25 — Toma grabada `viewer-e-online-precolour-n` ACEPTADA (`GTV1` + `PHV2`, 0 stalls)
 
