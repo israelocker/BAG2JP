@@ -1,0 +1,46 @@
+{
+  "schema": 2,
+  "character": "frida",
+  "display_name": "Frida",
+  "source_character_id": 2,
+  "target_character_id": 2,
+  "target_display_name": "Comet",
+  "source_layout": {
+    "costume_a": {"pack_directory": "PLAYER1E", "pack_number": 1, "model_directory": "PLAYER2", "model_number": 2},
+    "costume_b": {"pack_directory": "PLAYER3E", "pack_number": 3, "model_directory": "PLAYER4", "model_number": 4},
+    "side_suffixes": {"p1": "A", "p2": "B"},
+    "regions": {
+      "usa": {"pack_directories": {"costume_a": "PLAYER1E", "costume_b": "PLAYER3E"}},
+      "jp": {"pack_directories": {"costume_a": "PLAYER1", "costume_b": "PLAYER3"}}
+    },
+    "evidence": "Owner selected Comet (id=2, Frida's sister) as target BAG2 slot on 2026-11-25. Files P_FRIEA1..4 / P_FRIEB1..4 verified in both full disc extractions (_work/bag1_disc_full and _work/bag1jp_disc_full)."
+  },
+  "target_entries": {
+    "packs_a": [57, 58],
+    "packs_b": [129, 130],
+    "models_a": [93, 94],
+    "models_b": [165, 166],
+    "stage": 199,
+    "evidence": "Ghidra SLPM_862.19 tables 0x80055180/0x80055258/0x80055360 index 2 (2026-11-25): packs_a 0x39/0x3a (57/58), models_a 0x5d/0x5e (93/94), stage 0xc7 (199)."
+  },
+  "stage": "inventory",
+  "exception_assessment": "pending",
+  "source_animation_list": "_work/character_inventory/frida/001.bin",
+  "game_catalog": "tools/bag1import/contracts/bag1-usa-bag2jp.roles.json",
+  "capabilities": {
+    "costumes": true,
+    "versions": ["bag2", "bag1-usa", "bag1-jp"],
+    "fever": ["solo"],
+    "stage": true,
+    "song": true,
+    "ending": true
+  },
+  "exceptions": [
+    {
+      "id": "region-variants",
+      "character": "frida",
+      "status": "pending",
+      "reason": "Owner rule 2026-11-06: offer USA and JP variants. Model differs by 508 bytes between USA (54524 B) and JP (55032 B); packs differ in members 1..5; motion bank is byte-identical."
+    }
+  ]
+}

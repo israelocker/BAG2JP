@@ -1,0 +1,1811 @@
+{
+  "schema": 1,
+  "character": "frida",
+  "source_character_id": 2,
+  "target_character_id": 2,
+  "source_animation_list": "_work/character_inventory/frida/001.bin",
+  "generated_from": "reqmap.py + animlib.py + bag1-usa-bag2jp.roles.json",
+  "mapped_bag2_slots": 66,
+  "entries": [
+    {
+      "request": 0,
+      "role": "NEUTRAL",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 1,
+      "role": "A",
+      "bag1_slot": 1,
+      "bag2_slot": 6,
+      "bag1_frames": 60,
+      "status": "mapped"
+    },
+    {
+      "request": 2,
+      "role": "B",
+      "bag1_slot": 2,
+      "bag2_slot": 11,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 3,
+      "role": "C",
+      "bag1_slot": 3,
+      "bag2_slot": 21,
+      "bag1_frames": 80,
+      "status": "mapped"
+    },
+    {
+      "request": 4,
+      "role": "D",
+      "bag1_slot": 4,
+      "bag2_slot": 53,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 5,
+      "role": "E",
+      "bag1_slot": 5,
+      "bag2_slot": 5,
+      "bag1_frames": 82,
+      "status": "mapped"
+    },
+    {
+      "request": 6,
+      "role": "F",
+      "bag1_slot": 7,
+      "bag2_slot": 10,
+      "bag1_frames": 81,
+      "status": "mapped"
+    },
+    {
+      "request": 7,
+      "role": "G",
+      "bag1_slot": 8,
+      "bag2_slot": 19,
+      "bag1_frames": 80,
+      "status": "mapped"
+    },
+    {
+      "request": 8,
+      "role": "H",
+      "bag1_slot": 9,
+      "bag2_slot": 26,
+      "bag1_frames": 81,
+      "status": "mapped"
+    },
+    {
+      "request": 9,
+      "role": "I",
+      "bag1_slot": 11,
+      "bag2_slot": 36,
+      "bag1_frames": 83,
+      "status": "mapped"
+    },
+    {
+      "request": 10,
+      "role": "J",
+      "bag1_slot": 13,
+      "bag2_slot": 52,
+      "bag1_frames": 77,
+      "status": "mapped"
+    },
+    {
+      "request": 11,
+      "role": "K",
+      "bag1_slot": 14,
+      "bag2_slot": 4,
+      "bag1_frames": 84,
+      "status": "mapped"
+    },
+    {
+      "request": 12,
+      "role": "L",
+      "bag1_slot": 15,
+      "bag2_slot": 9,
+      "bag1_frames": 75,
+      "status": "mapped"
+    },
+    {
+      "request": 13,
+      "role": "M",
+      "bag1_slot": 17,
+      "bag2_slot": 17,
+      "bag1_frames": 81,
+      "status": "mapped"
+    },
+    {
+      "request": 14,
+      "role": "N",
+      "bag1_slot": 19,
+      "bag2_slot": 25,
+      "bag1_frames": 86,
+      "status": "mapped"
+    },
+    {
+      "request": 15,
+      "role": "O",
+      "bag1_slot": 21,
+      "bag2_slot": 34,
+      "bag1_frames": 82,
+      "status": "mapped"
+    },
+    {
+      "request": 16,
+      "role": "P",
+      "bag1_slot": 22,
+      "bag2_slot": 51,
+      "bag1_frames": 77,
+      "status": "mapped"
+    },
+    {
+      "request": 17,
+      "role": "Q",
+      "bag1_slot": 23,
+      "bag2_slot": 3,
+      "bag1_frames": 77,
+      "status": "mapped"
+    },
+    {
+      "request": 18,
+      "role": "R",
+      "bag1_slot": 25,
+      "bag2_slot": 8,
+      "bag1_frames": 79,
+      "status": "mapped"
+    },
+    {
+      "request": 19,
+      "role": "S",
+      "bag1_slot": 27,
+      "bag2_slot": 15,
+      "bag1_frames": 81,
+      "status": "mapped"
+    },
+    {
+      "request": 20,
+      "role": "T",
+      "bag1_slot": 29,
+      "bag2_slot": 24,
+      "bag1_frames": 88,
+      "status": "mapped"
+    },
+    {
+      "request": 21,
+      "role": "U",
+      "bag1_slot": 31,
+      "bag2_slot": 32,
+      "bag1_frames": 77,
+      "status": "mapped"
+    },
+    {
+      "request": 22,
+      "role": "V",
+      "bag1_slot": 32,
+      "bag2_slot": 50,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 23,
+      "role": "W",
+      "bag1_slot": 33,
+      "bag2_slot": 2,
+      "bag1_frames": 85,
+      "status": "mapped"
+    },
+    {
+      "request": 24,
+      "role": "X",
+      "bag1_slot": 35,
+      "bag2_slot": 7,
+      "bag1_frames": 75,
+      "status": "mapped"
+    },
+    {
+      "request": 25,
+      "role": "Y",
+      "bag1_slot": 37,
+      "bag2_slot": 13,
+      "bag1_frames": 80,
+      "status": "mapped"
+    },
+    {
+      "request": 26,
+      "role": "Z",
+      "bag1_slot": 39,
+      "bag2_slot": 23,
+      "bag1_frames": 78,
+      "status": "mapped"
+    },
+    {
+      "request": 27,
+      "role": "ZZ",
+      "bag1_slot": 41,
+      "bag2_slot": 30,
+      "bag1_frames": 80,
+      "status": "mapped"
+    },
+    {
+      "request": 28,
+      "role": "ZZZ",
+      "bag1_slot": 43,
+      "bag2_slot": 39,
+      "bag1_frames": 78,
+      "status": "mapped"
+    },
+    {
+      "request": 29,
+      "role": "FINISH1",
+      "bag1_slot": 44,
+      "bag2_slot": 45,
+      "bag1_frames": 153,
+      "status": "mapped"
+    },
+    {
+      "request": 30,
+      "role": "FINISH2",
+      "bag1_slot": 45,
+      "bag2_slot": 49,
+      "bag1_frames": 151,
+      "status": "mapped"
+    },
+    {
+      "request": 31,
+      "role": "FINISH3",
+      "bag1_slot": 46,
+      "bag2_slot": 12,
+      "bag1_frames": 145,
+      "status": "mapped"
+    },
+    {
+      "request": 32,
+      "role": "FINISH4",
+      "bag1_slot": 47,
+      "bag2_slot": 22,
+      "bag1_frames": 162,
+      "status": "mapped"
+    },
+    {
+      "request": 33,
+      "role": "FINISH5",
+      "bag1_slot": 48,
+      "bag2_slot": 28,
+      "bag1_frames": 162,
+      "status": "mapped"
+    },
+    {
+      "request": 34,
+      "role": "FINISH6",
+      "bag1_slot": 49,
+      "bag2_slot": 38,
+      "bag1_frames": 162,
+      "status": "mapped"
+    },
+    {
+      "request": 35,
+      "role": "FINISH7",
+      "bag1_slot": 50,
+      "bag2_slot": 43,
+      "bag1_frames": 159,
+      "status": "mapped"
+    },
+    {
+      "request": 36,
+      "role": "req_36",
+      "bag1_slot": null,
+      "bag2_slot": 48,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 37,
+      "role": "req_37",
+      "bag1_slot": null,
+      "bag2_slot": 27,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 38,
+      "role": "req_38",
+      "bag1_slot": null,
+      "bag2_slot": 37,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 39,
+      "role": "req_39",
+      "bag1_slot": null,
+      "bag2_slot": 41,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 40,
+      "role": "req_40",
+      "bag1_slot": null,
+      "bag2_slot": 47,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 41,
+      "role": "req_41",
+      "bag1_slot": null,
+      "bag2_slot": 40,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 42,
+      "role": "req_42",
+      "bag1_slot": null,
+      "bag2_slot": 46,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 43,
+      "role": "req_43",
+      "bag1_slot": null,
+      "bag2_slot": 44,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 44,
+      "role": "req_44",
+      "bag1_slot": null,
+      "bag2_slot": 39,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 46,
+      "role": "req_46",
+      "bag1_slot": null,
+      "bag2_slot": 41,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 47,
+      "role": "req_47",
+      "bag1_slot": null,
+      "bag2_slot": 42,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 48,
+      "role": "req_48",
+      "bag1_slot": null,
+      "bag2_slot": 38,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 50,
+      "role": "SOLO_4_A",
+      "bag1_slot": 51,
+      "bag2_slot": 54,
+      "bag1_frames": 82,
+      "status": "mapped"
+    },
+    {
+      "request": 51,
+      "role": "SOLO_8_A",
+      "bag1_slot": 54,
+      "bag2_slot": 55,
+      "bag1_frames": 129,
+      "status": "mapped"
+    },
+    {
+      "request": 52,
+      "role": "SOLO_16_A",
+      "bag1_slot": 57,
+      "bag2_slot": 56,
+      "bag1_frames": 214,
+      "status": "mapped"
+    },
+    {
+      "request": 60,
+      "role": "SOLO_4_B",
+      "bag1_slot": 52,
+      "bag2_slot": 57,
+      "bag1_frames": 75,
+      "status": "mapped"
+    },
+    {
+      "request": 61,
+      "role": "SOLO_8_B",
+      "bag1_slot": 55,
+      "bag2_slot": 58,
+      "bag1_frames": 137,
+      "status": "mapped"
+    },
+    {
+      "request": 62,
+      "role": "SOLO_16_B",
+      "bag1_slot": 58,
+      "bag2_slot": 59,
+      "bag1_frames": 250,
+      "status": "mapped"
+    },
+    {
+      "request": 63,
+      "role": "req_63",
+      "bag1_slot": null,
+      "bag2_slot": 60,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 64,
+      "role": "req_64",
+      "bag1_slot": null,
+      "bag2_slot": 61,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 65,
+      "role": "req_65",
+      "bag1_slot": null,
+      "bag2_slot": 62,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 70,
+      "role": "SOLO_4_C",
+      "bag1_slot": 53,
+      "bag2_slot": 63,
+      "bag1_frames": 81,
+      "status": "mapped"
+    },
+    {
+      "request": 71,
+      "role": "SOLO_8_C",
+      "bag1_slot": 56,
+      "bag2_slot": 64,
+      "bag1_frames": 161,
+      "status": "mapped"
+    },
+    {
+      "request": 72,
+      "role": "SOLO_16_C",
+      "bag1_slot": 59,
+      "bag2_slot": 65,
+      "bag1_frames": 323,
+      "status": "mapped"
+    },
+    {
+      "request": 73,
+      "role": "req_73",
+      "bag1_slot": null,
+      "bag2_slot": 66,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 83,
+      "role": "req_83",
+      "bag1_slot": null,
+      "bag2_slot": 67,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 84,
+      "role": "req_84",
+      "bag1_slot": null,
+      "bag2_slot": 68,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 85,
+      "role": "req_85",
+      "bag1_slot": null,
+      "bag2_slot": 72,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 86,
+      "role": "req_86",
+      "bag1_slot": null,
+      "bag2_slot": 73,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 88,
+      "role": "req_88",
+      "bag1_slot": null,
+      "bag2_slot": 71,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 89,
+      "role": "req_89",
+      "bag1_slot": null,
+      "bag2_slot": 69,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 90,
+      "role": "req_90",
+      "bag1_slot": null,
+      "bag2_slot": 70,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 92,
+      "role": "req_92",
+      "bag1_slot": null,
+      "bag2_slot": 74,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 100,
+      "role": "WALK",
+      "bag1_slot": 61,
+      "bag2_slot": 255,
+      "bag1_frames": 38,
+      "status": "mapped"
+    },
+    {
+      "request": 101,
+      "role": "req_101",
+      "bag1_slot": 255,
+      "bag2_slot": 67,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 102,
+      "role": "req_102",
+      "bag1_slot": 255,
+      "bag2_slot": 68,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 103,
+      "role": "req_103",
+      "bag1_slot": 255,
+      "bag2_slot": 72,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 104,
+      "role": "req_104",
+      "bag1_slot": 255,
+      "bag2_slot": 73,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 105,
+      "role": "INDIVIDUAL",
+      "bag1_slot": 62,
+      "bag2_slot": 255,
+      "bag1_frames": 240,
+      "status": "mapped"
+    },
+    {
+      "request": 106,
+      "role": "WAIT",
+      "bag1_slot": 60,
+      "bag2_slot": 71,
+      "bag1_frames": 45,
+      "status": "mapped"
+    },
+    {
+      "request": 107,
+      "role": "req_107",
+      "bag1_slot": 255,
+      "bag2_slot": 69,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 108,
+      "role": "req_108",
+      "bag1_slot": 255,
+      "bag2_slot": 70,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 109,
+      "role": "req_109",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 110,
+      "role": "ATTACK1",
+      "bag1_slot": 63,
+      "bag2_slot": 74,
+      "bag1_frames": 106,
+      "status": "mapped"
+    },
+    {
+      "request": 111,
+      "role": "ATTACK2",
+      "bag1_slot": 64,
+      "bag2_slot": 255,
+      "bag1_frames": 65,
+      "status": "mapped"
+    },
+    {
+      "request": 112,
+      "role": "req_112",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 113,
+      "role": "req_113",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 114,
+      "role": "req_114",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 115,
+      "role": "req_115",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 116,
+      "role": "req_116",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 117,
+      "role": "req_117",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 118,
+      "role": "req_118",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 119,
+      "role": "req_119",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 120,
+      "role": "HIT1",
+      "bag1_slot": 66,
+      "bag2_slot": 255,
+      "bag1_frames": 20,
+      "status": "mapped"
+    },
+    {
+      "request": 121,
+      "role": "HIT2",
+      "bag1_slot": 67,
+      "bag2_slot": 255,
+      "bag1_frames": 36,
+      "status": "mapped"
+    },
+    {
+      "request": 122,
+      "role": "HIT3",
+      "bag1_slot": 68,
+      "bag2_slot": 255,
+      "bag1_frames": 51,
+      "status": "mapped"
+    },
+    {
+      "request": 123,
+      "role": "CAUGHT",
+      "bag1_slot": 70,
+      "bag2_slot": 78,
+      "bag1_frames": 2,
+      "status": "mapped"
+    },
+    {
+      "request": 124,
+      "role": "TIRED",
+      "bag1_slot": 69,
+      "bag2_slot": 79,
+      "bag1_frames": 34,
+      "status": "mapped"
+    },
+    {
+      "request": 125,
+      "role": "req_125",
+      "bag1_slot": 255,
+      "bag2_slot": 80,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 126,
+      "role": "req_126",
+      "bag1_slot": 255,
+      "bag2_slot": 81,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 127,
+      "role": "req_127",
+      "bag1_slot": 255,
+      "bag2_slot": 82,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 128,
+      "role": "req_128",
+      "bag1_slot": 255,
+      "bag2_slot": 83,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 129,
+      "role": "req_129",
+      "bag1_slot": 255,
+      "bag2_slot": 84,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 130,
+      "role": "req_130",
+      "bag1_slot": 71,
+      "bag2_slot": 85,
+      "bag1_frames": 44,
+      "status": "mapped"
+    },
+    {
+      "request": 131,
+      "role": "req_131",
+      "bag1_slot": 72,
+      "bag2_slot": 86,
+      "bag1_frames": 46,
+      "status": "mapped"
+    },
+    {
+      "request": 132,
+      "role": "req_132",
+      "bag1_slot": 73,
+      "bag2_slot": 87,
+      "bag1_frames": 44,
+      "status": "mapped"
+    },
+    {
+      "request": 133,
+      "role": "req_133",
+      "bag1_slot": 74,
+      "bag2_slot": 88,
+      "bag1_frames": 46,
+      "status": "mapped"
+    },
+    {
+      "request": 134,
+      "role": "req_134",
+      "bag1_slot": 75,
+      "bag2_slot": 89,
+      "bag1_frames": 44,
+      "status": "mapped"
+    },
+    {
+      "request": 135,
+      "role": "req_135",
+      "bag1_slot": 76,
+      "bag2_slot": 90,
+      "bag1_frames": 46,
+      "status": "mapped"
+    },
+    {
+      "request": 136,
+      "role": "req_136",
+      "bag1_slot": 255,
+      "bag2_slot": 91,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 137,
+      "role": "req_137",
+      "bag1_slot": 255,
+      "bag2_slot": 92,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 138,
+      "role": "req_138",
+      "bag1_slot": 255,
+      "bag2_slot": 93,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 139,
+      "role": "req_139",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 140,
+      "role": "WIN1",
+      "bag1_slot": 77,
+      "bag2_slot": 94,
+      "bag1_frames": 85,
+      "status": "mapped"
+    },
+    {
+      "request": 141,
+      "role": "WIN2",
+      "bag1_slot": 78,
+      "bag2_slot": 95,
+      "bag1_frames": 107,
+      "status": "mapped"
+    },
+    {
+      "request": 142,
+      "role": "WIN3",
+      "bag1_slot": 79,
+      "bag2_slot": 96,
+      "bag1_frames": 116,
+      "status": "mapped"
+    },
+    {
+      "request": 143,
+      "role": "req_143",
+      "bag1_slot": 255,
+      "bag2_slot": 97,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 144,
+      "role": "req_144",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 145,
+      "role": "req_145",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 146,
+      "role": "req_146",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 147,
+      "role": "req_147",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 148,
+      "role": "req_148",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 149,
+      "role": "req_149",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 150,
+      "role": "LOSE1",
+      "bag1_slot": 80,
+      "bag2_slot": 98,
+      "bag1_frames": 75,
+      "status": "mapped"
+    },
+    {
+      "request": 151,
+      "role": "LOSE2",
+      "bag1_slot": 81,
+      "bag2_slot": 99,
+      "bag1_frames": 55,
+      "status": "mapped"
+    },
+    {
+      "request": 152,
+      "role": "req_152",
+      "bag1_slot": 255,
+      "bag2_slot": 100,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 153,
+      "role": "req_153",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 154,
+      "role": "req_154",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 155,
+      "role": "req_155",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 156,
+      "role": "req_156",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 157,
+      "role": "req_157",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 158,
+      "role": "req_158",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 159,
+      "role": "req_159",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 160,
+      "role": "FEVER1",
+      "bag1_slot": 82,
+      "bag2_slot": 101,
+      "bag1_frames": 503,
+      "status": "mapped"
+    },
+    {
+      "request": 161,
+      "role": "FEVER2",
+      "bag1_slot": 83,
+      "bag2_slot": 102,
+      "bag1_frames": 642,
+      "status": "mapped"
+    },
+    {
+      "request": 162,
+      "role": "req_162",
+      "bag1_slot": 255,
+      "bag2_slot": 103,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 163,
+      "role": "req_163",
+      "bag1_slot": 255,
+      "bag2_slot": 104,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 164,
+      "role": "req_164",
+      "bag1_slot": 255,
+      "bag2_slot": 105,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 165,
+      "role": "req_165",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 166,
+      "role": "req_166",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 167,
+      "role": "req_167",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 168,
+      "role": "req_168",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 169,
+      "role": "req_169",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 170,
+      "role": "DODGE",
+      "bag1_slot": 65,
+      "bag2_slot": 75,
+      "bag1_frames": 66,
+      "status": "mapped"
+    },
+    {
+      "request": 171,
+      "role": "req_171",
+      "bag1_slot": 255,
+      "bag2_slot": 76,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 172,
+      "role": "req_172",
+      "bag1_slot": 255,
+      "bag2_slot": 77,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 173,
+      "role": "req_173",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 174,
+      "role": "req_174",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 175,
+      "role": "req_175",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 176,
+      "role": "req_176",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 177,
+      "role": "req_177",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 178,
+      "role": "req_178",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 179,
+      "role": "req_179",
+      "bag1_slot": 255,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 180,
+      "role": "req_180",
+      "bag1_slot": null,
+      "bag2_slot": 126,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 181,
+      "role": "req_181",
+      "bag1_slot": null,
+      "bag2_slot": 127,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 182,
+      "role": "req_182",
+      "bag1_slot": null,
+      "bag2_slot": 128,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 183,
+      "role": "req_183",
+      "bag1_slot": null,
+      "bag2_slot": 129,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 184,
+      "role": "req_184",
+      "bag1_slot": null,
+      "bag2_slot": 130,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 185,
+      "role": "req_185",
+      "bag1_slot": null,
+      "bag2_slot": 131,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 186,
+      "role": "req_186",
+      "bag1_slot": null,
+      "bag2_slot": 132,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 187,
+      "role": "req_187",
+      "bag1_slot": null,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 188,
+      "role": "req_188",
+      "bag1_slot": null,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 189,
+      "role": "req_189",
+      "bag1_slot": null,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 190,
+      "role": "req_190",
+      "bag1_slot": null,
+      "bag2_slot": 126,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 191,
+      "role": "req_191",
+      "bag1_slot": null,
+      "bag2_slot": 127,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 192,
+      "role": "req_192",
+      "bag1_slot": null,
+      "bag2_slot": 128,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 193,
+      "role": "req_193",
+      "bag1_slot": null,
+      "bag2_slot": 129,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 194,
+      "role": "req_194",
+      "bag1_slot": null,
+      "bag2_slot": 130,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 195,
+      "role": "req_195",
+      "bag1_slot": null,
+      "bag2_slot": 131,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 196,
+      "role": "req_196",
+      "bag1_slot": null,
+      "bag2_slot": 132,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 197,
+      "role": "req_197",
+      "bag1_slot": null,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 198,
+      "role": "req_198",
+      "bag1_slot": null,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 199,
+      "role": "req_199",
+      "bag1_slot": null,
+      "bag2_slot": 255,
+      "bag1_frames": 0,
+      "status": "unresolved"
+    },
+    {
+      "request": 200,
+      "role": "DOWN1",
+      "bag1_slot": 71,
+      "bag2_slot": 85,
+      "bag1_frames": 44,
+      "status": "mapped"
+    },
+    {
+      "request": 201,
+      "role": "DOWN2",
+      "bag1_slot": 73,
+      "bag2_slot": 87,
+      "bag1_frames": 44,
+      "status": "mapped"
+    },
+    {
+      "request": 202,
+      "role": "DOWN3",
+      "bag1_slot": 75,
+      "bag2_slot": 89,
+      "bag1_frames": 44,
+      "status": "mapped"
+    },
+    {
+      "request": 203,
+      "role": "req_203",
+      "bag1_slot": 255,
+      "bag2_slot": 91,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 204,
+      "role": "req_204",
+      "bag1_slot": 255,
+      "bag2_slot": 71,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 205,
+      "role": "req_205",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 206,
+      "role": "req_206",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 207,
+      "role": "req_207",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 208,
+      "role": "req_208",
+      "bag1_slot": 72,
+      "bag2_slot": 86,
+      "bag1_frames": 46,
+      "status": "mapped"
+    },
+    {
+      "request": 209,
+      "role": "req_209",
+      "bag1_slot": 74,
+      "bag2_slot": 88,
+      "bag1_frames": 46,
+      "status": "mapped"
+    },
+    {
+      "request": 210,
+      "role": "req_210",
+      "bag1_slot": 76,
+      "bag2_slot": 90,
+      "bag1_frames": 46,
+      "status": "mapped"
+    },
+    {
+      "request": 211,
+      "role": "req_211",
+      "bag1_slot": 255,
+      "bag2_slot": 93,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 212,
+      "role": "req_212",
+      "bag1_slot": 255,
+      "bag2_slot": 93,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 213,
+      "role": "req_213",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 214,
+      "role": "req_214",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 215,
+      "role": "req_215",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 216,
+      "role": "req_216",
+      "bag1_slot": 128,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 217,
+      "role": "req_217",
+      "bag1_slot": 127,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 218,
+      "role": "req_218",
+      "bag1_slot": 132,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 219,
+      "role": "req_219",
+      "bag1_slot": 128,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 220,
+      "role": "req_220",
+      "bag1_slot": 131,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 221,
+      "role": "req_221",
+      "bag1_slot": 122,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 222,
+      "role": "req_222",
+      "bag1_slot": 131,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 223,
+      "role": "req_223",
+      "bag1_slot": 121,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 224,
+      "role": "req_224",
+      "bag1_slot": 144,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 225,
+      "role": "req_225",
+      "bag1_slot": 116,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 226,
+      "role": "req_226",
+      "bag1_slot": 124,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 227,
+      "role": "req_227",
+      "bag1_slot": 128,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 228,
+      "role": "req_228",
+      "bag1_slot": 34,
+      "bag2_slot": 0,
+      "bag1_frames": 85,
+      "status": "mapped"
+    },
+    {
+      "request": 229,
+      "role": "req_229",
+      "bag1_slot": 88,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 230,
+      "role": "req_230",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 231,
+      "role": "req_231",
+      "bag1_slot": 0,
+      "bag2_slot": 0,
+      "bag1_frames": 53,
+      "status": "mapped"
+    },
+    {
+      "request": 232,
+      "role": "req_232",
+      "bag1_slot": 252,
+      "bag2_slot": 85,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 233,
+      "role": "req_233",
+      "bag1_slot": 32,
+      "bag2_slot": 98,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 234,
+      "role": "req_234",
+      "bag1_slot": 1,
+      "bag2_slot": 85,
+      "bag1_frames": 60,
+      "status": "mapped"
+    },
+    {
+      "request": 235,
+      "role": "req_235",
+      "bag1_slot": 128,
+      "bag2_slot": 66,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 236,
+      "role": "req_236",
+      "bag1_slot": 236,
+      "bag2_slot": 85,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 237,
+      "role": "req_237",
+      "bag1_slot": 32,
+      "bag2_slot": 71,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 238,
+      "role": "req_238",
+      "bag1_slot": 1,
+      "bag2_slot": 92,
+      "bag1_frames": 60,
+      "status": "mapped"
+    },
+    {
+      "request": 239,
+      "role": "req_239",
+      "bag1_slot": 128,
+      "bag2_slot": 90,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 240,
+      "role": "req_240",
+      "bag1_slot": 220,
+      "bag2_slot": 92,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 241,
+      "role": "req_241",
+      "bag1_slot": 32,
+      "bag2_slot": 98,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 242,
+      "role": "req_242",
+      "bag1_slot": 1,
+      "bag2_slot": 74,
+      "bag1_frames": 60,
+      "status": "mapped"
+    },
+    {
+      "request": 243,
+      "role": "req_243",
+      "bag1_slot": 128,
+      "bag2_slot": 85,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 244,
+      "role": "req_244",
+      "bag1_slot": 200,
+      "bag2_slot": 26,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 245,
+      "role": "req_245",
+      "bag1_slot": 32,
+      "bag2_slot": 53,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 246,
+      "role": "req_246",
+      "bag1_slot": 1,
+      "bag2_slot": 53,
+      "bag1_frames": 60,
+      "status": "mapped"
+    },
+    {
+      "request": 247,
+      "role": "req_247",
+      "bag1_slot": 128,
+      "bag2_slot": 90,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 248,
+      "role": "req_248",
+      "bag1_slot": 184,
+      "bag2_slot": 85,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 249,
+      "role": "req_249",
+      "bag1_slot": 32,
+      "bag2_slot": 98,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 250,
+      "role": "req_250",
+      "bag1_slot": 1,
+      "bag2_slot": 85,
+      "bag1_frames": 60,
+      "status": "mapped"
+    },
+    {
+      "request": 251,
+      "role": "req_251",
+      "bag1_slot": 128,
+      "bag2_slot": 0,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 252,
+      "role": "req_252",
+      "bag1_slot": 168,
+      "bag2_slot": 130,
+      "bag1_frames": 0,
+      "status": "unused"
+    },
+    {
+      "request": 253,
+      "role": "req_253",
+      "bag1_slot": 32,
+      "bag2_slot": 130,
+      "bag1_frames": 76,
+      "status": "mapped"
+    },
+    {
+      "request": 254,
+      "role": "req_254",
+      "bag1_slot": 1,
+      "bag2_slot": 130,
+      "bag1_frames": 60,
+      "status": "mapped"
+    },
+    {
+      "request": 255,
+      "role": "req_255",
+      "bag1_slot": 128,
+      "bag2_slot": 130,
+      "bag1_frames": 0,
+      "status": "unused"
+    }
+  ]
+}
