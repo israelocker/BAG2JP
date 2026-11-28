@@ -100,11 +100,27 @@ def extract_team(disc: Any, file_map: dict[str, tuple[int, int]], team: str, iso
     poms = [(i, m) for i, m in enumerate(members) if _classify_magic(m) == "POM"]
     anm_dfs = [(i, m) for i, m in enumerate(members) if _classify_magic(m) == "DFS"]
 
-    if len(mdls) < 4 or len(poms) < 4 or len(anm_dfs) < 4:
+    # Pair POMs with dancers: skip 128x128 team FX POMs, and attach any 8-bit (cw==256)
+    # auxiliary POM (e.g. Betty's 256x128 rainbow pants in T_HIPW) to the preceding dancer.
+    dancer_poms: list[tuple[int, bytes, bytes | None]] = []
+    for p_idx, p_bytes in poms:
+        if len(p_bytes) < 0x30:
+            continue
+        ph, pw, _pbpp, _, _, pcinfo = struct.unpack_from("<6I", p_bytes, 4)
+        pcw = pcinfo & 0xFFFF
+        if pw == 128 and ph == 128:
+            continue  # shared team shadow/FX texture
+        if pcw == 256 and dancer_poms:
+            prev_i, prev_b, _ = dancer_poms[-1]
+            dancer_poms[-1] = (prev_i, prev_b, p_bytes)
+        else:
+            dancer_poms.append((p_idx, p_bytes, None))
+
+    if len(mdls) < 4 or len(dancer_poms) < 4 or len(anm_dfs) < 4:
         raise ValueError(
-            f"team {team} incomplete: mdls={len(mdls)} poms={len(poms)} anm_dfs={len(anm_dfs)}"
+            f"team {team} incomplete: mdls={len(mdls)} dancer_poms={len(dancer_poms)} anm_dfs={len(anm_dfs)}"
         )
-    # First 4 entries of MDL, POM, and nested DFS correspond to the 4 team dancers.
+    # First 4 entries of MDL, paired POMs, and nested DFS correspond to the 4 team dancers.
     dancers: list[dict[str, Any]] = []
     for d_idx in range(4):
         d_dir = out_root / "extracted" / "teams" / team / f"dancer_{d_idx}"
@@ -112,7 +128,12 @@ def extract_team(disc: Any, file_map: dict[str, tuple[int, int]], team: str, iso
         anm_dir.mkdir(parents=True, exist_ok=True)
 
         mdl_idx, mdl_bytes = mdls[d_idx]
-        pom_idx, pom_bytes = poms[d_idx]
+        pom_idx, pom_bytes, aux_pom_bytes = dancer_poms[d_idx]
+        aux_path = d_dir / "tex_aux.pom"
+        if aux_pom_bytes is not None:
+            aux_path.write_bytes(aux_pom_bytes)
+        elif aux_path.exists():
+            aux_path.unlink()
         dfs_idx, dfs_bytes = anm_dfs[d_idx]
 
         (d_dir / "model.mdl").write_bytes(mdl_bytes)

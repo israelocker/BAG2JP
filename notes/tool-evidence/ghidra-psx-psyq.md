@@ -11,6 +11,13 @@ doc_kind: evidence
 
 # Ghidra / PSX / PsyQ — historial
 
+## 2026-11-27 — Verificación Ghidra MCP (SLPM_862.19) y reutilización de decompilado PS2 (`SLPM_620.29`) para BAG3 solo visor
+
+- Propósito: cumplir verificación activa de Ghidra MCP sobre `SLPM_862.19` y cruzar la estructura de materiales, normales y strips `MDL\0` de BAG3 (`FUN_00232030`, decompilado headless previo en `_work/bag3/slpm62029_decompile.txt`).
+- MCP `get_program_info` confirmó `SLPM_862.19` (PSX LE 32-bit, base `0x80000000`, 1324 funciones, SHA256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`), preservando proyecto y análisis existentes.
+- Validación independiente en binarios reales (`32/32` modelos BAG3, `2.644` chunks): las tablas `offs[5..8]` (`hdr[0x1e..0x21]`: `mats`, `g1`, `g2` con qword especular opcional si `q[3]!=0`, `g3` promediado), normales rígidas (`s1[bi].w0`) + anillos subdivididos (`hdr[0x10..0x11]`) y bloque GS `count==0` (`cw & 0xFFFF` = `tex_id`) validaron con `0` índices fuera de rango (`bad_mat=0, bad_norm=0, bad_ci=0, bad_r=0, bad_offs5=0, bad_n=0`).
+- Resultado: útil y determinante para lograr Gouraud 3D multimaterial, texturas 8bpp auxiliares y skinning `exports`/`imports` en los 32 bailarines del visor; sin cambios en ejecutables ni instalaciones de juego. Tiempo/ahorro no medidos. Siguiente: validación visual del propietario en el visor.
+
 ## 2026-11-24 — Window-j main/companion coverage and matched DBI diagnostic
 
 - Installed MCP `get_program_info` confirmed JP main SLPM_862.19, SHA256
