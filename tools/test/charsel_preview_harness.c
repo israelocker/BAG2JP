@@ -25,9 +25,10 @@ static void psx_mod_write_byte(uint32_t a, uint8_t v) { ram[offset(a)] = v; }
 static void psx_mod_write_half(uint32_t a, uint16_t v) {
     psx_mod_write_byte(a, v); psx_mod_write_byte(a + 1, v >> 8);
 }
-static void write_word(uint32_t a, uint32_t v) {
+static void psx_mod_write_word(uint32_t a, uint32_t v) {
     psx_mod_write_half(a, v); psx_mod_write_half(a + 2, v >> 16);
 }
+#define write_word psx_mod_write_word
 static int bag2jp_bag1_get_version(int chr, int side) {
     assert(chr == 9 && side >= 0 && side < 2);
     return versions[side];

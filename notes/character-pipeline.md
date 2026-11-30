@@ -198,7 +198,7 @@ Estas reglas no certifican cobertura actual ni un conversor universal.
 
 - Confirmar región, hash, base, layout y módulo cargado. Buscar también en
   `system/*.dbi` y código host; el main no contiene todos los consumidores.
-- Ghidra MCP sigue siendo obligatorio. Si no hay función definida, leer el rango
+- Ghidra MCP es obligatorio en este trabajo de lógica del juego. Si no hay función definida, leer el rango
   con MCP y desensamblar con Capstone (`skipdata=True`); los huecos/datos no son
   instrucciones. Confirmar candidatos, callers y rol en Ghidra, no por byte sweep.
   `FUNCTION_NOT_FOUND` no significa función ausente del juego. Ante backend caído,
