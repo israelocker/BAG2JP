@@ -5,14 +5,15 @@ tags: ["workflow", "review", "evidence", "process"]
 summary: "Procedimiento acotado para lanzar revisores sin contexto (efecto Goldfish): lista cerrada de rutas que lo disparan, registro durable en la nota del tema y veredicto que no es aprobación."
 related: ["AGENTS.md", "notes/character-pipeline.md", "notes/gaso-import.md", "_work/current-state.json"]
 created: "2026-11-10"
-updated: "2026-11-15"
+updated: "2026-11-30"
 doc_kind: process
 ---
 
 # Revisión Goldfish
 
 Procedimiento propio de BAG2JP, pedido por el propietario el 2026-11-10
-("que siempre aplique el goldfish si es que mejora el resultado"). No instala el
+("que siempre aplique el goldfish si es que mejora el resultado"; ese «siempre»
+queda superado por los niveles del 2026-11-30, ver abajo). No instala el
 plugin Elephant-Goldfish Model ni importa su proceso de ramas/PR: solo reutiliza
 la idea de **revisar en frío**, con cero historial de la sesión, antes de cerrar
 un cambio.
@@ -30,33 +31,43 @@ un cambio.
   criterio de aceptación (eso requiere aprobación del propietario, como cualquier
   decisión consecuente), ni crea un proceso de ramas/rebase/push/PR.
 
-## Cuándo se aplica (lista cerrada)
+## Cuándo se aplica (lista cerrada, por niveles)
 
-Se aplica si y solo si `git diff --name-only` del cambio incluye al menos una de
-estas rutas:
+Niveles aprobados por el propietario el 2026-11-30, tras medir 35 veredictos:
+26 con hallazgos, casi todos documentales o de severidad baja; los defectos
+reales aparecieron en código de runtime (CAUGHT de Gas-O).
 
-- `tools/**` (código ejecutable; los `.md` de `tools/` no cuentan)
-- `mods-src/**`
+**Obligatoria** si `git diff --name-only` incluye al menos una de:
+
+- `mods-src/**` con efecto en runtime (C/headers del plugin, hooks, parches MIPS)
 - `patches/**`
 - el generador de payload, un payload o su manifiesto, identificados por su función
   en el paquete y sus rutas declaradas, no solo por contener `payload`/`manifest`
   en el nombre
-- `AGENTS.md`, `IMPORT_STANDARD.md`, `docs/coding-standards.md`
 
-No se aplica si el diff completo cae en `notes/**`, `docs/**` (salvo las tres
-rutas anteriores), `_work/**`, o si es solo typo, enlace o recuento.
+**Opcional** (a juicio del agente; si se omite, una línea en la nota basta):
+
+- `tools/**` (tooling host, conversores, tests; los `.md` no cuentan)
+- código de test o arneses dentro de `mods-src/**`
+
+**Nunca**: `config/**`, `docs/**`, `notes/**`, `_work/**`, `AGENTS.md`,
+`IMPORT_STANDARD.md`, `docs/coding-standards.md`, typo, enlace o recuento.
+
+No se usan revisores con modelos locales sobre diffs de nivel obligatorio: han
+producido afirmaciones falsas que costaron refutación (`notes/bag1-stage-song.md`).
 Esa exclusión se refiere a documentación/evidencia: un payload o manifiesto real
 no deja de activar revisión por estar en `_work/` o tener otro nombre. Un texto
 que solo menciona un payload no es por ello un manifiesto.
 
 Reglas adicionales:
 
-- **Máximo una revisión por checkpoint.** Mismo diff sin cambios no se repite.
+- **Una sola ronda por cambio.** Solo se repite si la ronda encontró un defecto
+  real confirmado y corregido en código; mismo diff sin cambios nunca se repite.
 - Si no se aplica, se anota la omisión y su razón en la nota del tema, igual que
   se registra una herramienta bloqueada. Silenciar la omisión no vale.
-- Conservar spec, respuestas y hashes/copia exacta de todos los archivos revisados,
-  incluidas skills externas al repo si están en alcance. Un diff sin sus entradas
-  no identifica lo que leyó el revisor. Documentar las correcciones posteriores.
+- Conservar spec, respuestas y el hash del commit o del diff revisado. Copiar solo
+  los archivos fuera de Git en alcance (p. ej. skills externas). Documentar las
+  correcciones posteriores.
 - Una respuesta cortada por cuota o sin material es `REVISIÓN NO UTILIZABLE`,
   nunca «sin hallazgos». Si no quedan revisores, aplicar la omisión de abajo.
 - Ante un cambio mixto (una ruta de la lista y otra fuera), se aplica y el spec

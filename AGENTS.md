@@ -21,10 +21,12 @@ For sources >10 KB prefer a current digest in `notes/digests/`; check its source
 
 If the index and current state answer the question, stop reading.
 
+Team orchestration (owner requested 2026-11-28, scoped 2026-11-30): when the task uses subagents or parallel workstreams, load the `team-orchestration-opencode` skill and apply its roles, model routing and rules to the task. These AGENTS.md rules take precedence over it.
+
 ## Required Ghidra use (owner requested 2026-11-06)
-- Always verify and use Ghidra through MCP during project work; do not silently substitute source inspection or offline disassembly for this requirement.
+- Mandatory when the task touches game logic, MIPS code, hooks, RAM structures or patches (not for docs, config, host tooling or test-harness work): verify and use Ghidra through MCP; do not silently substitute source inspection or offline disassembly for this requirement.
 - Call `get_program_info` first. If Ghidra is closed, open the installed Ghidra and the existing project yourself; do not delegate startup back to the owner. Reuse a running instance instead of opening duplicates.
-- Verified local startup: `D:/Dev/Tools/ghidra_12.1.4_PUBLIC/ghidraRun.bat D:/Dev/Recomp/BAG2JP/ghidra/BAG2JP.gpr`, then open `SLPM_862.19` in CodeBrowser. Check processes and MCP after launching: the batch wrapper can report an input-redirection error even though Java has started; do not launch it again on that message alone.
+- Verified local startup procedure: `notes/assets.md` § "Arranque de Ghidra".
 - Confirm the intended binary, region and loaded module, then perform a bounded, relevant read query. A running Java process or an open window alone does not prove that MCP works or that the correct program is selected.
 - Preserve existing sessions, project data and analysis. If startup leaves MCP unavailable, diagnose the concrete failure and record it as a blocker; never claim successful use without a tool result. Installing/upgrading components or unrelated configuration changes still need permission.
 
@@ -34,8 +36,8 @@ If the index and current state answer the question, stop reading.
 - The current script hard-codes `_work/bag1/scus.bin`, `_work/mainexe/slpm.bin` and base `0x80010000`; verify those inputs and address/file layout before running from the canonical project root. It does not compare arbitrary regions or overlay modules. Invocation and scope are documented in the script and `notes/character-pipeline.md`.
 
 ## Tool effectiveness history (owner requested 2026-11-06)
-- Use the installed tools when pertinent to the active task; consult the applicability table and per-tool history in `notes/assets.md` before choosing. Do not run every tool on every task or repeat unchanged checks just to add records. Mandatory Ghidra use above remains in force.
-- After each use, append a dated entry to that tool's log under `notes/tool-evidence/`, including failures, irrelevant and counterproductive results. Record purpose, exact version/command or MCP query, input hashes/region/module, evidence, independent validation, outcome, measured time/manual rework and next action. Group related calls from one bounded trial in one entry; never silently omit a failed attempt.
+- Use the installed tools when pertinent to the active task; consult the applicability table and per-tool history in `notes/assets.md` before choosing. Do not run every tool on every task or repeat unchanged checks just to add records. Ghidra use above remains in force where it applies.
+- Append a dated entry to that tool's log under `notes/tool-evidence/` only on first use, failure (including irrelevant/counterproductive results), version change, or a useful new finding; routine successful repeat uses need no entry. Logs over 20 KB are rotated by moving old content to `notes/tool-evidence/archive/`. Record purpose, exact version/command or MCP query, input hashes/region/module, evidence, independent validation, outcome, measured time/manual rework and next action. Group related calls from one bounded trial in one entry; never silently omit a failed attempt.
 - Follow the outcome definitions and entry template in `notes/assets.md`. Startup/help checks are not proof of practical utility; unknown time/savings must remain unknown. Preserve history and correct it with a new linked entry, not by rewriting a prior conclusion.
 - If relevant use is blocked, unsafe, redundant with unchanged evidence or outside authorization, record the reason and evidence in that tool's log rather than forcing execution. Existing session/save protections, native PSXRecomp acceptance and tool-specific configuration prerequisites still apply.
 
@@ -56,7 +58,8 @@ When the owner only says "continúa", "sigue con lo pendiente" or similar:
 6. Reuse successful searches/checks/builds/captures/reviews while their inputs/runtime remain unchanged and no new evidence contradicts them. Reuse the running process and its log; do not start a duplicate check to compensate for waiting.
 7. Save small task-owned local checkpoints after appropriate verification. Label unaccepted candidates experimental/WIP, record failed or missing checks and never imply acceptance or deployment permission from a commit.
 8. Update one canonical topic note when facts, procedure or task state change: result, evidence and next step. Keep NOTES.md as links, not a second status ledger.
-9. Cold review (owner request 2026-11-10): use the canonical trigger list in `notes/goldfish-review.md` for executable `tools/**`, `mods-src/**`, `patches/**`, payloads/manifests and the named policy files. Run its Goldfish review before closing an applicable change and record the verdict or omission in the topic note. It never replaces verification or acceptance. A `.md`-only tool note is not executable; a real payload/manifest is identified by its role, not just its filename.
+9. Cold review (owner request 2026-11-10, tiered 2026-11-30): follow the tiers in `notes/goldfish-review.md`. Mandatory only for runtime `mods-src/**`, `patches/**` and real payloads/manifests; optional for host `tools/**` and tests; never for config, docs, notes or policy files. One round per change, repeated only after a confirmed real defect was fixed. Record the verdict or omission in one line in the topic note. It never replaces verification or acceptance.
+10. Run each check once per unchanged input (owner 2026-11-30): no "v2/final" re-runs of the same test, sample or preimage proof unless code or inputs changed; reference the previous log instead.
 
 Use a persisted plan and approval for broad changes, migrations or uncertain design decisions. For a small correction under an already approved objective, the objective/check above suffices; do not create another extensive planning round. New scope or a new consequential decision still needs approval.
 
@@ -66,12 +69,14 @@ Use a persisted plan and approval for broad changes, migrations or uncertain des
 - La autorización del owner **sí se requiere** solo al activar el ataque en el juego real (`CLIP_PUBLISHED=1`) y al realizar pruebas dentro de la partida (in-game flow).
 - Ninguna regla existente en este archivo impide la continuación de la investigación interna sin pedir permiso.
 - Ampliación (owner 2026-11-19, duradera): para el visor/editor de movimientos y situaciones similares, el agent puede continuar fases que modifiquen archivos o mods en `BAG2JP-exp-8mb` (con copia de seguridad y restauración verificables) y ejecutar las partidas grabadas de validación sin pedir permiso. `BAG2JP-win`, publicar/subir y las decisiones de alcance nuevas siguen requiriendo al owner.
+- Regla explícita (owner 2026-11-20): dentro de lo autorizado **no se pregunta ni se ofrece elegir** ("¿sigo?", "si no me dices otra cosa…", listas de opciones). Se ejecuta el siguiente paso recomendado y se informa del resultado. Solo se pregunta ante lo que sigue requiriendo al owner (línea anterior) o ante una decisión de alcance nueva, indicando cuál de esas dos causas aplica.
+- Regla explícita (owner 2026-11-21): tras compactar o resumir el contexto, la última orden del owner recogida en el resumen ("continúa", "sigue con el plan"…) **sigue vigente**. El agent ejecuta el paso "Next"/siguiente del resumen sin esperar un mensaje nuevo y nunca responde "no hay mensaje nuevo" ni se queda parado.
 
 ## Uso obligatorio de herramientas disponibles (owner agreement 2026-11-12)
 
-- Antes de iniciar cualquier tarea, el agent **debe revisar qué herramientas están disponibles** en el catálogo actual (skills, MCP servers, shell, FFmpeg, etc.) y **considerar usarlas** si son pertinentes a la tarea.
+- Antes de iniciar cualquier tarea, el agent **considera las herramientas disponibles** (skills, MCP servers, shell, FFmpeg, etc.) pertinentes a la tarea.
 - Si una herramienta disponible puede acelerar, verificar o mejorar la calidad del trabajo (por ejemplo: `ffmpeg-skill` para grabar/analizar video, `ghidra` para reverse engineering, `bag2_run.ps1` + `bag2_report.py` para pruebas en juego, `bag2_shots.ps1` para capturas de frames), el agent **debe usarla** en lugar de trabajar solo con código o conversación.
-- Si el agent decide **no usar** una herramienta disponible que es pertinente, debe **documentar por qué** en la nota del tema o en el log correspondiente.
+- Documentar por qué no se usó una herramienta solo cuando se omite la vía canónica (grabador en validación en juego, Ghidra en trabajo de lógica del juego).
 - Esta regla se aplica en cada sesión, no solo la primera vez.
 
 ## Validación en juego grabada (owner agreement 2026-11-12)
@@ -125,16 +130,6 @@ not freely editable host settings. `system_config.md` records migration coverage
 
 Apply that canonical standard rather than copying it into more guides. Documentation updates change an existing source/index/digest, not a new parallel version. Evidence, requirements, hypotheses and historical results must remain distinguishable.
 
-### Model Routing (Token Usage)
-
-Use the cheapest model that can do the job well.
-
-| Task Type | Model | Examples | Max Context |
-|-----------|-------|----------|-------------|
-| Light | Small/fast | Search, summarize, format, count | < 5 KB |
-| Standard | General | Write code, fix bugs, docs, review | < 15 KB |
-| Reasoning | Large | Architecture, design, complex debugging | < 25 KB |
-
-**Session rotation:** New conversation when changing task, character, or when context exceeds 20 KB with irrelevant info.
+Model routing, context limits and session rotation: `docs/model-routing.md`.
 
 **Measurement:** `py -3.13 tools/workflow/audit_docs.py inventory` reports bytes for explicit startup sets. Historical `measure_context.py` and `token-report.py` do not measure billed tokens or prove savings; use `docs/model-routing.md` for their limits.

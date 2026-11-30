@@ -80,10 +80,14 @@ class VisualRegionsTest(unittest.TestCase):
 
     def test_actual_vblank_routes_regions_and_restores_only_owned_offsets(self):
         source = (ROOT / "mods-src/bag2jp.feature.bag1-content/bag2jp_bag1_versions.c").read_text()
-        start = source.find("static int b1v_region_japanese")
-        if start < 0:
-            start = source.index("static void b1v_vblank(void)")
-        block = source[start:source.index("static int b1v_active;")]
+        # Regional routing only: b1v_vblank also drives Gas-O/leash/Strike ticks
+        # that are not under test, so the harness calls the real table refresh.
+        block = source[source.index("static int b1v_region_japanese"):
+                       source.index("#define GASO_TANK_PLAY_CUE")]
+        refresh = source.index("static void b1v_refresh_tables(void)")
+        block += source[refresh:source.index("/* Instruction callbacks", refresh)]
+        block += "static void b1v_vblank(void){++b1v_frame;b1v_refresh_tables();}\n"
+        size_h = (ROOT / "mods-src/bag2jp.feature.bag1-content/bag2jp_bag1_size.h").read_text()
         harness = r'''
 #include <stdint.h>
 #include <string.h>
@@ -106,14 +110,13 @@ int psx_mod_option_value(const char*p,const char*f,const char*o,char*v,uint32_t 
  if(!s)return 0;
  if(n){strncpy(v,s,n-1);v[n-1]=0;}return 1;}
 static int b1v_wanted(const B1AltEntry*e){(void)e;return wanted;}
-static void b1v_model_region(void){} static void b1v_dancer_scale(void){}
-static void bag2jp_strike_bag1_tick(uint32_t f){(void)f;}
-static void bag2jp_heat_flame_tick(uint32_t f){(void)f;}
 static void b1v_log(const char*f,...){(void)f;}
+/* ACTUAL_SIZE_H */
 '''
         index = (ROOT / "mods-src/bag2jp.feature.bag1-content/bag2jp_bag1_alt_index.h").read_text()
         index_type = index[index.index("typedef struct"):index.index("static const B1AltEntry")]
         harness = harness.replace("/* ACTUAL_INDEX_TYPE */", index_type)
+        harness = harness.replace("/* ACTUAL_SIZE_H */", size_h)
         scenario = r'''
 int main(void){
  b1v_vblank(); assert(ram[2]==300 && ram[3]==30 && ram[4]==600 && ram[5]==60);
@@ -122,7 +125,10 @@ int main(void){
  stages="international"; b1v_vblank(); assert(ram[4]==500 && ram[5]==50 && ram[6]==800);
  models="japanese"; stages="international"; b1v_vblank(); assert(ram[2]==300 && ram[4]==500);
  wanted=0; b1v_vblank(); assert(ram[2]==100 && ram[3]==10 && ram[4]==400 && ram[6]==700);
- ram[2]=999; ram[3]=99; wanted=1; b1v_vblank(); assert(ram[2]==999 && ram[3]==99);
+ /* An unknown offset is a relocated BAG2 entry (move viewer DUMMY.BIN): BAG1 still
+    routes over it and BAG2 restores the relocated offset, not the compiled one. */
+ ram[2]=999; ram[3]=99; wanted=1; b1v_vblank(); assert(ram[2]==300 && ram[3]==30);
+ wanted=0; b1v_vblank(); assert(ram[2]==999); wanted=1;
  ram[2]=100; models=0; stages="invalid"; b1v_vblank(); assert(ram[2]==300 && ram[4]==600);
  ram[1]=1; ram[4]=400; ram[5]=40; b1v_vblank(); assert(ram[4]==400 && ram[5]==40);
  ram[0]=0; ram[2]=100; b1v_vblank(); assert(ram[2]==100);
