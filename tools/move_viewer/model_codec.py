@@ -165,9 +165,10 @@ def decode_primitive(kind: int, quad: bool, rec: bytes) -> Primitive:
         p = Primitive(kind, False, [a, b, c], [0] * 3,
                       [_uv(rec, 0x10), _uv(rec, 0x12), _uv(rec, 0x14)], vertex_rgb=rgb)
         return _textured(p, rec, 0x16)
-    if kind == 0x31:              # same record layout as GT3 / GT4
+    if kind == 0x31:              # same record layout as GT3 / GT4, with Gouraud base under transparent texels
         p = decode_primitive(0x2D, quad, rec)
         p.kind = kind
+        p.base_colors = list(p.colors)
         return p
     if kind in (0x2B, 0x33):      # F3 / F4 (0x33: same two-word layout)
         col = _lo(w[1])

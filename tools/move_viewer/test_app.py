@@ -21,7 +21,13 @@ class AppTests(unittest.TestCase):
 
     def test_tree_and_details(self):
         window = MoveViewer(TABLES)
-        char = window.tree.topLevelItem(0)
+        self.assertEqual(window.tree.topLevelItemCount(), 2)
+        bag1 = window.tree.topLevelItem(0)
+        bag2 = window.tree.topLevelItem(1)
+        self.assertEqual(bag1.text(0), "BAG1")
+        self.assertEqual(bag2.text(0), "BAG2")
+        self.assertEqual(bag1.childCount(), 1)  # HEAT from TABLES
+        char = bag2.child(0)
         self.assertEqual(char.childCount(), 2)
         window.tree.setCurrentItem(char.child(1).child(0))
         self.assertEqual(window.fields["request"].text(), "101")

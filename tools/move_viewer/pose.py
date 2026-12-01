@@ -104,7 +104,7 @@ def sample_motion(decoded: dict, frame: float) -> MotionPose:
         a1 = np.array([ax[k1] for ax in axes], float)
         angles[bone] = _lerp_angles(a0, a1, t)
         matrices[bone] = _blend_rotations(rotation(a0), rotation(a1), t)
-    tr = np.array([[ax[k0] >> 1, ax[k1] >> 1] for ax in decoded['translation']], float)
+    tr = np.array([[ax[k0] * 0.5, ax[k1] * 0.5] for ax in decoded['translation']], float)
     return MotionPose(angles, tr[:, 0] * (1 - t) + tr[:, 1] * t, matrices)
 
 
