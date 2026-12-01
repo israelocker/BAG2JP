@@ -12,6 +12,48 @@ doc_kind: reference
 
 # Build y conservación
 
+## Próximo release beta — decisión del owner, 2026-11-29
+
+- Tarjeta obligatoria identificada: `saves/card1.mcd`, 131072 bytes,
+  Regla duradera del owner: incluir esta tarjeta con desbloqueos en **todos los
+  próximos releases**, no solo en 0.1.1; verificar su hash antes de empaquetar.
+  SHA256 `2e30f005fa804ba2855f7b04ee36084a609a757bc55edbe775ca559abfcd319f`.
+  Idéntica por bytes en release3, release4 y exp-8mb al comprobar; contiene
+  partida `BISLPM-86219`, título `BUST A MOVE 2`. No eliminar ni sustituir por
+  una tarjeta vacía. El owner exige conservar sus desbloqueos; el registro
+  histórico `archive/online-before-audit.md:145–154` confirma esa finalidad.
+  Inspección actual de estructura/hashes, no una nueva prueba de desbloqueos.
+  `card2.mcd` y `card1.original-empty.mcd` son idénticas y sin bloques ocupados
+  (SHA256 `7706c7d43edaf8cb7618e574f03457105153e3bdc196db803a600ad96a8f58e8`).
+  De las 142 tarjetas, 139 están en subcarpetas de pruebas: no confundirlas
+  con la tarjeta de distribución requerida. No se borró ni modificó ninguna.
+
+- Nombre acordado: `BAG2-BETA_Installer_0.1.1.exe`; Frida funcional obligatoria.
+- Versionado: primer componente para el hito estable; segundo para actualizaciones
+  grandes (funcionalidades, personajes, escenarios); tercero para correcciones
+  de errores, mods, configuración, imágenes y sonidos. No incrementar ahora por
+  cuenta propia la versión elegida por el owner.
+- Autorizada la validación de puntos 2–4: distribución limpia/portable, integridad
+  de recursos y flujos grabados. Plan/evidencia: `_work/release-audit/beta-0.1.1/`.
+- `release4` NO aceptado: auditoría confirma payload BAG1 `eced6d06` frente a
+  `b14e0fe0` declarado y manifiesto anidado con payload ausente; 142 candidatos
+  de archivos personales/debug requieren clasificación, no borrado automático.
+- Desarrollo no equivale a release: ejecutable observado `5341d1305cda6d30`,
+  partida activa PID 61472 al comprobar; preservar sesión. Ninguna prueba previa
+  de release4 acredita ese runtime ni Frida. No se genera instalador en esta fase.
+- Resultado puntos 2–4: **2 falla** (142 memory cards, ruta absoluta residual,
+  valores latentes de autoplay); **3 parcial** (atlas/23 avatares iguales,
+  25 PNG válidos, pero release4 carece de recursos Frida y falla hash BAG1);
+  **4 bloqueado**, sin nueva aceptación grabada. Durante la auditoría el exe de
+  desarrollo cambió a `ef8e85b9…` por trabajo externo a esta sesión: no certificar
+  un conjunto móvil. Suite host: 21 casos correctos, error de compilación del
+  arnés selector por falta de `psx_mod_write_word`, no fallo demostrado del juego.
+- Siguiente: congelar un candidato coherente cuando termine la integración Frida,
+  staging portable limpio, resolver/revalidar el arnés y ejecutar punto 4 grabado.
+  Detalle, hashes y límites en el plan/evidencia citado; no retirar Frida ni usar
+  el rollback diagnóstico como solución. Sin nuevos cambios ejecutables ni
+  manifiestos en esta sesión: Goldfish no aplica a estas notas de auditoría.
+
 Fuente: `tools/workflow/bag2_workflow.py`, contrastada con preflight durante
 la auditoría. Rutas efectivas en [paths](../docs/paths.md), políticas en AGENTS.
 

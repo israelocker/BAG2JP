@@ -30,6 +30,7 @@ de contexto en AGENTS no son medición actual; medir con el checker documental.
 | Heat, escenario/canción | [Personaje](notes/bag1-character.md), [stage](notes/bag1-stage-song.md) |
 | Controles/UI/ending | [Controles](notes/game-controls.md), [UI](notes/ui-mods.md), [ending](notes/endings-view.md) |
 | Regional/online | [Regional](notes/regional.md), [online](notes/online.md) |
+| Latencia de audio percibida (host, no emulador) | [Diagnóstico](notes/audio-latency.md) |
 | Assets | [Inventario](notes/assets.md) |
 | Herramientas: uso pertinente e historial de efectividad | [Criterios y logs individuales](notes/assets.md#historial-por-herramienta-y-pertinencia) |
 | Auditoría documental | [Resultados](notes/documentation-audit.md) |
