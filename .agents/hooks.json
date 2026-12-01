@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "*",
+        "handler": {
+          "type": "exec",
+          "command": "py -3.13 D:/Dev/Recomp/BAG2JP/.agents/hooks/stop_autocontinue.py"
+        }
+      }
+    ]
+  }
+}

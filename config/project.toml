@@ -51,6 +51,13 @@ menu_fade_seconds = 1.3
 # Selected-motion preparation budget; never changes native animation behavior.
 preparation_cache_bytes = 134217728
 
+[gpu_trace]
+# Diagnostic budgets only. No capture unless explicitly enabled on the host CLI.
+# Exhaustion invalidates completeness; defaults do not promise full coverage.
+max_events = 2000000
+max_bytes = 268435456
+max_frames = 36000
+
 [recording]
 # Consumed by bag2_record.py through the shared host resolver.
 # Host budgets only: never frame/audio acceptance gates or native constants.
@@ -81,7 +88,7 @@ bag2jp_assets = "assets"
 bag2jp_base_archive = "_work/wsl/jpbase/archive"
 bag2us_assets = "_work/wsl/bag2us/assets"
 # Accepted BAG1 variant payload (alt_report.json + payload/bag1_alt.bin) read by the move viewer.
-bag1_alt_payload = "_work/move-roles/regrid3/payload-out"
+bag1_alt_payload = "_work/move-viewer/installed-game-sync-20261201"
 gaso_profile = "tools/bag1import/profiles/gaso.json"
 gaso_stock_bio = "_work/stage_import/gaso/stock_bio_entries"
 gaso_stock_fever = "assets/archive/characters/bi_o/choreography_a"

@@ -11,6 +11,14 @@ doc_kind: evidence
 
 # jPSXdec — historial
 
+## 20261129-jpsxdec-frida-regional — extracción host, no aceptación musical
+- Propósito: conservar las variantes JP/USA de Frida sin deduplicarlas por duración.
+- Versión/comando: jPSXdec 2.1-beta, Java 21.0.12.1+1; `java -jar jpsxdec.jar -f <DANCEXA1.XA> -x <index> -i 2 -dir <output>`. Rutas absolutas, argumentos, salidas, códigos y tiempos por comando en `_work/frida/phase5/media/regional/*.command.json`; informe `_work/frida/phase5/regional-song-audit.json`.
+- Entradas: JP SHA256 `602e8ae99244ef1a67c783ab804a283d405f50162a82e818c093d30706a2ed21`; USA `b288d9715d56cbb83a5e80d69787edd053b6ba72c34689dc164e10b518192333`. Item 2, archivo 1/canal 2, sectores 2336 bytes, subcabeceras duplicadas, coding 1, stride 8, 2790 sectores/148,8 s. Índices históricos reutilizados tras verificar procedencia; WAV/FLAC JP reutilizados sin decodificación redundante.
+- Validación independiente: escaneo estructural Python y comparación PCM/resample por el investigador; el integrador verificó nuevamente los ocho SHA256 (fuentes, índices, WAV y FLAC de ambas regiones), todos coincidentes. Las muestras y ADPCM regionales difieren; misma duración no demuestra misma música ni tiempo nativo de combate.
+- Resultado: **útil** para extracción. USA FLAC SHA256 `383a0b6628a03065920cab70db76e2d58ab4a3c73916792ed9dba8402039a854`; JP `8b927da91fefe571ecf2cf9f52c48b15b5e57564c2ec9bd56679b15b25a070d5`. Sin despliegue ni escucha/aceptación en juego.
+- Fallo acotado: búsqueda inicial de `media` relativo ausente, corregida a `_work/frida/phase5/media`; sin escritura ni fallo de decodificación. Tiempo total, ahorro y retrabajo manual desconocidos; tiempos por comando conservados. Próximo: asignación regional y sincronización nativas, validación grabada.
+
 Aplicar [criterios y plantilla](../assets.md#clasificación-y-medición-obligatorias).
 
 ## 20261106-jpsxdec-001 — antecedente de instalación

@@ -93,6 +93,10 @@ def _field_registry() -> Mapping[str, FieldSpec]:
     fields["harness.menu_fade_seconds"] = FieldSpec("number", "seconds", False, "policy", expected=1.3)
     fields["viewer.preparation_cache_bytes"] = FieldSpec(
         "integer", "bytes", True, "host_budget", maximum=2147483648)
+    for name, unit, maximum in (("max_events", "events", 16000000),
+                                ("max_bytes", "bytes", 1073741824),
+                                ("max_frames", "guest frames", 54000)):
+        fields[f"gpu_trace.{name}"] = FieldSpec("integer", unit, True, "host_budget", maximum=maximum)
     workflow = ("repo_root", "paths.work_root", "paths.stable_install", "paths.build_root",
                 "paths.experimental_install", "tools.build_script", "pins.psxrecomp",
                 "pins.recomp_ui", "build.jobs", "wsl.distribution")
@@ -104,6 +108,8 @@ def _field_registry() -> Mapping[str, FieldSpec]:
         "harness.startup_timeout_seconds", "harness.finish_timeout_seconds",
         "harness.key_hold_ms", "harness.key_gap_ms", "harness.menu_fade_seconds")
     requirements = {
+        "gpu-trace": ("paths.work_root", "paths.stable_install") + tuple(
+            key for key in fields if key.startswith("gpu_trace.")),
         "workflow": workflow,
         "workflow-report": workflow + ("tools.python_report",),
         "report": report,

@@ -11,6 +11,38 @@ doc_kind: evidence
 
 # Gas-O — ledger canónico
 
+### Diagnóstico Pose al anunciar ganador — 2026-12-01
+
+- Encargo: contrastar el grupo Pose del viewer con Gas-O BAG1 B y Heat BAG2
+  durante «1 Player Win», no las animaciones Win/Lose posteriores. Sin cambios
+  de runtime, animaciones ni despliegue en esta investigación.
+- Toma existente `float-ready-snap-01`: gf15208 Gas-O recibe request101/slot67;
+  Heat recibe request27/slot30. En gf15235 comienza fase1/4; gf15334 Heat recibe
+  WAIT request106/slot71. En gf15365 Gas-O sigue en67 y Heat en71. Ver trace en
+  `_work/frida/phase5/float-ready-snap-01/bag2jp_anim_trace.log` y fotograma
+  `_work/frida/scale-fix/pose-announcement.png` (253.859s). Imagen contrastada
+  con el anuncio y puntuaciones27630/27360. Latencia de pantalla no calibrada.
+- Viewer: `_work/move_viewer_saved_sequences.json`, clave `bi_o:GAS-O:R:Pose`,
+  guarda fuentes58→67 (trim28..88) y52→68 (trim18..73). Son dos destinos Pose
+  distintos; que la interfaz los previsualice consecutivamente no demuestra
+  que el juego encadene ambos. En esta toma sólo se solicitó Pose1.
+- Paquete instalado9f27bf23: ninguno de los dos destinos coincide byte a byte
+  con los recortes guardados. Informe `_work/frida/scale-fix/pose-audit.json`:
+  slot67 actual2288B vs esperado2448B; slot68 actual1668B vs esperado2272B.
+  Las dos regiones de la entrada89 coinciden entre sí. La copia anterior a la
+  reparación CF748373 ya tenía exactamente los mismos hashes en67/68:
+  `_work/frida/scale-fix/pose-before-repair.json`. Por tanto la reparación de
+  carga no introdujo esta divergencia; no se ha fechado su origen.
+- Ghidra MCP confirmó main JP SHAea5a1668 y tabla request101→67,
+  102→68,106→71 en80051880. No están definidas las funciones solicitadas en
+  8002A090/8002D818; no se ha decompilado la decisión del overlay.
+- Resultado: divergencia viewer/paquete confirmada; ausencia de orden Pose para
+  Heat confirmada en esta toma. **No está demostrado que Heat tenga un fallo**:
+  falta rastrear la regla nativa que elige request27 frente a101/102 al final.
+  Siguiente: resolver esa regla en overlay005 y contrastar el banco usado por
+  el viewer antes de cualquier integración. Frida+4% sigue pendiente.
+- Revisión en frío omitida: sólo diagnóstico/documentación, sin cambio runtime.
+
 ### Reanálisis de cobertura del estándar (owner, 2026-11-15)
 
 - Encargo: «analiza todo el estandar que tenemos, y reanaliza si estas considerando
@@ -6526,3 +6558,29 @@ Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue
 - Estado de aceptación: grabación técnica aceptada (`manifest.json`), pendiente de
   conformidad visual/auditiva del propietario. Commit no autorizado. `CLIP_PUBLISHED=1`
   permanece solo en build tree experimental (`mods-src/bag2jp_gaso_caught.c` sigue en 0).
+
+
+## 2026-11-28 — Port 1:1 del humo animado de 16 frames de Gas-O (BAG1 → BAG2JP)
+
+- **Objetivo y diagnóstico visual:** Sustituir el círculo estático 32×32 en mezcla promedio (`ABR=0`, `tpage 0x001C`) de `bag2jp_gaso_tank.h` / `bag2jp_gaso_smoke_tim.h` —que oscurecía el fondo al desvanecerse y pisaba VRAM `(768, 256)` borrando `"GA"` del rótulo HUD `"GAS-O"`— por el sistema nativo BAG1 de 4 grupos × 8 partículas y 16 fotogramas animados (`FUN_801d7c04`, `FUN_801d7e6c`, `0x800330dc`).
+- **Evidencia binaria y Ghidra MCP (`SLPM_862.19`, SHA256 `ea5a1668...`):**
+  - `FUN_8002f0a4` es el equivalente exacto en BAG2 de `0x800330dc` (mismos 13 parámetros, `SetGeomScreen(384)`, `SetGeomOffset(256, 120)`, `otz = vz >> 2`, `ot_index = otz - 0x60`, tamaño `hw = ((w*scale*32/5)*256)/((otz*0x18000)/h)`, `hh = (h*scale*1024)/((otz*0x18000)/h)`, y `mode=2 -> ABR=1` aditivo `| 0x20`).
+  - `FUN_8001ab8c` y `FUN_80019c38` confirman `DAT_80054c5a` (`0x0018`, VRAM `(512, 256)`) y `DAT_80054c52/53` (`u_base/v_base = 0,0`). Los 6 dumps de VRAM de combate en BAG2JP confirman que la hoja de 16 fotogramas de humo de `G_COMMON` en `(512, 256)` y la CLUT de 16 niveles cálido-blanco en `(992, 75)` (`clut = 0x12FE`) ya residen en VRAM en cada combate: cero `LoadImage`, cero escrituras a VRAM y HUD `"GAS-O"` intacto.
+  - `FUN_8002c404` / `FUN_80013144` / `FUN_800133cc` / `FUN_80013544` confirman el hueso 8 (pecho superior) en `*(dancer + 0x28) + 8 * 0xB0 + 0x2C`, con escala del personaje ya horneada (`s_b2 = 74` en `GasOBAG1` frente a `116` en BAG1 `ram_smoke.bin`), permitiendo escalar automáticamente velocidad y tamaño por `s_b2 / 116` y derivar las partículas en espacio fijo de `dancer + 0x14C4`.
+  - `_work/gaso/bag1_001_src.bin` confirma los 2 únicos eventos `0x76E`: `INDIVIDUAL1/2` frame 47 (`@0x2e2dc`) y `WIN3`/Fever intro frame 167 (`@0x37998`).
+- **Cambios realizados:**
+  - `mods-src/bag2jp.feature.bag1-content/bag2jp_gaso_smoke_tim.h` (SHA256 `d4738e43d03c`): eliminados los arrays falsos y coords de VRAM; define la tabla exacta de 16 frames `s_gaso_smoke_frames[16]` (`0x801D8200`) y las direcciones/CLUT residentes de `G_COMMON` (`0x80054C5A`, `0x12FE`).
+  - `mods-src/bag2jp.feature.bag1-content/bag2jp_gaso_tank.h` (SHA256 `8100cc76ca2d`): rotación en cono `±11.25°`, proyección GTE exacta `gaso_smoke_project` (sin factor 0.85), spawn en hueso 8 con los 4 offsets y direcciones `(0,-4096,0)` / `(0,0,-4096)` de BAG1, amortiguado `52/58`, `alpha 0x80 -> 0x00`, ordenación 3D por `otz - 0x60`, mezcla aditiva `0x0038` + restauración `DR_TPAGE(GASO_MODE_AVERAGE)` por partícula y ritmo por OT/`dt`/pausa.
+- **Revisión Goldfish (2026-11-28):**
+  - Spec `_work/goldfish/spec-gaso-smoke16.md` (estado revisado `bag2jp_gaso_smoke_tim.h` `d4738e43...`, `bag2jp_gaso_tank.h` `df9d8aae...`), 2 revisores en frío (`d6691792`, `642d12dc`). Veredicto: `CON HALLAZGOS`.
+  - Hallazgos confirmados y aplicados (7): (1) wraparound `uint32_t` en `b8_mtx + 0x20u` corregido con `bones <= 0x80800000u - (b8_off + 0x20u)` + alineación 4B; (2) overflow `int32_t` en `n2` y riesgo de bucle infinito en `strike_isqrt` corregido con `int64_t` y cortocircuito `n2 >= 512*512`; (3) restauración `DR_TPAGE(GASO_MODE_AVERAGE)` antes de cada `POLY_FT4` (`heap + 48u`) evitando fuga `ABR=1`; (4) clipping de `sx/sy` y tope `hw/hh <= 255` respetando límites 11-bit/1023×511 de GPU PSX; (5) `WIN3` `win_cooldown` avanza solo con `smoke_new_frame && smoke_dt > 0` (se congela en pausa) y `trig_indiv` se resetea si `anim_frame < 47`; (6) guarda de wrap UV 8-bit (`u_base <= 16, v_base <= 184`) y máscara TPF 4bpp `0xFE1F | 0x20`; (7) amortiguado/liberación multi-paso cuando `smoke_dt > 2`.
+  - Hallazgo refutado con evidencia (1): Revisor #2 sospechó inversión vertical de `base_dy = -4096`; refutado por `ram_smoke.bin` (`0x8012f67c`, pies `y=119..144`, pecho `y=951`, `+Y = ARRIBA`) y comparación directa fotograma a fotograma con vídeo BAG1 nativo.
+  - Verificación post-corrección: prueba host `_work/gaso/smoke/smoke_host_test.c` (`gcc -std=c11 -Wall -Werror`): `ALL 4 GOLDFISH + LIFECYCLE TESTS PASSED!`.
+  - Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.
+- **Build, despliegue experimental y validación grabada:**
+  - Build WSL/llvm-mingw PASS (40.96 s); `BAG2JP.exe` SHA256 `5c294bff7a9c606e03d73096e10f10079faa78bfda499dbb0ea4241d04ff1224` desplegado solo en `BAG2JP-exp-8mb` (respaldo previo `f5738a99ed0d` conservado en `_work/gaso/smoke/exp-backup/BAG2JP.exe.bak-pre-smoke16`; `BAG2JP-win` intacto). Calibración aceptada (`20261128T050056565304Z-gaso-smoke16-final-cal`, 11 capturas revisadas).
+  - Toma aceptada: `_work/recordings/gaso-smoke16-accepted` (`20261128T074408467773Z-gaso-smoke16-accepted`, `wgc` + `process` audio, `complete_awaiting_visual_review`, `restoration.verified = true`, 150 saves intactos): **`manifest.json` `"accepted": true`**, 2575 heartbeats (6 dropped), jitter p99 `14.1 ms`, `59.944 fps`, 1 stall, audio `44100 Hz` 26043 pairs / 0 dropped / `clock_error_ms = 0.122 ms`.
+  - Telemetría de disparo: `gaso_smoke f8034 side 0 anim 72 af 47 dt 2 s_b2 74 b8(-994,427,119) h 384 tp 0038 cl 12fe uv 0,0` (además verificado `anim 73` en `gaso-smoke16-final` y `anim 96` close-up `f17517` en `gaso-smoke16-run`, ambas tomas diagnósticas rechazadas por audio `dump` / stalls).
+  - Recorte entregado: `_work/recordings/gaso-smoke16-accepted/dance_only.mp4` (`173.600 s`, `duration_error_ms = 0.0`, `av_start_skew_seconds = 0.0`, inspeccionado con `look.py`) y comparativa lado a lado `_work/recordings/gaso-smoke16-accepted/bag1_vs_bag2_smoke_compare.png`.
+  - Límites declarados: latencia de pantalla/compositor sin calibrar (desfase visual observado ~3–4 frames respecto al reloj del plugin); WGC puede repetir/omitir frames; calidad subjetiva del audio y conformidad visual final quedan a juicio del propietario.
+  - Siguiente paso: esperar conformidad del propietario sobre `dance_only.mp4` y `bag1_vs_bag2_smoke_compare.png` (y decidir si crear checkpoint Git local).

@@ -3,6 +3,7 @@
   "compaction": {
     "buffer": 750000
   },
+  "plugins": ["D:/Dev/Recomp/BAG2JP/.opencode/plugins/autocontinue"],
   "skills": [
     "agent-skills"
   ],
