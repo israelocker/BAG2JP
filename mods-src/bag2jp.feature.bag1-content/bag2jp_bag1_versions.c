@@ -33,6 +33,7 @@
 #include "bag2jp_bag1_hud.h"
 #include "bag2jp_bag1_leash.h"
 #include "bag2jp_bag1_center.h"
+#include "bag2jp_final_pose.h"
 
 #define B1V_TABLE    0x8005D418u   /* RAM copy of the DF2_ header */
 #define B1V_MAGIC    0x5F324644u   /* 'DF2_' */
@@ -47,6 +48,19 @@
 #define B1V_HUMAN_SIDE 0x8005E6C8u /* side the human plays in one-player mode */
 #define B1V_CHAR_MASK 0x1Fu
 #define B1V_NO_CHAR  0xFFu
+#define B1V_TABLE_POINTER 0x8005D410u
+#define B1V_ENDING_ROOT 0x1Bu
+#define B1V_ENDING_MODE 5u
+#define B1V_ENDING_COMPANION 18u
+#define B1V_COSTUME 0x8005E668u
+#define B1V_LOADER_SITE 0x800342DCu
+#define B1V_LOADER_WORD 0x27BDFFB0u
+#define B1V_LOADER_SAVE_RA 0xAFBF004Cu
+#define B1V_LOADER_SAVE_FP 0xAFBE0048u
+#define B1V_ENDING_LOADER_RA 0x80092A54u
+
+static int b1v_active;
+static int b1v_has_alt(uint32_t chr);
 
 static uint8_t b1v_version[B1V_CHARS][2];   /* 0 = BAG2 (stock), 1 = BAG1 */
 static int b1v_stage_version = -1;          /* -1 automatic, 0 BAG2, 1 BAG1: independent stage pick */
@@ -87,11 +101,47 @@ static int b1v_side_of(uint32_t chr) {      /* side playing chr, player 1 first;
     return -1;
 }
 
+/* Derive ownership from current guest state, never from a host latch or the
+ * physical dancer slot. Mutable movie/callback/model words are not sentinels. */
+static int b1v_ending_side(uint32_t* character) {
+    static const uint32_t identity[][2] = {
+        {0x8009269Cu, 0x27BDFFE8u}, {0x80092784u, 0x0C00D0B7u},
+        {0x80092788u, 0xAC62923Cu}, {0x800928E4u, 0x2402001Bu},
+        {0x800928E8u, 0xAC62D3D4u}, {0x80092A4Cu, 0x0C00D0B7u},
+        {0x80092A50u, 0x24040001u}
+    }; /* system/004 native init, root transition and loader call/delay */
+    if (!b1v_active || b1v_force_stock ||
+        psx_mod_read_word(B1V_ROOT) != B1V_ENDING_ROOT ||
+        psx_mod_read_half(B1V_GAME_MODE) != B1V_ENDING_MODE ||
+        psx_mod_read_word(B1V_TABLE_POINTER) != B1V_TABLE ||
+        psx_mod_read_word(B1V_TABLE) != B1V_MAGIC ||
+        psx_mod_read_word(B1R_RAM_SIZE_WORD) != B1R_RAM_8MB) return -1;
+    for (unsigned i = 0; i < sizeof identity / sizeof identity[0]; ++i)
+        if (psx_mod_read_word(identity[i][0]) != identity[i][1]) return -1;
+    const unsigned side = psx_mod_read_byte(B1V_HUMAN_SIDE);
+    if (side >= 2u) return -1;
+    const uint32_t chr = psx_mod_read_word(B1V_CHAR_P1 + 4u * side);
+    const unsigned costume = psx_mod_read_byte(B1V_COSTUME + side);
+    if (chr >= B1V_CHARS || !b1v_has_alt(chr) || costume > 1u ||
+        psx_mod_read_byte(B1V_SELECTED) != (chr | (costume << 5)) ||
+        psx_mod_read_byte(B1V_SELECTED + 1u) != B1V_ENDING_COMPANION) return -1;
+    const uint32_t count = psx_mod_read_word(B1V_TABLE + 4u);
+    for (unsigned i = 0; i < sizeof b1_alt_entries / sizeof b1_alt_entries[0]; ++i)
+        if (b1_alt_entries[i].chr == chr && b1_alt_entries[i].kind <= 1u &&
+            b1_alt_entries[i].entry >= count) return -1;
+    *character = chr;
+    return (int)side;
+}
+
 static int b1v_wanted(const B1AltEntry* e) {
     const uint32_t c = e->chr;
     if (b1v_force_stock) return 0;
     switch (e->kind) {
-    case 0: case 1: return b1v_version[c][e->kind];
+    case 0: case 1: {
+        uint32_t chr = 0;
+        const int side = b1v_ending_side(&chr);
+        return b1v_version[c][side >= 0 && chr == c ? (unsigned)side : e->kind];
+    }
     case 2: {
         const uint32_t w = psx_mod_read_word(B1V_WINNER);
         for (int s = 0; s < 2; ++s)
@@ -104,6 +154,10 @@ static int b1v_wanted(const B1AltEntry* e) {
         if (b1v_stage_choice_chr == (int)c && b1v_stage_choice_version >= 0)
             return b1v_stage_choice_version;
         if (c == 0 && b1v_stage_version >= 0) return b1v_stage_version;
+        /* Dance View (root 0x19, mode 4) shows one dancer: the stage follows the picker's
+         * version, not the human-vs-CPU rival side below. */
+        if (psx_mod_read_word(B1V_ROOT) == 0x19u && psx_mod_read_half(B1V_GAME_MODE) == 4u)
+            return b1v_version[c][psx_mod_read_byte(B1V_HUMAN_SIDE) & 1u];
         /* Story mode has no stage picker: the stage is the rival's. A mirror match (BAG1 Gas-O
          * vs BAG2 Bi-O share chr 9) takes the CPU side's version in 1P mode (FUN_8001e0f4: stage
          * = side human^1); otherwise mixed versions keep the stock stage and its stock song. */
@@ -133,6 +187,17 @@ static void b1v_model_region(void) {
         const uint32_t chr = picked & B1V_CHAR_MASK;
         wanted[s] = !b1v_force_stock && picked != B1V_NO_CHAR && chr < B1V_CHARS
                     && b1v_version[chr][s] && b1v_has_alt(chr);
+    }
+    uint32_t chr = 0;
+    const int side = b1v_ending_side(&chr);
+    if (psx_mod_read_word(B1V_ROOT) == B1V_ENDING_ROOT) {
+        /* In an ending context, never fall back to ordinary routing for slot 1
+         * when ending identity fails: physical slot 1 stays the stock companion. */
+        wanted[0] = (side >= 0) ? b1v_version[chr][side] : 0;
+        wanted[1] = 0; /* Physical slot 1 is the stock ending companion. */
+    } else if (side >= 0) {
+        wanted[0] = b1v_version[chr][side];
+        wanted[1] = 0; /* Physical slot 1 is the stock ending companion. */
     }
     const int moved = bag2_model_region_tick(wanted);
     for (int s = 0; s < 2; ++s)
@@ -191,7 +256,11 @@ static void b1v_dancer_scale(void) {
 static void b1v_dancer_leash(void) {
     for (int slot = 0; slot < 4; ++slot) {
         uint32_t picked = 0;
-        const uint32_t d = b1v_bag1_dancer(slot, &picked);
+        uint32_t d = b1v_bag1_dancer(slot, &picked);
+        if (!d && (slot == 0 || slot == 2)) {
+            const uint32_t actor = psx_mod_read_word(B1V_DANCERS + 4u * (uint32_t)slot);
+            if (b1home_native_moved(slot, actor)) d = actor;
+        }
         const uint32_t radius = b1leash_apply(slot, d);
         if (radius) b1v_log("%07u dancer %d leash radius -> %u", b1v_frame, slot, radius);
     }
@@ -261,6 +330,37 @@ void bag2jp_gaso_tank_play_cues(struct CPUState* cpu, uint32_t return_address) {
     }
 }
 
+static void b1v_refresh_tables(void) {
+    if (psx_mod_read_word(B1V_TABLE) != B1V_MAGIC) return;
+    const uint32_t count = psx_mod_read_word(B1V_TABLE + 4u);
+    const int models_jp = b1v_region_japanese("models");
+    const int stages_jp = b1v_region_japanese("stages");
+    for (unsigned i = 0; i < sizeof b1_alt_entries / sizeof b1_alt_entries[0]; ++i) {
+        const B1AltEntry* e = &b1_alt_entries[i];
+        b1v_apply_entry(e, &b1v_bag2_off[i], &b1v_bag2_size[i], &b1v_seen_size[i], count, e->kind == 3 ? stages_jp : models_jp);
+    }
+}
+
+/* Instruction callbacks run before the original prologue; do not call the
+ * whole VBlank path (effects, counters and actor mutation are not loader work). */
+static void b1v_loader_hook(struct CPUState* cpu, uint32_t address) {
+    if (!b1v_active || address != B1V_LOADER_SITE || cpu->gpr[4] != 1u ||
+        psx_mod_read_word(B1V_LOADER_SITE) != B1V_LOADER_WORD ||
+        psx_mod_read_word(B1V_LOADER_SITE + 4u) != B1V_LOADER_SAVE_RA ||
+        psx_mod_read_word(B1V_LOADER_SITE + 8u) != B1V_LOADER_SAVE_FP ||
+        psx_mod_read_word(B1V_TABLE_POINTER) != B1V_TABLE ||
+        psx_mod_read_word(B1V_TABLE) != B1V_MAGIC) return;
+    uint32_t chr = 0;
+    const int side = b1v_ending_side(&chr);
+    /* Do not mutate routing tables for an ending context whose caller is not
+     * the ending loader: an invalid caller must not change physical slot 0. */
+    if (side >= 0 && cpu->gpr[31] != B1V_ENDING_LOADER_RA) return;
+    b1v_refresh_tables(); /* Restore ordinary routing on non-ending/exit loads. */
+    b1v_model_region();
+    if (side >= 0 && cpu->gpr[31] == B1V_ENDING_LOADER_RA)
+        bag2_model_region_ending_before_model(b1v_version[chr][side]);
+}
+
 static void b1v_vblank(void) {
     ++b1v_frame;
     b1v_model_region();
@@ -276,17 +376,19 @@ static void b1v_vblank(void) {
         b1v_stage_choice_version = -1;
         b1v_stage_version = -1;
     }
-    if (psx_mod_read_word(B1V_TABLE) != B1V_MAGIC) return;
-    const uint32_t count = psx_mod_read_word(B1V_TABLE + 4u);
-    const int models_jp = b1v_region_japanese("models");
-    const int stages_jp = b1v_region_japanese("stages");
-    for (unsigned i = 0; i < sizeof b1_alt_entries / sizeof b1_alt_entries[0]; ++i) {
-        const B1AltEntry* e = &b1_alt_entries[i];
-        b1v_apply_entry(e, &b1v_bag2_off[i], &b1v_bag2_size[i], &b1v_seen_size[i], count, e->kind == 3 ? stages_jp : models_jp);
-    }
+    b1v_refresh_tables();
 }
 
-static int b1v_active;
+/* Universal main-player closing rule: deliberately no BAG1/character filter.
+ * The original store still executes, consuming only the substituted request. */
+static void b1v_final_pose_hook(struct CPUState* cpu, uint32_t address) {
+    if (!b1v_active) return;
+    const uint32_t request = final_pose_closing_request(address, cpu->gpr[2], cpu->gpr[3]);
+    if (request == cpu->gpr[3]) return;
+    cpu->gpr[3] = request;
+    b1v_log("%07u final_pose: player %u WAIT -> request %u", b1v_frame,
+            address == FINAL_POSE_P1_SITE ? 1u : 2u, request);
+}
 /* Before the native JAL, replace only the verified stack home vector's X.
  * No PC/register edits: native initialization still writes root/base/home. */
 static void b1v_home_hook(struct CPUState* cpu, uint32_t address) {
@@ -303,12 +405,14 @@ static void b1v_home_hook(struct CPUState* cpu, uint32_t address) {
             cpu->gpr[5] != actor || cpu->gpr[17] != actor) continue;
         uint32_t picked = 0;
         const uint32_t dancer = b1v_bag1_dancer(slot, &picked);
-        if (dancer && b1home_apply(slot, dancer, cpu->gpr[6]))
-            b1v_log("home: slot%d initial X widened, native tight radius retained", slot);
+        if (b1home_apply(slot, dancer ? dancer : actor, cpu->gpr[6], dancer != 0))
+            b1v_log("home: slot%d initial X %d (%s, 10%% closer)", slot,
+                    (int32_t)psx_mod_read_word(cpu->gpr[6]), dancer ? "BAG1" : "native");
     }
 }
 /* Native update seam: version and controller identity are verified per call.
  * No register/PC changes: the original lw, clamp and pose consumer still run. */
+static int b1v_ready_logged[2];
 static void b1v_end_center_hook(struct CPUState* cpu, uint32_t address) {
     if (!b1v_active || address != B1CENTER_SITE) return;
     for (int slot = 0; slot <= 2; slot += 2) {
@@ -318,6 +422,11 @@ static void b1v_end_center_hook(struct CPUState* cpu, uint32_t address) {
             actor > B1LEASH_RAM_END - B1CENTER_ACTOR_SIZE || cpu->gpr[16] != actor) continue;
         uint32_t picked = 0;
         const uint32_t dancer = b1v_bag1_dancer(slot, &picked);
+        if ((dancer || b1home_native_moved(slot, actor)) && b1center_ready_snap(slot, actor) &&
+            !b1v_ready_logged[slot / 2]) {
+            b1v_ready_logged[slot / 2] = 1;
+            b1v_log("%07u dancer %d ready snap to home/depth 0", b1v_frame, slot);
+        }
         if (dancer && cpu->gpr[16] == dancer) b1center_apply(slot, dancer, b1v_frame);
     }
 }
@@ -326,6 +435,7 @@ static void b1v_restore(void) {
     b1load_forget();
     b1leash_forget();
     b1center_forget();
+    memset(b1v_ready_logged, 0, sizeof b1v_ready_logged);
 }
 static void b1v_activate(void) {
     b1v_active = 1;
@@ -345,6 +455,7 @@ static void b1v_reset(void) {
     b1load_forget();
     b1leash_forget();
     b1center_forget();
+    memset(b1v_ready_logged, 0, sizeof b1v_ready_logged);
 }
 void bag2jp_bag1_set_stage_choice(int chr, int version) {
     b1v_stage_choice_chr = chr;
@@ -420,10 +531,13 @@ void bag2jp_bag1_force_stock(int on) {
 }
 
 PSX_MOD_CONSTRUCTOR(bag2jp_register_bag1_versions) {
+    (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", B1V_LOADER_SITE, B1V_LOADER_WORD, b1v_loader_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", 0x80093F6Cu, 0x3C0400FFu, b1hud_sprite_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", B1LOAD_SITE, B1LOAD_WORD, b1load_read_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", B1HOME_SITE, B1HOME_WORD, b1v_home_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", B1CENTER_SITE, B1CENTER_WORD, b1v_end_center_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", FINAL_POSE_P1_SITE, FINAL_POSE_P1_WORD, b1v_final_pose_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", FINAL_POSE_P2_SITE, FINAL_POSE_P2_WORD, b1v_final_pose_hook);
     (void)psx_mod_register_savestate_plugin("bag2jp.bag1_versions", b1v_restore);
     (void)psx_mod_register_vblank_plugin("bag2jp.bag1_versions", b1v_vblank);
     (void)psx_mod_register_activation_plugin("bag2jp.bag1_versions", b1v_activate);

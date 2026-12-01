@@ -49,7 +49,9 @@ int main(void) {
         put_word(cpu.gpr[6],(uint32_t)(side ? 520 : -520));
         put_word(cpu.gpr[6]+4u,123u); writes=0;
         b1v_home_hook(&cpu,B1HOME_SITE);
-        assert(writes==1 && (int32_t)psx_mod_read_word(cpu.gpr[6])==(side ? 870 : -870));
+        assert(writes==1 && (int32_t)psx_mod_read_word(cpu.gpr[6])==(side ? 783 : -783));
+        assert(b1home_reference(CTL[slot],side ? 783 : -783)==(side ? 468 : -468));
+        assert(b1home_reference(CTL[slot],side ? 468 : -468)==(side ? 468 : -468));
         assert(memcmp(&before,&cpu,sizeof cpu)==0 && psx_mod_read_word(cpu.gpr[6]+4u)==123u);
         for (unsigned i=0;i<15;++i) {
             cpu=before; b1v_active=1; b1v_force_stock=0; b1v_version[9][side]=1;
@@ -71,7 +73,10 @@ int main(void) {
             writes=0;
             struct CPUState guard=cpu;
             b1v_home_hook(&cpu,i==8 ? B1HOME_SITE+4u : B1HOME_SITE);
-            assert(writes==0 && memcmp(&guard,&cpu,sizeof cpu)==0);
+            assert(memcmp(&guard,&cpu,sizeof cpu)==0);
+            if(i==1||i==2) assert(writes==1 &&
+                (int32_t)psx_mod_read_word(cpu.gpr[6])==(side ? 783 : -783));
+            else assert(writes==0);
             put_word(B1V_DANCERS+4u*(uint32_t)slot,DANCER[slot]);
         }
         b1v_active=1; b1v_force_stock=0; b1v_version[9][side]=1;

@@ -33,7 +33,7 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
-mod_instruction_sites = ["0x8001F8A4", "0x8002D818", "0x8002BA18", "0x80034A50", "0x80034AE0"]
+mod_instruction_sites = ["0x8001F8A4", "0x8002D818", "0x8002BA18", "0x8002C404", "0x80027DC4", "0x800342DC", "0x80034A50", "0x80034AE0", "0x8009CA1C", "0x8009CA58"]
 mod_function_entry_funcs = ["0x8002D06C"]
 
 [runtime]

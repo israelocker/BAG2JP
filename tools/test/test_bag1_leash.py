@@ -75,6 +75,10 @@ static int b1v_active = 1, b1v_force_stock, b1v_version[18][2];
 static uint32_t b1v_frame = 7, selected[2] = {9,9}, calls, last_slot;
 static uint32_t pointer_override;
 static unsigned load_forgets, leash_forgets, center_forgets;
+static int b1v_ready_logged[2];
+#define b1v_log(...) ((void)0)
+static int b1home_native_moved(int slot, uint32_t actor) { (void)slot; (void)actor; return 0; }
+static int b1center_ready_snap(int slot, uint32_t actor) { (void)slot; (void)actor; return 0; }
 static void b1load_forget(void) { ++load_forgets; }
 static void b1leash_forget(void) { ++leash_forgets; }
 static void b1center_forget(void) { ++center_forgets; }

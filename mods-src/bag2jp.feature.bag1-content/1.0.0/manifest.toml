@@ -208,8 +208,8 @@ feature = "bag1-heat"
 target = "disc_user"
 offset = 458823680
 file = "payload/bag1_alt.bin"
-sha256 = "6635fb37f515aad715e7969a8ee8618ce98222d8d2b7183455525f1371bfc35a"
-expected_sha256 = "d6ed0a06f6d7eb1a3682ce8aa43f852b6c748665710eab9e914534af659ab8f8"
+sha256 = "c45beaff8cb5fac48209e2b5d9e0d79667feb8256e7d4214cce366eb75b6c336"
+expected_sha256 = "08e360988caea87e5dfb290d158688b0b82813059e4b0cd23a050063e9170843"
 
 [[feature]]
 id = "bag1-gaso-caught"

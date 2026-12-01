@@ -1,10 +1,11 @@
-/* Experimental dance & end-pose centering at the native leash seam, never from VBlank.
+/* Experimental dance centering at the native leash seam, never from VBlank.
  * Caller supplies a main dancer already verified as the selected BAG1 version.
  * At 0x8002D818, s3 is ctl and s0 is actor, after reanchor/blend handling and
  * before FUN_8002CD48 and FUN_8002C404. Gently centers toward each dancer's own
- * initial home position during settled normal dance (phase 1/3, anim <= 72, no
- * active/pending attacks) and finishes centering on settled anim67/anim68 in phase 1/4;
- * native victory/defeat, duet/solo fever, attack clips and INT_MAX stay untouched.
+ * initial home position only during normal dance sequence steps (phase 1/3,
+ * anim in [2..45], no active/pending attacks); excludes sequence-ending FINISH
+ * clips (46..53), static poses (67/68), end-of-song pose (phase 1/4), native
+ * victory/defeat, duet/solo fever, attack clips and INT_MAX.
  * Move base, not root: C404 consumes base once to produce the rendered pose. */
 #ifndef BAG2JP_BAG1_CENTER_H
 #define BAG2JP_BAG1_CENTER_H
@@ -21,12 +22,9 @@
 #define B1CENTER_ROOT_X           0x810u
 #define B1CENTER_BASE_X           0x14B8u
 #define B1CENTER_ANIM             0x154Cu
-#define B1CENTER_IDLE_ALT         67u
-#define B1CENTER_IDLE             68u
 #define B1CENTER_DANCE_PHASE      3u
-#define B1CENTER_MAX_DANCE_ANIM   72u
-#define B1CENTER_MAX_STEP         8
-#define B1CENTER_DIVISOR          32
+#define B1CENTER_MIN_DANCE_ANIM   2u
+#define B1CENTER_MAX_DANCE_ANIM   45u
 #define B1CENTER_DANCE_DEADZONE   16
 #define B1CENTER_DANCE_DIVISOR    48
 #define B1CENTER_DANCE_MAX_STEP   3
@@ -68,8 +66,7 @@ static int b1center_eligible(int slot, uint32_t dancer) {
     if ((mode != 1u && mode != 2u) || psx_mod_read_word(B1CENTER_PAUSED) ||
         psx_mod_read_word(B1CENTER_ROOT) != 19u ||
         psx_mod_read_word(B1CENTER_PHASE1) != 1u) return 0;
-    const uint32_t phase2 = psx_mod_read_word(B1CENTER_PHASE2);
-    if (phase2 != 4u && phase2 != B1CENTER_DANCE_PHASE) return 0;
+    if (psx_mod_read_word(B1CENTER_PHASE2) != B1CENTER_DANCE_PHASE) return 0;
     const uint32_t ctl = B1LEASH_CTL + (uint32_t)slot * B1LEASH_CTL_STRIDE;
     const uint32_t radius = psx_mod_read_word(ctl + B1LEASH_RADIUS);
     const int32_t home = (int32_t)psx_mod_read_word(ctl + B1LEASH_HOME_X);
@@ -81,8 +78,8 @@ static int b1center_eligible(int slot, uint32_t dancer) {
         !(psx_mod_read_word(dancer) >> 24) ||
         (psx_mod_read_word(ctl + 4u) & 0xFFFFu) != 0x1000u) return 0;
     const uint32_t anim = psx_mod_read_word(dancer + B1CENTER_ANIM);
-    if (phase2 == 4u) return anim == B1CENTER_IDLE_ALT || anim == B1CENTER_IDLE;
-    return anim <= B1CENTER_MAX_DANCE_ANIM && !b1center_attack_busy();
+    return anim >= B1CENTER_MIN_DANCE_ANIM && anim <= B1CENTER_MAX_DANCE_ANIM &&
+           !b1center_attack_busy();
 }
 
 static void b1center_axis_step(uint32_t root, uint32_t base, int32_t home,
@@ -106,14 +103,43 @@ static void b1center_apply(int slot, uint32_t dancer, uint32_t tick) {
     b1center_tick[side] = tick;
     const uint32_t ctl = B1LEASH_CTL + (uint32_t)slot * B1LEASH_CTL_STRIDE;
     const int32_t home = (int32_t)psx_mod_read_word(ctl + B1LEASH_HOME_X);
-    const int dance = psx_mod_read_word(B1CENTER_PHASE2) == B1CENTER_DANCE_PHASE;
-    const int64_t deadzone = dance ? B1CENTER_DANCE_DEADZONE : 0;
-    const int64_t divisor = dance ? B1CENTER_DANCE_DIVISOR : B1CENTER_DIVISOR;
-    const int64_t max_step = dance ? B1CENTER_DANCE_MAX_STEP : B1CENTER_MAX_STEP;
     b1center_axis_step(dancer + B1CENTER_ROOT_X, dancer + B1CENTER_BASE_X,
-                       home, deadzone, divisor, max_step);
+                       home, B1CENTER_DANCE_DEADZONE, B1CENTER_DANCE_DIVISOR,
+                       B1CENTER_DANCE_MAX_STEP);
     b1center_axis_step(dancer + B1CENTER_ROOT_X + 8u, dancer + B1CENTER_BASE_X + 8u,
-                       0, deadzone, divisor, max_step);
+                       0, B1CENTER_DANCE_DEADZONE, B1CENTER_DANCE_DIVISOR,
+                       B1CENTER_DANCE_MAX_STEP);
+}
+
+/* Owner 2026-12-01: at Ready (phase 1/2) both main dancers stand exactly on
+ * their home X and depth 0, so they align on one horizontal line on screen.
+ * Same base seam as dance centering; no partial step, no attack/fever phases. */
+#define B1CENTER_READY_PHASE      2u
+
+static int b1center_ready_snap(int slot, uint32_t actor) {
+    if ((slot != 0 && slot != 2) || (actor & 3u) || actor < 0x80010000u ||
+        actor > 0x80800000u - B1CENTER_ACTOR_SIZE) return 0;
+    const uint32_t mode = psx_mod_read_word(B1CENTER_MODE);
+    if ((mode != 1u && mode != 2u) || psx_mod_read_word(B1CENTER_PAUSED) ||
+        psx_mod_read_word(B1CENTER_ROOT) != 19u ||
+        psx_mod_read_word(B1CENTER_PHASE1) != 1u ||
+        psx_mod_read_word(B1CENTER_PHASE2) != B1CENTER_READY_PHASE) return 0;
+    const uint32_t ctl = B1LEASH_CTL + (uint32_t)slot * B1LEASH_CTL_STRIDE;
+    const int32_t home = (int32_t)psx_mod_read_word(ctl + B1LEASH_HOME_X);
+    if (psx_mod_read_word(B1CENTER_ACTORS + (uint32_t)slot * 4u) != actor ||
+        psx_mod_read_word(ctl) != actor || !(slot ? home > 0 : home < 0) ||
+        home < -65536 || home > 65536 || psx_mod_read_word(ctl + B1LEASH_HOME_X + 8u)) return 0;
+    int moved = 0;
+    for (uint32_t axis = 0; axis <= 8u; axis += 8u) {
+        const int64_t target = axis ? 0 : home;
+        const int64_t error = (int64_t)(int32_t)psx_mod_read_word(actor + B1CENTER_ROOT_X + axis) - target;
+        if (!error) continue;
+        const int64_t next = (int64_t)(int32_t)psx_mod_read_word(actor + B1CENTER_BASE_X + axis) - error;
+        if (next < INT32_MIN || next > INT32_MAX) continue;
+        psx_mod_write_word(actor + B1CENTER_BASE_X + axis, (uint32_t)(int32_t)next);
+        moved = 1;
+    }
+    return moved;
 }
 
 #endif
