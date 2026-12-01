@@ -4,12 +4,16 @@
 #define BAG2JP_ATTACK_FIXTURE_H
 #define BAG2_ATTACK_INPUT_SITE 0x8009B084u
 #define BAG2_ATTACK_INPUT_WORD 0xAC510020u
-static inline int bag2_side_attack_fixture_tick(int enabled, uint32_t side, uint32_t input, uint32_t char_id) {
+static inline int bag2_side_attack_fixture_tick_internal(int enabled, uint32_t side, uint32_t input,
+                                                        uint32_t char_id, int require_legacy_e0) {
     if (!enabled || side > 1 || input != 0x8005CF08u + side * 0x24u) return 0;
+    /* JP005 DC=2 -> 3 preserves E0 (800987AC/B0); ordered readiness does not
+     * require this accumulator to equal 3. Legacy fixtures retain their contract. */
+    if (require_legacy_e0 && psx_mod_read_word(0x8005D3E0u) != 3u) return 0;
     const uint32_t guards[][2] = {
         {0x8004E2D8u,0x54535542u}, {0x8004E2DCu,0x4D5F415Fu},
         {0x8005D3D4u,19u}, {0x8005D2C4u,2u}, {0x8005D3D8u,1u},
-        {0x8005D3DCu,3u}, {0x8005D3E0u,3u},
+        {0x8005D3DCu,3u},
         {BAG2_ATTACK_INPUT_SITE,BAG2_ATTACK_INPUT_WORD},
         {0x8005E6A0u + side * 4u,char_id},
         {0x8005E754u + side * 0x32u,0u}, {0x8005E748u + side * 0x32u,0u}
@@ -25,6 +29,9 @@ static inline int bag2_side_attack_fixture_tick(int enabled, uint32_t side, uint
     psx_mod_write_half(input + 20u, 0x6Eu); /* native attack command */
     return 1;
 }
+static inline int bag2_side_attack_fixture_tick(int enabled, uint32_t side, uint32_t input, uint32_t char_id) {
+    return bag2_side_attack_fixture_tick_internal(enabled, side, input, char_id, 1);
+}
 static inline int bag2_char_attack_fixture_tick(int enabled, uint32_t side, uint32_t input, uint32_t char_id) {
     return side == 0 && bag2_side_attack_fixture_tick(enabled, side, input, char_id);
 }
@@ -39,7 +46,7 @@ static inline int bag2_ordered_duel_fixture_tick(int enabled, uint32_t side, uin
         if ((psx_mod_read_word(0x8005E748u + p * 0x32u) & 0xFFFFu) ||
             (psx_mod_read_word(0x8005E754u + p * 0x32u) & 0xFFu)) return 0;
     }
-    if (!bag2_side_attack_fixture_tick(1, side, input, p_char)) return 0;
+    if (!bag2_side_attack_fixture_tick_internal(1, side, input, p_char, 0)) return 0;
     ++state->count;
     state->next_frame = frame + 480u;
     return 1;

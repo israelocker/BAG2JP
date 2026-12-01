@@ -21,6 +21,8 @@
 #define B1R_STOCK_LIMIT   0x80200000u   /* any base below this is a stock 2 MB address */
 #define B1R_LAST_STATE_P1 5
 #define B1R_LAST_STATE_P2 7
+#define B1R_MODEL_STATE_P1 6
+#define B1R_HIGH_BASE_P1 0x80200000u
 
 uint32_t psx_mod_read_word(uint32_t address);
 uint8_t psx_mod_read_byte(uint32_t address);
@@ -42,6 +44,18 @@ static int bag2_model_region_tick(const int wanted[2]) {
         moved |= 1 << s;
     }
     return moved;
+}
+
+/* Ending loader entry only, with caller/module/selection proven by the caller.
+ * Native state 6 has not copied base0 to scratch/a1 yet. Never call from VBlank
+ * or after the model read (7+); the ordinary timing policy remains unchanged. */
+static inline int bag2_model_region_ending_before_model(int wanted) {
+    if (!wanted || psx_mod_read_word(B1R_RAM_SIZE_WORD) != B1R_RAM_8MB ||
+        psx_mod_read_byte(B1R_LOADER_STATE) != B1R_MODEL_STATE_P1) return 0;
+    const uint32_t base = psx_mod_read_word(B1R_BASE_P1);
+    if (base < 0x80000000u || base >= B1R_STOCK_LIMIT) return 0;
+    psx_mod_write_word(B1R_BASE_P1, B1R_HIGH_BASE_P1);
+    return 1;
 }
 
 #endif

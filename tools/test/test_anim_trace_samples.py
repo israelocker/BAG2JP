@@ -121,6 +121,7 @@ class PreDrawCaptureTest(unittest.TestCase):
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 struct CPUState { uint32_t gpr[32]; };
 static FILE *s_log;
 static int s_dump_at;
@@ -136,7 +137,7 @@ static FILE *capture_open(const char *path, const char *mode) {
     return failure_mode == 1 ? NULL : stdout;
 }
 static size_t capture_write(const void *data, size_t size, size_t count, FILE *stream) {
-    if (failure_mode == 2) { fwrite(data, 1, 12, stream); return 0; }
+    if (failure_mode == 2 || failure_mode == 6) { fwrite(data, 1, 12, stream); return 0; }
     return fwrite(data, size, count, stream);
 }
 static int capture_close(FILE *stream) {
@@ -153,12 +154,16 @@ int main(int argc, char **argv) {
     failure_mode = argc > 1 ? atoi(argv[1]) : 0;
     cpu.gpr[4] = 0x80100000u;
     at_pre_draw(&cpu, BAG2_PRE_DRAW_ADDR);
-    s_dump_at = 100; s_trace_frame = 99;
+    s_dump_at = failure_mode == 4 ? 0 : 100; s_trace_frame = 99;
     at_pre_draw(&cpu, BAG2_PRE_DRAW_ADDR);
     s_trace_frame = 100;
     at_pre_draw(&cpu, BAG2_PRE_DRAW_ADDR);
     cpu.gpr[4] = 0x80110000u;
     at_pre_draw(&cpu, BAG2_PRE_DRAW_ADDR);
+    if (failure_mode == 5 || failure_mode == 6) {
+        for (s_trace_frame = 101; s_trace_frame <= 103; ++s_trace_frame)
+            at_pre_draw(&cpu, BAG2_PRE_DRAW_ADDR);
+    }
     fprintf(stderr, "opens=%u\n", open_count);
     return 0;
 }
@@ -172,9 +177,42 @@ int main(int argc, char **argv) {
                            check=True, capture_output=True)
             result = subprocess.run(['wsl.exe', '-d', 'Ubuntu', '--exec', linux_path(binary)],
                                     check=True, capture_output=True)
+            lightweight = subprocess.run(['wsl.exe', '-d', 'Ubuntu', '--exec', 'env',
+                                          'BAG2JP_PREHISTORY_FRAME=100', linux_path(binary), '4'],
+                                         check=True, capture_output=True)
+            window = subprocess.run(['wsl.exe', '-d', 'Ubuntu', '--exec', 'env',
+                                     'BAG2JP_PREHISTORY_FRAME=100', 'BAG2JP_PREHISTORY_COUNT=3',
+                                     linux_path(binary), '5'], check=True, capture_output=True)
+            poisoned = subprocess.run(['wsl.exe', '-d', 'Ubuntu', '--exec', 'env',
+                                       'BAG2JP_PREHISTORY_FRAME=100', 'BAG2JP_PREHISTORY_COUNT=3',
+                                       linux_path(binary), '6'], check=True, capture_output=True)
+            bad_counts = [subprocess.run(['wsl.exe', '-d', 'Ubuntu', '--exec', 'env',
+                                         'BAG2JP_PREHISTORY_FRAME=100',
+                                         'BAG2JP_PREHISTORY_COUNT=' + value, linux_path(binary), '5'],
+                                        check=True, capture_output=True)
+                          for value in ('0', '-1', '241', '3x', '999999999999999999999')]
             failures = [subprocess.run(['wsl.exe', '-d', 'Ubuntu', '--exec', linux_path(binary), str(mode)],
-                                       check=True, capture_output=True) for mode in (1, 2, 3)]
+                                        check=True, capture_output=True) for mode in (1, 2, 3)]
+            invalid = [subprocess.run(['wsl.exe', '-d', 'Ubuntu', '--exec', 'env',
+                                      'BAG2JP_PREHISTORY_FRAME=' + value, linux_path(binary), '4'],
+                                     check=True, capture_output=True)
+                       for value in ('2147483648', '999999999999999999999999999999999', '-1', '100x')]
         record_bytes = 16 + 2 * 30 * 32
+        self.assertEqual(len(window.stdout), 4 * record_bytes)
+        self.assertEqual([struct.unpack_from('<4I', window.stdout, i * record_bytes)[1]
+                          for i in range(4)], [100, 100, 101, 102])
+        self.assertIn(b'prehistory context f000100 actor80100000', window.stderr)
+        expected_context = ('motion=%u globals=%08x,%08x,%08x,%08x' %
+                            ((0x80100000 + 0x154c) ^ 0x12345678,
+                             0x8005f808 ^ 0x12345678, 0x8005f80c ^ 0x12345678,
+                             0x8005f810 ^ 0x12345678, 0x8005f814 ^ 0x12345678))
+        self.assertIn(expected_context.encode(), window.stderr)
+        self.assertEqual(len(poisoned.stdout), 12)
+        self.assertIn(b'opens=1', poisoned.stderr)
+        self.assertNotIn(b'prehistory context', poisoned.stderr)
+        for rejected in bad_counts:
+            self.assertEqual(rejected.stdout, b'')
+            self.assertEqual(rejected.stderr, b'opens=0\n')
         self.assertEqual(len(result.stdout), 2 * record_bytes)
         for index, actor in enumerate((0x80100000, 0x80110000)):
             record = result.stdout[index * record_bytes:(index + 1) * record_bytes]
@@ -182,7 +220,13 @@ int main(int argc, char **argv) {
             expected = [(actor + base + offset) ^ 0x12345678
                         for base in (0x2c, 0x3ec) for offset in range(0, 960, 4)]
             self.assertEqual(struct.unpack_from('<480I', record, 16), tuple(expected))
-        self.assertEqual(result.stderr, b'opens=2\n')
+        self.assertTrue(result.stderr.endswith(b'opens=2\n'))
+        self.assertEqual(lightweight.stdout, result.stdout)
+        self.assertEqual(lightweight.stderr, result.stderr)
+        for rejected in invalid:
+            self.assertEqual(rejected.stdout, b'')
+            self.assertEqual(rejected.stderr, b'opens=0\n')
+        self.assertIn('errno == ERANGE', block)
         for result, expected_bytes in zip(failures, (0, 12, record_bytes)):
             with self.subTest(failure_output_bytes=expected_bytes):
                 self.assertEqual(len(result.stdout), expected_bytes)

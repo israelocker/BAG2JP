@@ -4,37 +4,164 @@
   "status": "proposed",
   "source_character_id": 2,
   "target_character_id": 2,
-  "native_slot_map": [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11,
-    12,
-    255,
-    255,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18,
-    255,
-    255,
-    255,
-    255,
-    255,
-    255,
-    255,
-    255,
-    255
+  "source_cue_base": 4352,
+  "native_transitions": [
+    [
+      5,
+      6,
+      3,
+      3
+    ],
+    [
+      9,
+      10,
+      5,
+      6
+    ],
+    [
+      11,
+      12,
+      7,
+      7
+    ],
+    [
+      15,
+      16,
+      9,
+      10
+    ],
+    [
+      17,
+      18,
+      11,
+      12
+    ],
+    [
+      19,
+      20,
+      13,
+      13
+    ],
+    [
+      23,
+      24,
+      15,
+      16
+    ],
+    [
+      25,
+      26,
+      17,
+      18
+    ],
+    [
+      27,
+      28,
+      19,
+      20
+    ],
+    [
+      29,
+      30,
+      21,
+      21
+    ],
+    [
+      33,
+      34,
+      23,
+      24
+    ],
+    [
+      35,
+      36,
+      25,
+      26
+    ],
+    [
+      37,
+      38,
+      27,
+      28
+    ],
+    [
+      39,
+      40,
+      29,
+      30
+    ],
+    [
+      41,
+      42,
+      31,
+      31
+    ]
+  ],
+  "alternate_edges": [
+    {
+      "normal_slot": 19,
+      "slot": 20,
+      "previous_slot": 11
+    },
+    {
+      "normal_slot": 17,
+      "slot": 18,
+      "previous_slot": 10
+    },
+    {
+      "normal_slot": 15,
+      "slot": 16,
+      "previous_slot": 9
+    },
+    {
+      "normal_slot": 13,
+      "slot": 14,
+      "previous_slot": 8
+    },
+    {
+      "normal_slot": 34,
+      "slot": 35,
+      "previous_slot": 26
+    },
+    {
+      "normal_slot": 32,
+      "slot": 33,
+      "previous_slot": 25
+    },
+    {
+      "normal_slot": 30,
+      "slot": 31,
+      "previous_slot": 24
+    },
+    {
+      "normal_slot": 28,
+      "slot": 29,
+      "previous_slot": 23
+    },
+    {
+      "normal_slot": 43,
+      "slot": 44,
+      "previous_slot": 39
+    },
+    {
+      "normal_slot": 41,
+      "slot": 42,
+      "previous_slot": 38
+    }
+  ],
+  "input_evidence": [
+    {
+      "file": "_work/bag1/scus.bin",
+      "sha256": "46cf25699eccd91057c61fe3c68ccd708e2c2c6ea348593e6c7b3ce3171b61c9"
+    },
+    {
+      "file": "_work/mainexe/slpm.bin",
+      "sha256": "143b4bf866bf6e47876f54c9667aa476e178b3aaa1ecf4d8a9f022c7583cc00b"
+    },
+    {
+      "file": "_work/character_inventory/frida/001.bin",
+      "sha256": "a697b979954e90886eb64114b8de6d31e6ee901bce22bf5afdc6b72283402248"
+    }
   ],
   "roles": [
     {
@@ -58,11 +185,11 @@
       "source": 63,
       "name": "ATTACK",
       "classification": "adaptation",
-      "reason": "Use original BAG1 ATTACK1 (poison spray at frame 20); retain single type-16 projectile launch event.",
+      "reason": "Use original BAG1 ATTACK1; the verified source animation 63 first launches at frame 45 (type 16, value 1). Preserve that timing while adapting to one BAG2 projectile launch with value 0; do not inject a guessed frame-20 launch.",
       "required_events": [
         [
           16,
-          20,
+          45,
           0
         ]
       ]
@@ -199,202 +326,6 @@
           901
         ]
       ]
-    },
-    {
-      "target": 14,
-      "source": 4,
-      "name": "slot_14",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 4 (76f) for BAG2 Other/slot_14."
-    },
-    {
-      "target": 16,
-      "source": 6,
-      "name": "slot_16",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 6 (82f) for BAG2 Other/slot_16."
-    },
-    {
-      "target": 18,
-      "source": 10,
-      "name": "slot_18",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 10 (81f) for BAG2 Other/slot_18."
-    },
-    {
-      "target": 20,
-      "source": 12,
-      "name": "slot_20",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 12 (83f) for BAG2 Other/slot_20."
-    },
-    {
-      "target": 27,
-      "source": 16,
-      "name": "L6 bar 1",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 16 (75f) for BAG2 Grid/L6 bar 1."
-    },
-    {
-      "target": 29,
-      "source": 18,
-      "name": "slot_29",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 18 (81f) for BAG2 Other/slot_29."
-    },
-    {
-      "target": 31,
-      "source": 20,
-      "name": "slot_31",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 20 (86f) for BAG2 Other/slot_31."
-    },
-    {
-      "target": 33,
-      "source": 24,
-      "name": "slot_33",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 24 (77f) for BAG2 Other/slot_33."
-    },
-    {
-      "target": 35,
-      "source": 26,
-      "name": "slot_35",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 26 (79f) for BAG2 Other/slot_35."
-    },
-    {
-      "target": 37,
-      "source": 28,
-      "name": "L6 bar 2",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 28 (81f) for BAG2 Grid/L6 bar 2."
-    },
-    {
-      "target": 40,
-      "source": 30,
-      "name": "L7 bar 1",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 30 (88f) for BAG2 Grid/L7 bar 1."
-    },
-    {
-      "target": 41,
-      "source": 34,
-      "name": "L6 bar 3",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 34 (85f) for BAG2 Grid/L6 bar 3."
-    },
-    {
-      "target": 42,
-      "source": 36,
-      "name": "slot_42",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 36 (75f) for BAG2 Other/slot_42."
-    },
-    {
-      "target": 44,
-      "source": 38,
-      "name": "slot_44",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 38 (80f) for BAG2 Other/slot_44."
-    },
-    {
-      "target": 46,
-      "source": 40,
-      "name": "FINISH L7",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 40 (78f) for BAG2 Finish/Groovin/FINISH L7."
-    },
-    {
-      "target": 47,
-      "source": 42,
-      "name": "FINISH L6",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 42 (80f) for BAG2 Finish/Groovin/FINISH L6."
-    },
-    {
-      "target": 48,
-      "source": 61,
-      "name": "FINISH L5",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 61 (38f) for BAG2 Finish/Groovin/FINISH L5."
-    },
-    {
-      "target": 60,
-      "source": 62,
-      "name": "code 59 (2 bars)",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 62 (240f) for BAG2 Solo 8/code 59 (2 bars)."
-    },
-    {
-      "target": 61,
-      "source": 63,
-      "name": "code 61 (2 bars)",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 63 (106f) for BAG2 Solo 8/code 61 (2 bars)."
-    },
-    {
-      "target": 62,
-      "source": 71,
-      "name": "code 63 (2 bars)",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 71 (44f) for BAG2 Solo 8/code 63 (2 bars)."
-    },
-    {
-      "target": 66,
-      "source": 80,
-      "name": "code 77 (4 bars)",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 80 (75f) for BAG2 Solo 16/code 77 (4 bars)."
-    },
-    {
-      "target": 69,
-      "source": 4,
-      "name": "slot_69",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 4 (76f) for BAG2 Other/slot_69."
-    },
-    {
-      "target": 70,
-      "source": 6,
-      "name": "slot_70",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 6 (82f) for BAG2 Other/slot_70."
-    },
-    {
-      "target": 72,
-      "source": 62,
-      "name": "INDIVIDUAL1",
-      "classification": "adaptation",
-      "reason": "Native BAG1 req 105 INDIVIDUAL (slot 62, 240f) entrance movement."
-    },
-    {
-      "target": 73,
-      "source": 62,
-      "name": "INDIVIDUAL2",
-      "classification": "adaptation",
-      "reason": "Native BAG1 req 105 INDIVIDUAL (slot 62, 240f) entrance movement."
-    },
-    {
-      "target": 91,
-      "source": 10,
-      "name": "slot_91",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 10 (81f) for BAG2 Other/slot_91."
-    },
-    {
-      "target": 97,
-      "source": 12,
-      "name": "WIN4",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 12 (83f) for BAG2 Win/Lose/WIN4."
-    },
-    {
-      "target": 100,
-      "source": 16,
-      "name": "LOSE3",
-      "classification": "adaptation",
-      "reason": "Adapted from Frida BAG1 slot 16 (75f) for BAG2 Win/Lose/LOSE3."
     }
   ]
 }

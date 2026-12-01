@@ -55,7 +55,7 @@ def validate_pick(name: str, version: str, costume: str) -> int:
     character = resolve_character(name)
     if version not in {"BAG1", "BAG2"}:
         raise ValueError(f"Unsupported version: {name} {version}")
-    if version == "BAG1" and character not in (0, 1, 9):
+    if version == "BAG1" and character not in (0, 1, 2, 9):
         raise ValueError(f"Unsupported BAG1 character: {name}")
     if costume not in {"A", "B"}:
         raise ValueError("Costume must be A or B")

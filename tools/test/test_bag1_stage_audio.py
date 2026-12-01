@@ -11,6 +11,7 @@ class StageAudioTests(unittest.TestCase):
     def _run_audio_harness(self, scenario: str | None = None) -> None:
         source = (ROOT / 'mods-src/bag2jp.feature.bag1-content/bag2jp_bag1_stage.c').read_text()
         audio = source[source.index('#define B1M_FRAMES_PER_SECTOR'):source.index('static void b1s_vblank_all')]
+        guards = source[source.index('#define B1S_GASO_STAGE_ENTRY'):source.index('static void b1s_vblank(void)')]
         harness = r'''
 #include <assert.h>
 #include <stdint.h>
@@ -73,11 +74,14 @@ FILE* test_open(const char*path,const char*mode) {
 }
 #define fopen test_open
 static int gaso_bag1=1; /* Gas-O stage 9 is the BAG1 import in these fixtures */
-static int b1s_is_gaso_bag1(void) {return gaso_bag1;}
+static int frida_bag1; /* Stage 2 remains native unless entry 199 is imported. */
+int bag2jp_bag1_entry_is_alt(unsigned entry) {
+ return entry==197u ? gaso_bag1 : entry==199u ? frida_bag1 : 0;
+}
 static int timing_enabled;
 static int b1m_timing_on(void) {return timing_enabled;}
 static double b1m_wall(void) {return 0.0;}
-''' + audio + r'''
+''' + guards + audio + r'''
 static void stage(int id,int bag1) {
  psx_mod_write_word(0x8005d3d4u, 0x13u);
  psx_mod_write_word(B1S_SHIM,bag1?B1S_MAGIC:0);
@@ -230,6 +234,54 @@ int main(void) {
  /* Stage 9 with the stock Gas-O entry is not the BAG1 import: no replacement. */
  gaso_bag1=0;pcm[0]=9;b1m_filter(2009,1,1,pcm,2);assert(pcm[0]==9);
  gaso_bag1=1;
+ b1m_activate();return 0;
+}
+''')
+
+    def test_frida_audio_requires_stage_two_import_and_matching_xa_channel(self) -> None:
+        """Exercise real routing with entry 199 imported, never as a stage ID."""
+        self._run_audio_harness(r'''
+int main(void) {
+ const char* choices[]={"japanese","international","cd"};
+ resources_enabled=1;frida_bag1=1;
+ for(unsigned i=0;i<3;i++) {
+  song_choice=choices[i];b1m_activate();stage(2,1);
+  int16_t pcm[4]={9,9,9,9};b1m_filter(102,1,2,pcm,2);
+  char expected[128];snprintf(expected,sizeof expected,"/frida_game_%s.flac",choices[i]);
+  assert(strstr(opened,expected) && pcm[0]==321);
+  pcm[0]=9;b1m_filter(102,1,1,pcm,2);assert(pcm[0]==9);
+  b1m_filter(101,1,2,pcm,2);assert(pcm[0]==9);
+  b1m_filter(2002,1,2,pcm,2);assert(pcm[0]==9);
+  frida_bag1=0;b1m_filter(102,1,2,pcm,2);assert(pcm[0]==9);
+  frida_bag1=1;stage(2,0);b1m_filter(102,1,2,pcm,2);assert(pcm[0]==9);
+  stage(199,1);b1m_filter(102,1,2,pcm,2);assert(pcm[0]==9);
+ }
+ b1m_activate();return 0;
+}
+''')
+
+    def test_frida_song_sync_name_is_distinct_and_preserves_native_names(self) -> None:
+        """The song_sync bag1_<character> contract is not the FLAC basename."""
+        self._run_audio_harness(r'''
+int main(void) {
+ resources_enabled=1;frida_bag1=1;b1m_activate();stage(2,1);
+ /* Expected external settings.toml key follows the documented song_sync contract. */
+ assert(!strcmp(b1n_song(102,1,2),"bag1_frida"));
+ assert(!strcmp(b1n_song(2002,1,2),"capoeira"));
+ assert(!strcmp(b1n_song(102,1,1),"strike"));
+ frida_bag1=0;assert(!strcmp(b1n_song(102,1,2),"comet"));
+ frida_bag1=1;stage(2,0);assert(!strcmp(b1n_song(102,1,2),"comet"));
+ stage(199,1);assert(!strcmp(b1n_song(102,1,2),"comet"));
+ const int ids[]={0,1,9};
+ const char* names[]={"bag1_heat","bag1_strike","bag1_gaso"};
+ for(unsigned i=0;i<3;i++) {
+  stage(ids[i],1);assert(!strcmp(b1n_song(i==2?2001:100,1,i==0?0:1),names[i]));
+ }
+ stage(2,1);psx_mod_write_word(0x8005d3d4u,0);
+ assert(b1n_song(102,1,2)==NULL);
+ stage(2,1);assert(b1n_song(-1,1,2)==NULL);
+ assert(b1n_song(102,1,-1)==NULL && b1n_song(102,1,8)==NULL);
+ assert(b1n_song(1000,1,2)==NULL);
  b1m_activate();return 0;
 }
 ''')

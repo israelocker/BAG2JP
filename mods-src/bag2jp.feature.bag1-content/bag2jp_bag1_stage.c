@@ -17,6 +17,7 @@
  * <bag1_music>/<song>_<audio>.flac (sector k = frames k*2352 at 44.1 kHz, silence past the end).
  * Heat audio option: "cd" = soundtrack CD re-aligned to the BAG1 in-game edit, "game" = BAG1's own XA.
  * Strike always uses its game XA edit; its native JP duration is 129 s (u32 0x800553F4[1]).
+* Frida (stage 2) always uses its game XA edit; its native JP stop time is 145 s (u32 0x800553F4[2]).
  * The game stops a song when its play time reaches the main exe table 0x800555A8[song] (u16 s); BAG2
  * Heat's slot says 152 s, BAG1 2Bad (dance ends 123 s) is faded out by 129 s, so while the BAG1 stage
  * is loaded that entry is set to 129 (restored afterwards). Otherwise the result/fever phase waits
@@ -39,6 +40,8 @@
 #define B1S_ROOT_GAMEPLAY 0x13u
 
 #define B1S_GASO_STAGE_ENTRY 197u
+#define B1S_FRIDA_STAGE_ENTRY 199u
+#define B1S_FRIDA_STAGE_ID 2u /* JP 0x80055360[2] selects DFS entry 199. */
 
 int bag2jp_bag1_entry_is_alt(unsigned entry);
 
@@ -46,6 +49,10 @@ int bag2jp_bag1_entry_is_alt(unsigned entry);
  * its BAG1 file (exact offset from bag2jp_bag1_alt_index.h, international or JP). */
 static int b1s_is_gaso_bag1(void) {
     return bag2jp_bag1_entry_is_alt(B1S_GASO_STAGE_ENTRY);
+}
+
+static int b1s_is_frida_bag1(void) {
+    return bag2jp_bag1_entry_is_alt(B1S_FRIDA_STAGE_ENTRY);
 }
 
 static void b1s_vblank(void) {
@@ -56,10 +63,12 @@ static void b1s_vblank(void) {
     const uint32_t stage = psx_mod_read_word(0x80089200u);
     if (stage < 0x80000000u || stage >= 0x80800000u) return;
     const uint8_t stage_id = psx_mod_read_byte(stage);
-    if (stage_id != 0 && stage_id != 1 && stage_id != 9) return;
+    if (stage_id != 0 && stage_id != 1 && stage_id != 9 && stage_id != B1S_FRIDA_STAGE_ID) return;
 
     /* Stage 9 needs the imported BAG1 stage selected (entry 197 -> ALT) as well. */
     if (stage_id == 9 && !b1s_is_gaso_bag1()) { last_beat = 0xFFFF; return; }
+    /* Native stage 2 needs the imported BAG1 package selected (DFS entry 199 -> ALT). */
+    if (stage_id == B1S_FRIDA_STAGE_ID && !b1s_is_frida_bag1()) { last_beat = 0xFFFF; return; }
     /* 'B1ST' comes from the ported DBI image itself (image offset 0x51F0), so this read
      * is the residency test. Never write the magic from the plugin: before the stage DBI
      * is loaded that address belongs to other game data, and corrupting it crashed the
@@ -148,6 +157,12 @@ static const B1MusicProfile b1m_profiles[] = {
     {0, 0, 0, 129, "heat_2bad"},
     {1, 1, 1, 129, "strike"},
     {9, 1, 9, 150, "gaso"},
+    /* JP main exe 0x800553F4[2] = 145 s: FUN_800399f8 compares the 60 Hz
+     * play-time counter (0x80075680 / 60) against this table and stops the song
+     * when it reaches it, so the value is the song stop time, not the XA length
+     * (Frida's XA is ~148.8 s). BAG2 consumer FUN_80035bf8 reads the same
+     * seconds from 0x800555A8[2] and stops at the same point. */
+    {B1S_FRIDA_STAGE_ID, 2, B1S_FRIDA_STAGE_ID, 145, "frida_game"},
 };
 #define B1M_PROFILE_COUNT (sizeof b1m_profiles / sizeof b1m_profiles[0])
 static const B1MusicProfile* b1m_loaded;
@@ -165,6 +180,7 @@ static const B1MusicProfile* b1m_stage_profile(void) {
     const uint8_t id = psx_mod_read_byte(stage);
 
     if (id == 9 && !b1s_is_gaso_bag1()) return NULL;
+    if (id == B1S_FRIDA_STAGE_ID && !b1s_is_frida_bag1()) return NULL;
     /* Same residency test as b1s_vblank: the DBI image supplies the magic. */
     if (psx_mod_read_word(B1S_SHIM) != B1S_MAGIC) return NULL;
 
@@ -326,7 +342,8 @@ static const char* b1n_song(int lba, int file, int channel) {
         const unsigned song = i * B1M_XA_CHANNELS + (unsigned)channel;
         const B1MusicProfile* profile = b1m_stage_profile();
         if (profile && profile->stage / B1M_XA_CHANNELS == i && profile->channel == (unsigned)channel)
-            return profile->stage == 0 ? "bag1_heat" : profile->stage == 1 ? "bag1_strike" : "bag1_gaso";
+            return profile->stage == 0 ? "bag1_heat" : profile->stage == 1 ? "bag1_strike" :
+                   profile->stage == B1S_FRIDA_STAGE_ID ? "bag1_frida" : "bag1_gaso";
         return song < sizeof b1n_bag2 / sizeof b1n_bag2[0] ? b1n_bag2[song] : NULL;
     }
     return NULL;

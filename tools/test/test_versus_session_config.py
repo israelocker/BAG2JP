@@ -360,6 +360,37 @@ class MainBeforeEffectsTest(unittest.TestCase):
         self.assertEqual(status, 0)
         session.finish_match.assert_called_once_with(30.0)
 
+    def test_refused_start_does_not_archive_existing_prehistory(self) -> None:
+        config = build_config(relocated_root(self))
+        settings = versus_session.resolve_settings(config)
+        settings.catalog.parent.mkdir(parents=True, exist_ok=True)
+        settings.catalog.write_text('{}')
+        source = settings.game / 'bag2jp_prehistory_12450.v2.bin'
+        source.write_bytes(b'previous session')
+        results = []
+
+        class Files:
+            restoration = {'verified': True}
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+
+        with mock.patch.object(versus_session, 'load_config', return_value=config), \
+             mock.patch.object(versus_session, 'powershell', return_value='0'), \
+             mock.patch.object(versus_session.nav, 'sha256', return_value='0' * 64), \
+             mock.patch.object(versus_session.nav, 'validated_edges', return_value={}), \
+             mock.patch.object(versus_session.nav, 'verify_catalog_review'), \
+             mock.patch.object(versus_session.nav, 'IsolatedFiles', return_value=Files()), \
+             mock.patch.object(versus_session.Session, 'start', side_effect=ValueError('prehistory exists')), \
+             mock.patch.object(versus_session, 'save_result', side_effect=lambda run, *_: results.append(run)), \
+             mock.patch.object(versus_session, 'LOGGER'):
+            self.assertEqual(versus_session.main(['--action', 'run', '--temporary-controls',
+                             '--tag', 'refused-phv2', '--prehistory-frame', '12450']), 1)
+        self.assertEqual(len(results), 1)
+        self.assertFalse((results[0] / source.name).exists())
+        self.assertEqual(source.read_bytes(), b'previous session')
+
     def test_inspect_needs_only_identity_keys(self) -> None:
         local = 'schema_version = 1\n[paths]\nexperimental_install = "game"\nstable_install = "stable"\n'
         config = build_config(relocated_root(self), local)

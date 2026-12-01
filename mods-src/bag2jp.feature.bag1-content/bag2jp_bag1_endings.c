@@ -19,6 +19,7 @@ typedef struct { unsigned character; uint16_t models[2]; const char* movie; } En
 static const EndingProfile profiles[] = {
     {0, {95,167}, "HEAT_END.mpg"},
     {1, {109,181}, "STRI_END.mpg"},
+    {2, {93,165}, "FRIE_END.mpg"},
     {9, {89,161}, "GAS_END.mpg"},
 };
 enum { SCRIPT = 0x8009635c, DANCE = 0x80096500, STUB = 0x80096630 };
@@ -33,14 +34,50 @@ static void ending_log(const char* event, unsigned a, unsigned b) {
     if (log_file) { fprintf(log_file,"%s %u %u\n",event,a,b); fflush(log_file); }
 }
 static int module_matches(void) {
+    /* These are system/004 identities, independent of the previous stage.
+     * Check immutable loader/transition words before any movie or RAM write. */
     return psx_mod_read_word(0x8009269cu)==0x27bdffe8u &&
-           psx_mod_read_word(0x800929e0u)==0x27bdff38u &&
-           psx_mod_read_word(0x800929e4u)==0xafbf00c4u &&
-           psx_mod_read_word(0x80092b9cu)==0x0c02486fu &&
-           psx_mod_read_word(0x80099c20u)==0x8008fa20u &&
-           psx_mod_read_word(0x8009a508u)==0x8008fc5cu &&
-           psx_mod_read_word(0x8009a558u)==0x8008fc64u &&
-           psx_mod_read_half(0x80055318u)==304 && psx_mod_read_half(0x8005533cu)==305;
+               psx_mod_read_word(0x80092784u)==0x0c00d0b7u &&
+               psx_mod_read_word(0x80092788u)==0xac62923cu &&
+               psx_mod_read_word(0x800928e4u)==0x2402001bu &&
+               psx_mod_read_word(0x800928e8u)==0xac62d3d4u &&
+               psx_mod_read_word(0x80092a4cu)==0x0c00d0b7u &&
+               psx_mod_read_word(0x80092a50u)==0x24040001u &&
+                psx_mod_read_word(0x800929e0u)==0x27bdff38u &&
+               psx_mod_read_word(0x800929e4u)==0xafbf00c4u &&
+               psx_mod_read_word(0x80092b9cu)==0x0c02486fu &&
+               psx_mod_read_word(0x80099c20u)==0x8008fa20u &&
+               psx_mod_read_word(0x8009a508u)==0x8008fc5cu &&
+               psx_mod_read_word(0x8009a558u)==0x8008fc64u &&
+                psx_mod_read_half(0x80055318u)==304 && psx_mod_read_half(0x8005533cu)==305;
+}
+static uint32_t identity_word(uint32_t address) {
+    const uint32_t current=psx_mod_read_word(address);
+    /* Recognize only our exact installed word, with its captured original.
+     * An unrelated replacement must still fail the system/004 identity. */
+    for (unsigned i=saved_count;i>0;--i) {
+        const SavedWord* p=&saved[i-1];
+        if (p->address==address) return current==p->value ? p->old : current;
+    }
+    return current;
+}
+static int module_identity_stable(void) {
+    /* Keep the immutable identity and account for this ending's own patches. */
+    return psx_mod_read_word(0x8009269cu)==0x27bdffe8u &&
+           psx_mod_read_word(0x80092784u)==0x0c00d0b7u &&
+           psx_mod_read_word(0x80092788u)==0xac62923cu &&
+           psx_mod_read_word(0x800928e4u)==0x2402001bu &&
+           psx_mod_read_word(0x800928e8u)==0xac62d3d4u &&
+           psx_mod_read_word(0x80092a4cu)==0x0c00d0b7u &&
+           psx_mod_read_word(0x80092a50u)==0x24040001u &&
+           identity_word(0x800929e0u)==0x27bdff38u &&
+           identity_word(0x800929e4u)==0xafbf00c4u &&
+           identity_word(0x80092b9cu)==0x0c02486fu &&
+           identity_word(0x80099c20u)==0x8008fa20u &&
+           identity_word(0x8009a508u)==0x8008fc5cu &&
+           identity_word(0x8009a558u)==0x8008fc64u &&
+           (identity_word(0x80055318u)&0xffffu)==304 &&
+           (identity_word(0x8005533cu)&0xffffu)==305;
 }
 static void set_word(uint32_t address, uint32_t value, unsigned code) {
     if (saved_count >= sizeof saved/sizeof saved[0]) return;
@@ -101,6 +138,8 @@ static void ending_vblank(void) {
         const unsigned chr=psx_mod_read_word(0x8005e6a0u+side*4);
         if (!bag2jp_bag1_has_version(chr)||!bag2jp_bag1_get_version(chr,side)) return;
         for (unsigned i=0;i<sizeof profiles/sizeof profiles[0];++i) if (profiles[i].character==chr) {
+            /* A media placeholder is not an accepted dance/model profile. */
+            if (!profiles[i].models[0] || !profiles[i].models[1]) return;
             char path[1200]; snprintf(path,sizeof path,"%s/%s",movies,profiles[i].movie);
             if (!movies[0]||!bag2jp_movie_start(path)) { started=-1; ending_log("media-unavailable",chr,side); return; }
             configure_dance(&profiles[i]); started=movie_wait=1;
@@ -115,6 +154,11 @@ static void ending_vblank(void) {
         const unsigned side=psx_mod_read_byte(0x8005e6c8u);
         if (side<2 && (psx_mod_read_half(0x8005e872u+side*8)&0x800u)) bag2jp_movie_stop();
         if (!bag2jp_movie_playing()) {
+            /* Re-check the immutable system/004 identity before restoring the
+             * loader words: a module swap during the wait must not receive them. */
+            if (!module_identity_stable()) {
+                bag2jp_movie_stop(); movie_wait=0; ending_log("module-changed",0,0); return;
+            }
             psx_mod_write_code_word(0x800929e0u,0x27bdff38u);
             psx_mod_write_code_word(0x800929e4u,0xafbf00c4u);
             movie_wait=0; ending_log("dance",0,0);

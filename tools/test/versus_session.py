@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -36,6 +37,9 @@ DEBUG_ENV_ALLOWLIST = ("BAG2JP_TEST_HEAT_ATTACK", "BAG2JP_TEST_STRIKE_ATTACK", "
 # HEAT_STRIKE_DUEL is the Strike batch side-2 fixture read by bag2jp_anim_trace.c.
 DECLARED_FIXTURE_ALLOWLIST = DEBUG_ENV_ALLOWLIST + ("BAG2JP_TEST_HEAT_STRIKE_DUEL", "BAG2JP_TEST_CAMPAIGN_RIVAL",
                                                      "BAG2JP_TEST_EPC_PROBE")
+PRECOLOUR_MAGIC = 0x31565447  # GTV1: magic, frame, ra, gpr[32], gte_data[32], gte_ctrl[32]
+PRECOLOUR_RA = 0x8008E818
+PRECOLOUR_WORDS = 99
 CATALOG_TARGET = Path("versus-navigation/catalog.json")
 RUNS_TARGET = Path("versus-runs")
 
@@ -245,6 +249,17 @@ def finish_budget(text: str) -> float:
     return value
 
 
+def validate_prehistory_window(frame: int | None, count: int) -> None:
+    """Bound explicit observational capture; one PHV2 file covers the whole window."""
+    if type(count) is not int or not 1 <= count <= 240:
+        raise ValueError('prehistory count must be an integer from 1 to 240')
+    if frame is None:
+        if count != 1:
+            raise ValueError('prehistory count requires an explicit prehistory frame')
+    elif type(frame) is not int or not 0 < frame <= 0x7FFFFFFF - (count - 1):
+        raise ValueError('prehistory window must fit positive signed 32-bit frames')
+
+
 class Session:
     """Own exactly one experimental process and one unique evidence directory."""
 
@@ -268,12 +283,18 @@ class Session:
         self.checkpoints: dict[str, dict] = {}
         self.logs: list = []
         self.ram_dump_frame: int | None = None
+        self.prehistory_frame: int | None = None
+        self.prehistory_count = 1
+        self.precolour = False
+        self.precolour_result: dict | None = None  # explicit ok/invalid verdict of the archived GTV1 frame
         self.ram_dump_size = "2mb"
         self.audio_dump = False
         self.watch_cues = False
         self.watch_extra: list[tuple[int, int]] = []
         self.spu_cue_dump: int | None = None
         self.vram_dump_frames: tuple[int, ...] = ()
+        # Extra runtime CLI arguments after --no-launcher (host diagnostics, e.g. --gpu-trace-file).
+        self.launch_args: list[str] = []
         self.debug_fixtures: dict[str, str] | None = None  # fixtures in the launched env; None until launch
 
     @property
@@ -299,6 +320,24 @@ class Session:
                 nav.key_for(self.bindings, side, action)
         env = build_game_env(dict(os.environ))
         env.update(self.fixtures)
+        validate_prehistory_window(self.prehistory_frame, self.prehistory_count)
+        if self.precolour:
+            if self.prehistory_frame is None:
+                raise ValueError('precolour requires an explicit prehistory frame')
+            colour_path = game / f'bag2jp_precolour_{self.prehistory_frame}.v1.bin'
+            if colour_path.exists():
+                raise ValueError(f'Existing precolour capture must be preserved: {colour_path}')
+            env['BAG2JP_PRECOLOUR'] = '1'
+        capture_frame = self.prehistory_frame if self.prehistory_frame is not None else self.ram_dump_frame
+        if capture_frame is not None:
+            capture_path = self.settings.game / f'bag2jp_prehistory_{capture_frame}.v2.bin'
+            if capture_path.exists():
+                raise ValueError(f'Existing prehistory capture must be preserved: {capture_path}')
+        if self.prehistory_frame is not None:
+            if type(self.prehistory_frame) is not int or not 0 < self.prehistory_frame <= 0x7FFFFFFF:
+                raise ValueError('prehistory frame must be a positive signed 32-bit integer')
+            env['BAG2JP_PREHISTORY_FRAME'] = str(self.prehistory_frame)
+            env['BAG2JP_PREHISTORY_COUNT'] = str(self.prehistory_count)
         if self.ram_dump_frame is not None:
             if self.ram_dump_frame <= 0:
                 raise ValueError("RAM dump frame must be positive")
@@ -328,7 +367,10 @@ class Session:
             pass
         self.started = time.time()
         self.debug_fixtures = {key: env[key] for key in DECLARED_FIXTURE_ALLOWLIST if key in env}
-        self.process = subprocess.Popen([str(game / "BAG2JP.exe"), "--no-launcher"], cwd=game,
+        for arg in self.launch_args:
+            if not isinstance(arg, str) or not arg:
+                raise ValueError("launch_args entries must be non-empty strings")
+        self.process = subprocess.Popen([str(game / "BAG2JP.exe"), "--no-launcher", *self.launch_args], cwd=game,
                                         env=env, stdout=self.logs[0], stderr=self.logs[1])
         self.identity = process_identity(self.process.pid, game, self.settings.helper_timeout)
         nav.wait_until(self.maybe_state, lambda state: state is not None, self.settings.startup_timeout)
@@ -554,23 +596,26 @@ class Session:
     def match(self, stage: str | int, characters: list[int], costumes: list[int], survey: bool = False) -> None:
         """Check stage cursor and then require both selected IDs in gameplay.
 
-        survey: first step through all 15 carousel rows, shooting each one."""
+        survey: first step through all 17 carousel rows, shooting each one."""
         self.wait(lambda state: state["select_phase"] in (2, 3))
         if survey:
-            for step in range(15):
+            for step in range(17):
                 row = self.state()["stage_position"] >> 16 & 255
                 self.shot(f"stage-survey-{step:02d}-row-{row:02d}")
                 self.key(1, "left")
                 self.wait(lambda current: (current["stage_position"] >> 16 & 255) != row)
         stage_map = {
             "HeatBAG2": 0, "HeatBAG1": 1, 
-            "StrikeBAG2": 2, "StrikeBAG1": 3,
+            # Expanded carousel authority: bag2jp_stage_select.inc, rows 4/5.
+            # Rows 2/3 are stock stages, not Strike's version pair.
+            "StrikeBAG2": 4, "StrikeBAG1": 5,
             "BiO": 11, "BiOBAG2": 11, 
             "GasOBAG1": 12, "GasoBAG1": 12, "Gaso": 12, "GasO": 12,
-            "Random": 15
+            "FridaBAG2": 2, "SushiPlanet": 2, "FridaBAG1": 15,
+            "Random": 16
         }
         wanted = stage_map.get(stage, stage)
-        for _ in range(16):
+        for _ in range(17):
             state = self.state()
             nav.require_selector(state)
             row = state["stage_position"] >> 16 & 255
@@ -617,6 +662,63 @@ class Session:
                 next_shot += interval
             time.sleep(1.0)
 
+    def archive_prehistory(self) -> bool:
+        """Archive fresh PHV2 only after this session's owned process has exited."""
+        frame = self.prehistory_frame if self.prehistory_frame is not None else self.ram_dump_frame
+        if frame is None or self.process is None or self.process.poll() is None:
+            return False
+        return copy_current(self.settings.game / f'bag2jp_prehistory_{frame}.v2.bin',
+                            self.run, self.started)
+
+    def _precolour_invalid_reason(self, data: bytes) -> str | None:
+        """Reject anything but whole GTV1 records, each inside the requested window.
+
+        The producer appends one record per matching node invocation, so a window
+        capture is a concatenation of 396-byte frames, never just one record.
+        """
+        size = PRECOLOUR_WORDS * 4
+        if not data or len(data) % size:
+            return f'expected whole {size}-byte records, got {len(data)} bytes'
+        last = self.prehistory_frame + self.prehistory_count - 1
+        for offset in range(0, len(data), size):
+            magic, frame, ra = struct.unpack_from('<3I', data, offset)
+            if magic != PRECOLOUR_MAGIC:
+                return f'bad magic 0x{magic:08X} at record {offset // size}'
+            if ra != PRECOLOUR_RA:
+                return f'bad return address 0x{ra:08X} at record {offset // size}'
+            if not self.prehistory_frame <= frame <= last:
+                return f'frame {frame} outside window {self.prehistory_frame}..{last}'
+        return None
+
+    def archive_precolour(self) -> bool:
+        """Archive the opt-in GTV1 frame and state explicitly whether it is valid.
+
+        Freshness alone is not acceptance: a malformed frame or a run whose trace
+        reports a capture failure is still copied for diagnosis, marked invalid
+        and never reported as an accepted capture.
+        """
+        self.precolour_result = None
+        if (not self.precolour or self.prehistory_frame is None or
+                self.process is None or self.process.poll() is None):
+            return False
+        name = f'bag2jp_precolour_{self.prehistory_frame}.v1.bin'
+        source = self.settings.game / name
+        if not copy_current(source, self.run, self.started):
+            return False
+        archived = self.run / name
+        reason = self._precolour_invalid_reason(archived.read_bytes())
+        if reason is None:
+            trace = self.settings.game / 'bag2jp_anim_trace.log'
+            if (trace.is_file() and trace.stat().st_mtime >= self.started and
+                    'precolour capture failed' in trace.read_text(encoding='utf-8', errors='replace')):
+                reason = 'trace reports precolour capture failure'
+        status = 'ok' if reason is None else 'invalid'
+        self.precolour_result = {'status': status, 'path': str(archived)}
+        if reason is not None:
+            self.precolour_result['reason'] = reason
+            return False
+        return True
+
     def close(self) -> None:
         """Gracefully close only the process created here, never a name-wide kill."""
         if self.process is not None and self.process.poll() is None:
@@ -653,6 +755,12 @@ def build_parser(config: project_config.ProjectConfig) -> argparse.ArgumentParse
     parser.add_argument("--tag", default="versus")
     parser.add_argument("--ram-dump-frame", type=int,
                         help="Explicit diagnostic RAM snapshot frame; inherited debug flags remain ignored")
+    parser.add_argument('--prehistory-frame', type=int,
+                        help='Capture raw PHV2 pre-draw matrices at this trace frame without a RAM dump')
+    parser.add_argument('--prehistory-count', type=int, default=1,
+                        help='Explicit PHV2 window length (1..240); not a RAM dump')
+    parser.add_argument('--precolour', action='store_true',
+                        help='Opt-in raw pre-colour GTE state in the explicit PHV2 window')
     parser.add_argument("--ram-dump-size", choices=("2mb", "8mb"), default="2mb",
                         help="Snapshot extent; 8mb requires the experimental expanded-RAM runtime")
     parser.add_argument("--audio-dump", action="store_true",
@@ -696,6 +804,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--second-versions requires --finish")
     if args.ram_dump_frame is not None and args.ram_dump_frame <= 0:
         parser.error("--ram-dump-frame must be positive")
+    if args.prehistory_frame is not None and not 0 < args.prehistory_frame <= 0x7FFFFFFF:
+        parser.error('--prehistory-frame must be a positive signed 32-bit integer')
+    if args.precolour and args.prehistory_frame is None:
+        parser.error('--precolour requires --prehistory-frame')
+    try:
+        validate_prehistory_window(args.prehistory_frame, args.prehistory_count)
+    except ValueError as exc:
+        parser.error(str(exc))
     if len(nav.WATCHES) + (16 if args.watch_cues else 0) + len(args.watch_extra) > MAX_WATCH:
         parser.error(f"The runtime logs at most {MAX_WATCH} watches")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -740,6 +856,9 @@ def main(argv: list[str] | None = None) -> int:
     run.mkdir(parents=True, exist_ok=False)
     session = Session(run, settings)
     session.ram_dump_frame = args.ram_dump_frame
+    session.prehistory_frame = args.prehistory_frame
+    session.prehistory_count = args.prehistory_count
+    session.precolour = args.precolour
     session.ram_dump_size = args.ram_dump_size
     session.audio_dump = args.audio_dump
     session.watch_cues = args.watch_cues
@@ -797,10 +916,16 @@ def main(argv: list[str] | None = None) -> int:
                             session.shot("final-state")
                         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                             result["final_capture_error"] = str(exc)
-                    for name in ("bag2jp_charsel_popup.log", "bag2jp_bag1_versions.log", "bag2jp_watch.log", "bag2jp_anim_trace.log"):
+                    for name in ("bag2jp_charsel_popup.log", "bag2jp_bag1_versions.log", "bag2jp_watch.log"):
                         copy_current(settings.game / name, run, session.started)
                 finally:
                     session.close()
+                    # The runtime flushes trace lines on exit: copy only after the process is gone.
+                    copy_current(settings.game / "bag2jp_anim_trace.log", run, session.started)
+                    session.archive_prehistory()
+                    session.archive_precolour()
+                    if isinstance(session.precolour_result, dict):
+                        result["precolour"] = dict(session.precolour_result)
                     # The recorder finalizes the WAV on exit; copy only after close.
                     copies = [name for name in ("bag2jp_audio.wav", "bag2jp_audio_sync.log") if args.audio_dump]
                     if args.ram_dump_frame is not None:

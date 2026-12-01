@@ -184,7 +184,45 @@ static uint8_t s_gaso_hits_synced;
 static uint8_t s_gaso_attacking[2];
 static uint32_t s_gaso_epoch_seen;
 static uint32_t s_gaso_combat_frame;
-static uint8_t s_gaso_smoke_uploaded;
+static uint32_t s_gaso_smoke_last_ot;
+
+#ifndef B2_PAUSE_ADDR
+#define B2_PAUSE_ADDR       0x8005D3E4u
+#endif
+#ifndef B2_DT_ADDR
+#define B2_DT_ADDR          0x8006D994u
+#endif
+
+/* Native BAG1 4-group x 8-particle smoke system (FUN_801d7c04 / FUN_801d7e6c / 0x800330dc).
+ * Spawns from Gas-O's upper-chest bone 8 (+0x28 + 8*0xB0 + 0x2C, matching BAG1 +0x840),
+ * drifts in dancer-origin world space with BAG1 velocity/damping, animates through all 16
+ * G_COMMON smoke frames (age >> 2), and draws additive (ABR=1) depth-sorted POLY_FT4 quads. */
+#define GASO_SMOKE_GROUPS   4u
+#define GASO_SMOKE_PER_GRP  8u
+#define GASO_SMOKE_BONE_IDX 8u
+#define GASO_SMOKE_BONE_STRIDE 0xB0u
+#define GASO_SMOKE_BONE_MTX 0x2Cu
+#define GASO_SMOKE_B1_SCALE 116
+typedef struct {
+    int32_t x, y, z;       /* dancer-origin position (fixed at spawn, drifts independently) */
+    int32_t vx, vy, vz;    /* Q12 velocity per 30fps tick (pos += vel >> 12) */
+    int32_t alpha;         /* 0x80 -> 0x00 (-2 * dt per tick, ~64 vblanks) */
+    int32_t scale;         /* BAG1 scale: starts at 116, grows +dt per tick */
+    int32_t age;           /* ticks (+dt per tick); sprite frame = min(15, age >> 2) */
+    int32_t bone_scale;    /* Gas-O bone 8 matrix norm at spawn (auto-adapts to stage scale) */
+    uint8_t active;
+} GasoSmokeParticle;
+typedef struct {
+    GasoSmokeParticle p[GASO_SMOKE_GROUPS][GASO_SMOKE_PER_GRP];
+    uint8_t start_idx[GASO_SMOKE_GROUPS];
+    uint8_t end_idx[GASO_SMOKE_GROUPS];
+    uint8_t running;
+    uint8_t trig_indiv;
+    uint8_t trig_win;
+    uint8_t half_step;     /* sub-tick parity when dt == 1 (60Hz mode) */
+    uint16_t win_cooldown;
+} GasoSmokeSystem;
+static GasoSmokeSystem s_gaso_smoke[2];
 /* Cue requests from the VBlank tick; a function-entry hook plays them. */
 static _Atomic uint32_t s_gaso_tank_cues;
 /* PsyQ rand() recurrence with its own seed, not the game's random stream. */
@@ -209,33 +247,57 @@ static void bag2jp_gaso_tank_reset(void) {
     s_gaso_hits_synced = 1;
     s_gaso_epoch_seen = bag2jp_gaso_caught_epoch();
     s_gaso_combat_frame = 0;
-    s_gaso_smoke_uploaded = 0;
+    s_gaso_smoke_last_ot = 0;
+    memset(s_gaso_smoke, 0, sizeof(s_gaso_smoke));
 }
 
-/* Native BAG1 Gas-O smoke particle attributes from DBI table at 0x801DCE4C */
-static const struct {
-    uint8_t w;
-    uint8_t h;
-    int16_t u;
-    int16_t v;
-} s_gaso_smoke_tbl[16] = {
-    { 120, 176,   8, 992 }, /*  0 */
-    { 152, 189,   0,   2 }, /*  1 */
-    {  15,  11,  16,   2 }, /*  2 */
-    {  15,  11,  31,   2 }, /*  3 */
-    {  16,  12,  47,   1 }, /*  4 */
-    {  17,  14,  65,   0 }, /*  5 */
-    {  21,  16,  90,   2 }, /*  6 */
-    {  27,  19, 119,   1 }, /*  7 */
-    {  32,  24, 152,   2 }, /*  8 */
-    {  40,  28, 192,   2 }, /*  9 */
-    {  40,  29,   0,  18 }, /* 10 */
-    {  40,  29,  40,  18 }, /* 11 */
-    {  40,  29,  80,  27 }, /* 12 */
-    {  40,  28, 120,  34 }, /* 13 */
-    {  40,  29, 160,  35 }, /* 14 */
-    {  40,  29, 200,  34 }  /* 15 */
-};
+/* Small-angle Q12 sin/cos for PSX angle |a| <= 128 (<= 11.25 deg), matching PsyQ RotMatrix. */
+static inline void gaso_smoke_sincos_small(int32_t a, int32_t* s_out, int32_t* c_out) {
+    /* x = a * 2*pi / 4096 in Q12 -> a * 25736 >> 12; sin(x) ~ x - x^3/6, cos(x) ~ 1 - x^2/2 */
+    int64_t x = ((int64_t)a * 25736LL) >> 12;
+    int64_t x2 = (x * x) >> 12;
+    int64_t x3 = (x2 * x) >> 12;
+    *s_out = (int32_t)(x - x3 / 6);
+    *c_out = (int32_t)(4096LL - (x2 >> 1));
+}
+
+/* Rotate vector (dx,dy,dz) by small cone Euler angles (ax,ay,az) (PsyQ RotMatrix order). */
+static inline void gaso_smoke_rotate_cone(int32_t dx, int32_t dy, int32_t dz,
+                                          int32_t ax, int32_t ay, int32_t az,
+                                          int32_t* ox, int32_t* oy, int32_t* oz) {
+    int32_t sx, cx, sy, cy, sz, cz;
+    gaso_smoke_sincos_small(ax, &sx, &cx);
+    gaso_smoke_sincos_small(ay, &sy, &cy);
+    gaso_smoke_sincos_small(az, &sz, &cz);
+    int32_t x1 = dx;
+    int32_t y1 = (int32_t)(((int64_t)cx * dy - (int64_t)sx * dz) >> 12);
+    int32_t z1 = (int32_t)(((int64_t)sx * dy + (int64_t)cx * dz) >> 12);
+    int32_t x2 = (int32_t)(((int64_t)cy * x1 + (int64_t)sy * z1) >> 12);
+    int32_t y2 = y1;
+    int32_t z2 = (int32_t)(((int64_t)(-sy) * x1 + (int64_t)cy * z1) >> 12);
+    *ox = (int32_t)(((int64_t)cz * x2 - (int64_t)sz * y2) >> 12);
+    *oy = (int32_t)(((int64_t)sz * x2 + (int64_t)cz * y2) >> 12);
+    *oz = z2;
+}
+
+/* Exact PSX GTE RotTransPers with SetGeomOffset(256, 120) matching SLPM_862.19 FUN_8002f0a4.
+ * Rejects coordinates that could overflow int16_t or PSX 11-bit signed bounds [-1024, +1023]
+ * once half-extents (<= 255) are added. */
+static inline int gaso_smoke_project(int32_t px, int32_t py, int32_t pz,
+                                     const int16_t* rot, const int32_t* trans,
+                                     int32_t geom_h, StrikeScreenPt* out) {
+    int64_t vx = (((int64_t)rot[0] * px + (int64_t)rot[1] * py + (int64_t)rot[2] * pz) >> 12) + trans[0];
+    int64_t vy = (((int64_t)rot[3] * px + (int64_t)rot[4] * py + (int64_t)rot[5] * pz) >> 12) + trans[1];
+    int64_t vz = (((int64_t)rot[6] * px + (int64_t)rot[7] * py + (int64_t)rot[8] * pz) >> 12) + trans[2];
+    if (vz <= 32 || vz >= 0x200000) return 0;
+    int64_t sx = 256LL + (vx * (int64_t)geom_h) / vz;
+    int64_t sy = 120LL + (vy * (int64_t)geom_h) / vz;
+    if (sx < -512LL || sx > 768LL || sy < -256LL || sy > 512LL) return 0;
+    out->x = (int16_t)sx;
+    out->y = (int16_t)sy;
+    out->z = (int32_t)vz;
+    return 1;
+}
 
 /* Emit POLY_F3 flat-shaded triangle (4 words = 16 bytes) */
 static inline void gaso_emit_poly_f3(uint32_t* heap_ptr, uint32_t ot_addr,
@@ -279,7 +341,7 @@ static inline void gaso_emit_poly_ft4(uint32_t* heap_ptr, uint32_t ot_addr,
     psx_mod_write_word(heap + 0x10u, ((uint32_t)(uint16_t)y1 << 16) | (uint32_t)(uint16_t)x1);
     psx_mod_write_word(heap + 0x14u, ((uint32_t)tpage << 16) | ((uint32_t)v1 << 8) | (uint32_t)u1);
     psx_mod_write_word(heap + 0x18u, ((uint32_t)(uint16_t)y2 << 16) | (uint32_t)(uint16_t)x2);
-    psx_mod_write_word(heap + 0x1Cu, ((uint32_t)clut << 16) | ((uint32_t)v2 << 8) | (uint32_t)u2);
+    psx_mod_write_word(heap + 0x1Cu, ((uint32_t)v2 << 8) | (uint32_t)u2);
     psx_mod_write_word(heap + 0x20u, ((uint32_t)(uint16_t)y3 << 16) | (uint32_t)(uint16_t)x3);
     psx_mod_write_word(heap + 0x24u, ((uint32_t)v3 << 8) | (uint32_t)u3);
 
@@ -563,76 +625,242 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
     uint32_t ot_slot = ot_addr + 8u;
     int emitted = 0;
 
-    /* 3. Emit native chemical gas puffs from Gas-O's backpack nozzles during the
-     * entrance (BAG1 vents a continuous dense cloud while the rival descends)
-     * and during victory pose (anim 67). Upload the BAG1 smoke TIM to VRAM once
-     * per match before emitting. */
-    if (!s_gaso_smoke_uploaded) {
-        const uint32_t scratch = 0x8000F000u;
-        for (uint32_t i = 0; i < sizeof(s_gaso_smoke_clut); ++i) {
-            psx_mod_write_byte(scratch + i, s_gaso_smoke_clut[i]);
-        }
-        psx_mod_psyq_load_image(GASO_SMOKE_CLUT_X, GASO_SMOKE_CLUT_Y,
-                                GASO_SMOKE_CLUT_W, GASO_SMOKE_CLUT_H, scratch);
-        for (uint32_t i = 0; i < sizeof(s_gaso_smoke_pix); ++i) {
-            psx_mod_write_byte(scratch + i, s_gaso_smoke_pix[i]);
-        }
-        psx_mod_psyq_load_image(GASO_SMOKE_PIX_X, GASO_SMOKE_PIX_Y,
-                                GASO_SMOKE_PIX_W, GASO_SMOKE_PIX_H, scratch);
-        s_gaso_smoke_uploaded = 1;
-    }
+    /* 3. Authentic BAG1 4-group x 8-particle animated smoke burst (FUN_801d7c04 /
+     * FUN_801d7e6c / 0x800330dc, matching BAG2 FUN_8002f0a4).
+     * Triggered at frame 47 of INDIVIDUAL1/2 (anim 72/73, BAG1 event 0x76E) and
+     * during WIN3 (anim 96, BAG1 event 0x76E at frame 167 / ~5.9 s). */
+    static const int32_t nozzle_off[GASO_SMOKE_GROUPS][3] = {
+        {  6800,  9600,  7200 }, /* g=0: upper-left  (0x801D82B8), dir[0] = (0,-4096,0) */
+        { -7600,  9600,  8000 }, /* g=1: upper-right (0x801D82C8), dir[0] = (0,-4096,0) */
+        {  1600, -7600, -4000 }, /* g=2: lower-left  (0x801D82D8), dir[1] = (0,0,-4096) */
+        { -2400, -7600, -4000 }  /* g=3: lower-right (0x801D82E8), dir[1] = (0,0,-4096) */
+    };
+    int smoke_new_frame = (ot_addr != s_gaso_smoke_last_ot);
+    if (smoke_new_frame) s_gaso_smoke_last_ot = ot_addr;
+    int smoke_paused = (psx_mod_read_word(B2_PAUSE_ADDR) != 0u);
+    int32_t smoke_dt = (int32_t)psx_mod_read_word(B2_DT_ADDR);
+    if (smoke_paused || smoke_dt < 0 || smoke_dt >= 8) smoke_dt = 0;
 
-    int tpage_emitted = 0;
+    uint16_t tpage_raw = psx_mod_read_half(GASO_SMOKE_TPAGE_ADDR);
+    uint8_t u_base = 0u, v_base = 0u;
+    if (tpage_raw == 0u) {
+        tpage_raw = GASO_SMOKE_TPAGE_FALLBACK;
+    } else {
+        uint16_t uv_pair = psx_mod_read_half(GASO_SMOKE_UV_ADDR);
+        uint8_t ub = (uint8_t)(uv_pair & 0xFFu);
+        uint8_t vb = (uint8_t)((uv_pair >> 8) & 0xFFu);
+        /* Guard against 8-bit UV wraparound (max table extent: u=239, v=71). */
+        if (ub <= 16u && vb <= 184u) {
+            u_base = ub;
+            v_base = vb;
+        }
+    }
+    /* BAG1 0x800330dc mode=2 -> TPF=0 (4bpp CLUT), ABR=1 (ADDITIVE: B + F), CLUT (992, 75). */
+    uint16_t smoke_tpage = (uint16_t)((tpage_raw & 0xFE1Fu) | 0x0020u);
+    uint16_t smoke_clut = GASO_SMOKE_CLUT;
+
     for (uint32_t side = 0; side < 2; ++side) {
         uint32_t chr = psx_mod_read_word(side == 0 ? B2_CHAR_P1_ADDR : B2_CHAR_P2_ADDR);
-        if (chr != GASO_CHAR_ID || !bag2jp_bag1_get_version((int)GASO_CHAR_ID, (int)side)) continue;
-
+        if (chr != GASO_CHAR_ID || !bag2jp_bag1_get_version((int)GASO_CHAR_ID, (int)side)) {
+            memset(&s_gaso_smoke[side], 0, sizeof(s_gaso_smoke[side]));
+            continue;
+        }
         uint32_t dancer = psx_mod_read_word(B2_DANCER_BASE + side * 8u);
-        if (dancer < 0x80010000u || dancer >= 0x80800000u) continue;
+        if (dancer < 0x80010000u || dancer > GASO_DANCER_MAX_BASE) continue;
 
         uint32_t anim = psx_mod_read_word(dancer + 0x154Cu);
-        int is_entrance = (s_gaso_combat_frame >= 50u && s_gaso_combat_frame <= 300u);
-        int is_victory = (anim == 67u);
-        if (!is_entrance && !is_victory) continue;
-
-        if (!tpage_emitted) {
-            strike_emit_tpage(&heap, ot_slot, 0x001Cu); /* authentic Gas-O TPAGE 0x001C */
-            tpage_emitted = 1;
+        uint32_t anim_frame = psx_mod_read_word(dancer + 0x1554u);
+        GasoSmokeSystem* sm = &s_gaso_smoke[side];
+        int trigger = 0;
+        if (anim == 72u || anim == 73u) {
+            if (anim_frame < 47u) {
+                sm->trig_indiv = 0;
+            } else if (!sm->trig_indiv) {
+                sm->trig_indiv = 1;
+                trigger = 1;
+            }
+        } else {
+            sm->trig_indiv = 0;
+        }
+        if (anim == 96u) {
+            /* Fire once at 5.9 s (354 game-clock ticks) into WIN3/Fever intro = BAG1 event 0x76E.
+             * Advances only on active game frames (dt > 0) so pause freezes the timer. */
+            if (!sm->trig_win && smoke_new_frame && smoke_dt > 0) {
+                sm->win_cooldown = (uint16_t)(sm->win_cooldown + (uint16_t)smoke_dt);
+                if (sm->win_cooldown >= 354u) {
+                    sm->trig_win = 1;
+                    trigger = 1;
+                }
+            }
+        } else {
+            sm->trig_win = 0;
+            sm->win_cooldown = 0;
         }
 
-        StrikeVec3 root = strike_read_root(dancer);
-        for (int puff = 0; puff < 3; ++puff) {
-            uint32_t t = frame + (uint32_t)puff * 7u;
-            /* Backpack height: pelvis minus ~40 units, drifting further up
-             * (smaller Y) as the puff ages; +-26 units of lateral spread. */
-            StrikeVec3 w = {
-                root.x + ((int32_t)s_circle_cos[t % 16u] * 26) / 4096,
-                root.y - 40 - (int32_t)((t * 3u) % 90u),
-                root.z + ((int32_t)s_circle_sin[t % 16u] * 26) / 4096
-            };
-            StrikeScreenPt pt;
-            if (!strike_project(&w, cam_rot, cam_pos, geom_h, &pt)) continue;
+        if (trigger) {
+            int16_t b8_rot[9] = { GASO_SMOKE_B1_SCALE, 0, 0, 0, GASO_SMOKE_B1_SCALE, 0, 0, 0, GASO_SMOKE_B1_SCALE };
+            int32_t b8_pos[3] = { 0, 0, 0 };
+            const uint32_t b8_off = GASO_SMOKE_BONE_IDX * GASO_SMOKE_BONE_STRIDE + GASO_SMOKE_BONE_MTX;
+            uint32_t bones = psx_mod_read_word(dancer + 0x28u);
+            if (bones >= 0x80010000u && (bones & 3u) == 0u && bones <= 0x80800000u - (b8_off + 0x20u)) {
+                strike_read_matrix(bones + b8_off, b8_rot, b8_pos);
+            } else {
+                StrikeVec3 root = strike_read_root(dancer);
+                b8_pos[0] = root.x;
+                b8_pos[1] = root.y;
+                b8_pos[2] = root.z;
+            }
+            int64_t n2 = (int64_t)b8_rot[0] * (int64_t)b8_rot[0] +
+                         (int64_t)b8_rot[1] * (int64_t)b8_rot[1] +
+                         (int64_t)b8_rot[2] * (int64_t)b8_rot[2];
+            int32_t s_b2;
+            if (n2 <= 0) {
+                s_b2 = GASO_SMOKE_B1_SCALE;
+            } else if (n2 >= 512LL * 512LL) {
+                s_b2 = 512;
+            } else {
+                s_b2 = strike_isqrt((int32_t)n2);
+                if (s_b2 < 16) s_b2 = 16;
+            }
 
-            int idx = 2 + (int)((t / 3u) % 6u);
-            uint8_t sw = s_gaso_smoke_tbl[idx].w;
-            uint8_t sh = s_gaso_smoke_tbl[idx].h;
-            uint8_t su = (uint8_t)s_gaso_smoke_tbl[idx].u;
-            uint8_t sv = (uint8_t)s_gaso_smoke_tbl[idx].v;
-            int16_t hw = (int16_t)(sw / 2);
-            int16_t hh = (int16_t)(sh / 2);
-
-            gaso_emit_poly_ft4(&heap, ot_slot,
-                               pt.x - hw, pt.y - hh,
-                               pt.x + hw, pt.y - hh,
-                               pt.x - hw, pt.y + hh,
-                               pt.x + hw, pt.y + hh,
-                               su, sv,
-                               (uint8_t)(su + sw - 1), sv,
-                               su, (uint8_t)(sv + sh - 1),
-                               (uint8_t)(su + sw - 1), (uint8_t)(sv + sh - 1),
-                               0x7C00u, 0x001Cu, 0x00E0FFE0u);
-            emitted++;
+            sm->running = 1;
+            sm->half_step = 0;
+            for (uint32_t g = 0; g < GASO_SMOKE_GROUPS; ++g) {
+                sm->start_idx[g] = 0;
+                sm->end_idx[g] = 1; /* BAG1 801d59a8 sets start=0, end=1 per group */
+                int32_t ox = (int32_t)(((int64_t)b8_rot[0] * nozzle_off[g][0] +
+                                        (int64_t)b8_rot[1] * nozzle_off[g][1] +
+                                        (int64_t)b8_rot[2] * nozzle_off[g][2]) >> 12) + b8_pos[0];
+                int32_t oy = (int32_t)(((int64_t)b8_rot[3] * nozzle_off[g][0] +
+                                        (int64_t)b8_rot[4] * nozzle_off[g][1] +
+                                        (int64_t)b8_rot[5] * nozzle_off[g][2]) >> 12) + b8_pos[1];
+                int32_t oz = (int32_t)(((int64_t)b8_rot[6] * nozzle_off[g][0] +
+                                        (int64_t)b8_rot[7] * nozzle_off[g][1] +
+                                        (int64_t)b8_rot[8] * nozzle_off[g][2]) >> 12) + b8_pos[2];
+                int32_t base_dx = 0;
+                int32_t base_dy = (g < 2u) ? -4096 : 0;     /* BAG1 0x801D58AC: (0, -4096, 0) */
+                int32_t base_dz = (g < 2u) ? 0 : -4096;     /* BAG1 0x801D58BC: (0, 0, -4096) */
+                for (uint32_t k = 0; k < GASO_SMOKE_PER_GRP; ++k) {
+                    GasoSmokeParticle* pt = &sm->p[g][k];
+                    int32_t speed_b1 = (int32_t)(gaso_tank_rand() >> 10) + (GASO_SMOKE_B1_SCALE >> 1);
+                    int32_t speed = (speed_b1 * s_b2) / GASO_SMOKE_B1_SCALE;
+                    int32_t ax = (16384 - (int32_t)gaso_tank_rand()) >> 7;
+                    int32_t ay = (16384 - (int32_t)gaso_tank_rand()) >> 7;
+                    int32_t az = (16384 - (int32_t)gaso_tank_rand()) >> 7;
+                    int32_t dx, dy, dz;
+                    gaso_smoke_rotate_cone(base_dx, base_dy, base_dz, ax, ay, az, &dx, &dy, &dz);
+                    pt->x = ox;
+                    pt->y = oy;
+                    pt->z = oz;
+                    pt->vx = dx * speed;
+                    pt->vy = dy * speed;
+                    pt->vz = dz * speed;
+                    pt->alpha = 0x80; /* exact BAG1 PS1 neutral luminance 128 */
+                    pt->scale = GASO_SMOKE_B1_SCALE;
+                    pt->age = 0;
+                    pt->bone_scale = s_b2;
+                    pt->active = 1;
+                }
+            }
+            b1v_log("gaso_smoke f%u side %u anim %u af %u dt %d s_b2 %d b8(%d,%d,%d) h %d tp %04x cl %04x uv %u,%u",
+                    frame, side, anim, anim_frame, smoke_dt, s_b2, b8_pos[0], b8_pos[1], b8_pos[2],
+                    geom_h, smoke_tpage, smoke_clut, u_base, v_base);
         }
+
+        if (!sm->running || !smoke_new_frame) continue;
+
+        int16_t smoke_model_rot[9], smoke_rot[9];
+        int32_t smoke_model_pos[3], smoke_pos[3];
+        strike_read_matrix(dancer + B2_DANCER_MTX_OFF, smoke_model_rot, smoke_model_pos);
+        strike_comp_matrix(cam_rot, cam_pos, smoke_model_rot, smoke_model_pos, smoke_rot, smoke_pos);
+
+        int damp_steps = 0;
+        if (smoke_dt == 1) {
+            sm->half_step ^= 1u;
+            damp_steps = (sm->half_step == 0u) ? 1 : 0;
+        } else if (smoke_dt >= 2) {
+            sm->half_step = 0u;
+            damp_steps = (int)(smoke_dt / 2);
+        }
+
+        int any_alive = 0;
+        for (uint32_t g = 0; g < GASO_SMOKE_GROUPS; ++g) {
+            /* 1. Step physics (exact BAG1 FUN_801d7e6c order: update then release then draw). */
+            if (smoke_dt > 0) {
+                for (uint32_t k = sm->start_idx[g]; k < sm->end_idx[g]; ++k) {
+                    GasoSmokeParticle* pt = &sm->p[g][k];
+                    if (!pt->active) continue;
+                    if (smoke_dt == 1) {
+                        pt->x += pt->vx >> 13;
+                        pt->y += pt->vy >> 13;
+                        pt->z += pt->vz >> 13;
+                    } else {
+                        pt->x += (int32_t)(((int64_t)(pt->vx >> 12) * smoke_dt) / 2);
+                        pt->y += (int32_t)(((int64_t)(pt->vy >> 12) * smoke_dt) / 2);
+                        pt->z += (int32_t)(((int64_t)(pt->vz >> 12) * smoke_dt) / 2);
+                    }
+                    for (int ds = 0; ds < damp_steps; ++ds) {
+                        /* BAG1 damping: (S/2 - 6) / (S/2) = 52 / 58 per 30fps tick. */
+                        pt->vx = (int32_t)(((int64_t)pt->vx * 52LL) / 58LL);
+                        pt->vy = (int32_t)(((int64_t)pt->vy * 52LL) / 58LL);
+                        pt->vz = (int32_t)(((int64_t)pt->vz * 52LL) / 58LL);
+                    }
+                    pt->age += smoke_dt;
+                    pt->alpha -= smoke_dt * 2;
+                    pt->scale += smoke_dt;
+                    if (pt->alpha <= 0) {
+                        pt->alpha = 0;
+                        pt->active = 0;
+                        sm->start_idx[g] = (uint8_t)(k + 1u);
+                    }
+                }
+                for (int ds = 0; ds < damp_steps; ++ds) {
+                    if (sm->end_idx[g] < GASO_SMOKE_PER_GRP) ++sm->end_idx[g];
+                }
+            }
+            /* 2. Draw active particles in group (exact BAG2 FUN_8002f0a4 / BAG1 0x800330dc). */
+            for (uint32_t k = sm->start_idx[g]; k < sm->end_idx[g]; ++k) {
+                GasoSmokeParticle* pt = &sm->p[g][k];
+                if (!pt->active) continue;
+                any_alive = 1;
+                if (heap + 48u >= 0x807E0000u) break;
+                StrikeScreenPt sp;
+                if (!gaso_smoke_project(pt->x, pt->y, pt->z, smoke_rot, smoke_pos, geom_h, &sp)) continue;
+                int32_t otz = sp.z >> 2;
+                if ((uint32_t)(otz - 0x60) >= 0x1000u) continue;
+                int32_t frame_idx = pt->age >> 2;
+                if (frame_idx < 0) frame_idx = 0;
+                if (frame_idx > 15) frame_idx = 15;
+                const GasoSmokeFrame* fr = &s_gaso_smoke_frames[frame_idx];
+                int64_t eff_scale = ((int64_t)pt->scale * (int64_t)pt->bone_scale) / (int64_t)GASO_SMOKE_B1_SCALE;
+                if (eff_scale < 1) eff_scale = 1;
+                int64_t denom = ((int64_t)otz * 0x18000LL) / (int64_t)geom_h;
+                if (denom <= 0) continue;
+                int64_t hw64 = (((int64_t)fr->w * eff_scale * 32LL) / 5LL) * 256LL / denom;
+                int64_t hh64 = ((int64_t)fr->h * eff_scale * 1024LL) / denom;
+                int32_t hw = (hw64 < 1) ? 1 : (hw64 > 255 ? 255 : (int32_t)hw64);
+                int32_t hh = (hh64 < 1) ? 1 : (hh64 > 255 ? 255 : (int32_t)hh64);
+                uint8_t u0 = (uint8_t)(u_base + fr->u);
+                uint8_t v0 = (uint8_t)(v_base + fr->v);
+                uint8_t u1 = (uint8_t)(u0 + fr->w - 1u);
+                uint8_t v1 = (uint8_t)(v0 + fr->h - 1u);
+                uint32_t a = (uint32_t)pt->alpha;
+                uint32_t col = (a << 16) | (a << 8) | a;
+                uint32_t p_ot = ot_addr + (uint32_t)(otz - 0x60) * 4u;
+                /* Prepend DR_TPAGE(ABR=0) BEFORE POLY_FT4(ABR=1) so LIFO GPU order draws
+                 * the additive puff first, then restores default average mode cleanly. */
+                strike_emit_tpage(&heap, p_ot, GASO_MODE_AVERAGE);
+                gaso_emit_poly_ft4(&heap, p_ot,
+                                   (int16_t)(sp.x - hw), (int16_t)(sp.y - hh),
+                                   (int16_t)(sp.x + hw), (int16_t)(sp.y - hh),
+                                   (int16_t)(sp.x - hw), (int16_t)(sp.y + hh),
+                                   (int16_t)(sp.x + hw), (int16_t)(sp.y + hh),
+                                   u0, v0, u1, v0, u0, v1, u1, v1,
+                                   smoke_clut, smoke_tpage, col);
+                emitted++;
+            }
+        }
+        if (!any_alive) sm->running = 0;
     }
 
     /* 4. Draw active cryogenic tanks using authentic BAG1 3D Mesh. */
@@ -666,16 +894,25 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
         }
 
         /* Transform and project all 41 authentic vertices of the BAG1 native mesh:
-         * scaled by GASO_TANK_XZ_PCT / GASO_TANK_Y_PCT. */
+         * scale tank height to the rival's height (pelvis root.y ~488 for Heat -> 26%;
+         * taller rivals like Bi-O get a proportionally taller tank so they float inside). */
+        int32_t tank_y_pct = GASO_TANK_Y_PCT;
+        if (root.y > 488) {
+            tank_y_pct = (root.y * GASO_TANK_Y_PCT) / 488 + 3;
+            if (tank_y_pct > 40) tank_y_pct = 40;
+        }
+        int32_t tank_xz_pct = (GASO_TANK_XZ_PCT * tank_y_pct) / GASO_TANK_Y_PCT;
+        if (tank_xz_pct > 32) tank_xz_pct = 32;
+
         StrikeScreenPt pts[GASO_NATIVE_TANK_NUM_VERTS];
         int valid[GASO_NATIVE_TANK_NUM_VERTS];
 
         for (int i = 0; i < GASO_NATIVE_TANK_NUM_VERTS; ++i) {
-            int32_t vx = tank->target_x + ((int32_t)s_gaso_native_verts[i][0] * GASO_TANK_XZ_PCT) / 100;
+            int32_t vx = tank->target_x + ((int32_t)s_gaso_native_verts[i][0] * tank_xz_pct) / 100;
             /* Dancer-space +Y is up; the camera supplies the screen-space flip.
              * Negating height here would put both chamber and descent below the floor. */
-            int32_t vy = tank->target_y + ((int32_t)s_gaso_native_verts[i][1] * GASO_TANK_Y_PCT) / 100 + y_drop;
-            int32_t vz = tank->target_z + ((int32_t)s_gaso_native_verts[i][2] * GASO_TANK_XZ_PCT) / 100;
+            int32_t vy = tank->target_y + ((int32_t)s_gaso_native_verts[i][1] * tank_y_pct) / 100 + y_drop;
+            int32_t vz = tank->target_z + ((int32_t)s_gaso_native_verts[i][2] * tank_xz_pct) / 100;
 
             StrikeVec3 p = { vx, vy, vz };
             valid[i] = strike_project(&p, tank_rot, tank_pos, geom_h, &pts[i]);
@@ -736,8 +973,8 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
                  * later, hides any overlap (radius 68 is native Y 262). */
                 int32_t ny = 371 + (3387 * (83 + (int32_t)((age * 8u) / GASO_BUBBLE_PERIOD))) / 100;
                 int32_t r = (GASO_BUBBLE_RADIUS * (int32_t)(age < 6u ? age + 2u : 8u)) / 8;
-                StrikeVec3 c = { tank->target_x + (lx * GASO_TANK_XZ_PCT) / 100,
-                                 tank->target_y + (ny * GASO_TANK_Y_PCT) / 100, tank->target_z };
+                StrikeVec3 c = { tank->target_x + (lx * tank_xz_pct) / 100,
+                                 tank->target_y + (ny * tank_y_pct) / 100, tank->target_z };
                 if (!strike_project(&c, tank_rot, tank_pos, geom_h, &bub[bubbles])) continue;
                 /* Billboard radius uses depth and effective pixel aspect.
                  * Presented roundness still requires in-game verification. */
