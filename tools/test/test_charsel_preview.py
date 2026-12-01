@@ -54,11 +54,10 @@ class CharselPreviewTest(unittest.TestCase):
         constants = "\n".join(re.findall(r"^#define CS_.*$", source, re.M))
         state = source[source.index("enum { P_IDLE"):source.index("static char s_dir")]
         names = ["cs_screen_active"]
-        if "static void cs_set_gaso_name(" in source:
-            names.append("cs_set_gaso_name")
-        if "static int cs_gaso_preview(" in source:
-            names.append("cs_gaso_preview")
-        names += ["cs_feedback_hook", "cs_char_name_hook", "cs_vblank"]
+        for helper in ("cs_is_alt_portrait_chr", "cs_alt_preview", "cs_set_alt_name", "cs_update_forced_portraits"):
+            if f" {helper}(" in source:
+                names.append(helper)
+        names += ["cs_feedback_hook", "cs_char_name_hook", "cs_vs_name_hook", "cs_vblank"]
         callbacks = constants + "\n" + state + "\nstatic atomic_uint s_pending_sfx;\n"
         site, word = name_hook_registration(source)
         callbacks += f"#define TEST_NAME_SITE {site}u\n#define TEST_NAME_WORD {word}u\n"
@@ -68,7 +67,9 @@ class CharselPreviewTest(unittest.TestCase):
         candidate.write_text(harness.replace("/* PRODUCTION_CALLBACKS */", callbacks), encoding="utf-8")
         result = subprocess.run([
             "wsl.exe", "-d", "Ubuntu", "--exec", "gcc", "-std=c11",
-            "-Wall", "-Wextra", "-Werror", linux_path(candidate), "-o", linux_path(cls.binary),
+            "-Wall", "-Wextra", "-Werror",
+            "-I" + linux_path(ROOT.parent / "BAG2JP-codex-build/BAG2JP/psxrecomp/runtime/include"),
+            linux_path(candidate), "-o", linux_path(cls.binary),
         ], capture_output=True, text=True)
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
@@ -121,6 +122,21 @@ class CharselPreviewTest(unittest.TestCase):
 
     def test_mixed_names_are_selected_before_each_native_consumer(self) -> None:
         self.check_scenario(13)
+
+    def test_frida_and_comet_names_use_comet_descriptor(self) -> None:
+        self.check_scenario(14)
+
+    def test_same_character_opposite_versions_keep_both_stage_portraits(self) -> None:
+        self.check_scenario(15)
+
+    def test_loading_names_swap_per_side(self) -> None:
+        self.check_scenario(16)
+
+    def test_stage_transition_uses_portrait_table_for_both_slots_and_sides(self) -> None:
+        self.check_scenario(17)
+
+    def test_final_hd_identity_is_pinned_per_side_and_cleared_outside_selector(self) -> None:
+        self.check_scenario(18)
 
     def test_registered_name_instruction_matches_native_overlay(self) -> None:
         source = SOURCE.read_text(encoding="utf-8")

@@ -1,0 +1,307 @@
+diff --git a/runtime/include/duckstation_texture_pack.h b/runtime/include/duckstation_texture_pack.h
+index d056913..8c18b9a 100644
+--- a/runtime/include/duckstation_texture_pack.h
++++ b/runtime/include/duckstation_texture_pack.h
+@@ -2,6 +2,7 @@
+ #define PSXRECOMP_DUCKSTATION_TEXTURE_PACK_H
+ 
+ #include "hd_texture_pack.h"
++#include "hd_texture_override.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -162,7 +163,14 @@ int duck_texture_pack_match_parts(DuckTexturePack* pack,
+                                   const HdTextureDrawQuery* query,
+                                   int semitransparent,
+                                   DuckTextureMatch* out_matches,
+-                                  size_t capacity, size_t* out_count);
++                                   size_t capacity, size_t* out_count);
++/* Resolve explicit title identities on copies of ordinary matches. Native
++ * residency/geometry must match first; missing or ambiguous targets fall back
++ * unchanged. Clearing rules immediately restores ordinary palette selection. */
++int duck_texture_pack_match_parts_override(DuckTexturePack* pack,
++    const HdTextureDrawQuery* query, int semitransparent,
++    const HdTextureOverride* rules, size_t rule_count,
++    DuckTextureMatch* out_matches, size_t capacity, size_t* out_count);
+ 
+ /* One bounded background worker; no PNG decoding in the render thread.
+  * Pixels retain raw DuckStation alpha bytes. The renderer interprets the
+diff --git a/runtime/include/gpu_hd_textures.h b/runtime/include/gpu_hd_textures.h
+index eb2f0c1..7f6050d 100644
+--- a/runtime/include/gpu_hd_textures.h
++++ b/runtime/include/gpu_hd_textures.h
+@@ -3,6 +3,7 @@
+ 
+ #include <stddef.h>
+ #include <stdint.h>
++#include "hd_texture_override.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -21,6 +22,10 @@ int gpu_hd_textures_validate_install(const char* input, const char* game_id,
+ void gpu_hd_textures_shutdown(void);
+ int gpu_hd_textures_reload(char* error, size_t capacity);
+ void gpu_hd_textures_set_dump_enabled(int enabled);
++/* Emulation-thread, replace the complete bounded rule set (NULL/0 clears).
++ * A change drains queued renderer work before publishing both sides together.
++ * Rules are session-local and cleared on reconfigure/shutdown/restage. */
++int gpu_hd_textures_set_overrides(const HdTextureOverride* rules, size_t count);
+ int gpu_hd_textures_replacements_enabled(void);
+ int gpu_hd_textures_dump_enabled(void);
+ int gpu_hd_textures_active(void);
+diff --git b/runtime/include/hd_texture_override.h b/runtime/include/hd_texture_override.h
+new file mode 100644
+index 0000000..6567e0a
+--- /dev/null
++++ b/runtime/include/hd_texture_override.h
+@@ -0,0 +1,16 @@
++#ifndef PSXRECOMP_HD_TEXTURE_OVERRIDE_H
++#define PSXRECOMP_HD_TEXTURE_OVERRIDE_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++enum { HD_TEXTURE_OVERRIDE_MAX = 2 };
++/* A title's presentation-only identity, restricted to a native draw location
++ * and an independently matched pixel source. Never contains a catalog ID. */
++typedef struct HdTextureOverride {
++    uint64_t source_hash, palette_hash;
++    uint16_t page_x, page_y, clut_x, clut_y;
++    uint8_t depth, palette_min, palette_max;
++} HdTextureOverride;
++
++#endif
+diff --git a/runtime/include/mod_plugins.h b/runtime/include/mod_plugins.h
+index 30e0cc3..ff19468 100644
+--- a/runtime/include/mod_plugins.h
++++ b/runtime/include/mod_plugins.h
+@@ -3,6 +3,7 @@
+ #include <stdint.h>
+ 
+ #include "func_override.h" /* FO_CREDIT_SELF for the credit argument below */
++#include "hd_texture_override.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -547,6 +548,10 @@ int psx_mod_set_hd_texture_pack(const char* resource_id,
+                                 int replacements_enabled, int dump_enabled);
+ /* Emulation-thread controls for an already configured pack. */
+ int psx_mod_set_hd_texture_dump(int enabled);
++/* Trusted title presentation controls; emulation-thread only. Does not modify
++ * guest pixels or normal match caches. Replace all rules atomically; NULL/0
++ * clears. Unrelated sources/locations and unavailable targets remain native. */
++int psx_mod_set_hd_texture_overrides(const HdTextureOverride* rules, size_t count);
+ int psx_mod_reload_hd_texture_pack(void);
+ /* Read-only canonical media verified by the engine for this plugin's owning
+  * package/feature. The pointer lives until the committed plan is replaced or
+diff --git a/runtime/src/duckstation_texture_pack.cpp b/runtime/src/duckstation_texture_pack.cpp
+index c78c75f..c89b5b1 100644
+--- a/runtime/src/duckstation_texture_pack.cpp
++++ b/runtime/src/duckstation_texture_pack.cpp
+@@ -1139,6 +1139,56 @@ int duck_texture_pack_match_parts(DuckTexturePack* p, const HdTextureDrawQuery*
+         return status;
+     } catch (...) { return HD_TEXTURE_LOOKUP_ERROR; }
+ }
++int duck_texture_pack_match_parts_override(DuckTexturePack* p,
++    const HdTextureDrawQuery* q, int st, const HdTextureOverride* rules,
++    size_t rule_count, DuckTextureMatch* output, size_t capacity, size_t* out_count) {
++    if (rule_count > HD_TEXTURE_OVERRIDE_MAX || (rule_count && !rules)) {
++        if (out_count) *out_count = 0;
++        return HD_TEXTURE_LOOKUP_ERROR;
++    }
++    const int status = duck_texture_pack_match_parts(p,q,st,output,capacity,out_count);
++    if (status != HD_TEXTURE_LOOKUP_FOUND || !rule_count) return status;
++    const HdTextureOverride* rule = nullptr;
++    for (size_t i = 0; i < rule_count; ++i) {
++        const auto& r = rules[i];
++        if (q->page_x == r.page_x && q->page_y == r.page_y && q->depth == r.depth &&
++            q->clut_x == r.clut_x && q->clut_y == r.clut_y) { rule = &r; break; }
++    }
++    if (!rule) return status;
++    /* Work on copies: rule removal must restore the original cached matches.
++     * Native residency already established the pixel hash and mapping above. */
++    std::array<DuckTextureMatch,kMaxParts> resolved{};
++    size_t count = 0;
++    for (size_t i = 0; i < *out_count; ++i) {
++        DuckTextureMatch part = output[i];
++        if (part.key.source_hash == rule->source_hash) {
++            auto key = part.key;
++            key.palette_hash = rule->palette_hash;
++            key.palette_min = rule->palette_min; key.palette_max = rule->palette_max;
++            const auto found = p->by_name.find(stem(key));
++            if (found == p->by_name.end() || p->entries[found->second].ambiguous) {
++                const char* message = "HD identity override target missing or ambiguous";
++                if (p->diagnostic.find(message) == std::string::npos) note(*p,message);
++                return status; /* Transactional fallback: keep all native matches. */
++            }
++            const Entry& target = p->entries[found->second];
++            part.key = target.key; part.entry_id = found->second + 1;
++            part.replacement_path = target.path.c_str();
++        }
++        /* Reduced/full-palette aliases can now identify the same PNG. Do not
++         * blend that image twice; distinct clips remain independent parts. */
++        const auto equal = [&](const DuckTextureMatch& a) {
++            return a.entry_id == part.entry_id && a.origin_u == part.origin_u && a.origin_v == part.origin_v &&
++                a.source_width == part.source_width && a.source_height == part.source_height &&
++                a.clip_u == part.clip_u && a.clip_v == part.clip_v &&
++                a.clip_width == part.clip_width && a.clip_height == part.clip_height;
++        };
++        if (std::find_if(resolved.begin(),resolved.begin()+count,equal) == resolved.begin()+count)
++            resolved[count++] = part;
++    }
++    std::copy_n(resolved.begin(),count,output); *out_count = count;
++    return status;
++}
+ void duck_texture_pack_set_decode_budget(DuckTexturePack* p, size_t bytes) {
+     if (!p) return;
+     std::lock_guard<std::mutex> lock(p->worker.mutex);
+diff --git a/runtime/src/gpu_hd_textures.cpp b/runtime/src/gpu_hd_textures.cpp
+index 3fcb698..1d7ae3a 100644
+--- a/runtime/src/gpu_hd_textures.cpp
++++ b/runtime/src/gpu_hd_textures.cpp
+@@ -55,6 +55,8 @@ struct Session {
+      * restage can re-verify them against the restored VRAM (bounded). */
+     std::vector<std::array<uint16_t, 4>> learned;
+     GpuHdTextureDiag diag{};
++    std::array<HdTextureOverride,HD_TEXTURE_OVERRIDE_MAX> overrides{};
++    size_t override_count = 0;
+     ~Session() { hd_texture_pack_destroy(beetle); duck_texture_pack_destroy(duck); }
+ };
+ struct Lease {
+@@ -467,6 +469,35 @@ extern "C" void gpu_hd_textures_set_dump_enabled(int enabled) {
+     session->dump_failed = false;
+ }
+ extern "C" int gpu_hd_textures_replacements_enabled(void) { return session && session->replacements; }
++extern "C" int gpu_hd_textures_set_overrides(const HdTextureOverride* rules, size_t count) {
++    if (count > HD_TEXTURE_OVERRIDE_MAX || (count && !rules)) return 0;
++    for (size_t i = 0; i < count; ++i) {
++        const auto& r = rules[i];
++        if (r.depth > 1 || r.page_x >= 1024 || r.page_x % 64 || r.page_y > 256 || r.page_y % 256 ||
++            r.clut_x >= 1024 || r.clut_y >= 512 || r.palette_min > r.palette_max ||
++            unsigned(r.clut_x) + r.palette_max >= 1024) return 0;
++        for (size_t j = 0; j < i; ++j) {
++            const auto& a = rules[j];
++            if (a.page_x == r.page_x && a.page_y == r.page_y && a.depth == r.depth &&
++                a.clut_x == r.clut_x && a.clut_y == r.clut_y) return 0;
++        }
++    }
++    if (!session || !session->duck || !session->replacements) return count == 0;
++    bool same = count == session->override_count;
++    for (size_t i = 0; same && i < count; ++i) {
++        const auto& a = session->overrides[i]; const auto& b = rules[i];
++        same = a.source_hash == b.source_hash && a.palette_hash == b.palette_hash &&
++            a.page_x == b.page_x && a.page_y == b.page_y && a.clut_x == b.clut_x &&
++            a.clut_y == b.clut_y && a.depth == b.depth &&
++            a.palette_min == b.palette_min && a.palette_max == b.palette_max;
++    }
++    if (same) return 1;
++    /* This follows the existing dump-control hand-off: the render thread only
++     * reads the immutable published rules, never writes them. */
++    gl_renderer_render_thread_sync("hd_identity_override");
++    std::copy_n(rules,count,session->overrides.begin()); session->override_count = count;
++    return 1;
++}
+ extern "C" int gpu_hd_textures_dump_enabled(void) { return session && session->dump; }
+ extern "C" int gpu_hd_textures_active(void) { return session && (session->replacements || session->dump); }
+ extern "C" void gpu_hd_textures_get_diag(GpuHdTextureDiag* out) {
+@@ -514,6 +545,7 @@ extern "C" void gpu_hd_textures_reset_tracking(void) {
+     gl_renderer_clear_hd_texture_cache();
+     session->compositions.clear(); session->composition_bytes = 0;
+     session->copy_pending = false;
++    session->override_count = 0;
+     hd_texture_pack_reset_tracking(session->beetle);
+     duck_texture_pack_reset_tracking(session->duck);
+ }
+@@ -664,7 +696,8 @@ static int acquire_draw(uint16_t tp, uint16_t cx, uint16_t cy,
+     } else {
+         try {
+             std::array<DuckTextureMatch,kMaxParts> matches{}; size_t count = 0;
+-            if (duck_texture_pack_match_parts(session->duck, &query, semi, matches.data(), matches.size(), &count) != HD_TEXTURE_LOOKUP_FOUND || !count) return 0;
++        if (duck_texture_pack_match_parts_override(session->duck, &query, semi,
++            session->overrides.data(), session->override_count, matches.data(), matches.size(), &count) != HD_TEXTURE_LOOKUP_FOUND || !count) return 0;
+             ++session->diag.matched_draws;
+             const auto& match = matches[0];
+             if (count == 1 && match.clip_u <= query.u_first && match.clip_v <= query.v_first &&
+diff --git a/runtime/src/mod_runtime.cpp b/runtime/src/mod_runtime.cpp
+index 8fa8e4a..3ebc6fc 100644
+--- a/runtime/src/mod_runtime.cpp
++++ b/runtime/src/mod_runtime.cpp
+@@ -3454,6 +3454,9 @@ extern "C" int psx_mod_set_hd_texture_pack(const char* resource_id,
+     return 1;
+ }
+ 
++extern "C" int psx_mod_set_hd_texture_overrides(const HdTextureOverride* rules, size_t count) {
++    return gpu_hd_textures_set_overrides(rules,count);
++}
+ extern "C" int psx_mod_set_hd_texture_dump(int enabled) {
+     GpuHdTextureDiag info{};
+     gpu_hd_textures_get_diag(&info);
+diff --git a/runtime/tests/test_duckstation_texture_pack.cpp b/runtime/tests/test_duckstation_texture_pack.cpp
+index 52eb9b2..a8a1042 100644
+--- a/runtime/tests/test_duckstation_texture_pack.cpp
++++ b/runtime/tests/test_duckstation_texture_pack.cpp
+@@ -709,6 +709,56 @@ void copied_pack_ownership(const fs::path& root) {
+     original.reset(); flush(elsewhere.get());
+     check(dumps(root/"different").size() == 1,"different root does not share filename deduplication suppression");
+ }
++void forced_identity(const fs::path& root) {
++    auto pixels = words(4*4), stock = words(256), alt = stock;
++    alt[235] ^= 1;
++    DuckTextureKey key{};
++    key.kind = DUCK_TEXTURE_UPLOAD; key.depth = HD_TEXTURE_DEPTH_8BPP;
++    key.source_hash = duck_texture_hash_words_le(pixels.data(),pixels.size());
++    key.source_width_words = 4; key.source_height = 4; key.width = 8; key.height = 4;
++    key.palette_max = 235;
++    key.palette_hash = duck_texture_hash_words_le(stock.data(),236);
++    const auto stock_name = filename(key);
++    png(root/"replacements"/stock_name);
++    key.palette_hash = duck_texture_hash_words_le(alt.data(),236);
++    const auto alt_name = filename(key);
++    png(root/"replacements"/alt_name);
++    auto pack = create(root);
++    std::vector<uint16_t> vram(1024*512);
++    place(vram,512,0,4,pixels); place(vram,640,0,4,pixels);
++    place(vram,512,240,256,stock); place(vram,512,248,256,stock);
++    duck_texture_pack_track_upload(pack.get(),512,0,4,4,vram.data(),vram.size());
++    duck_texture_pack_track_upload(pack.get(),640,0,4,4,vram.data(),vram.size());
++    HdTextureOverride rule{};
++    rule.source_hash = key.source_hash; rule.palette_hash = key.palette_hash;
++    rule.page_x = 512; rule.clut_x = 512; rule.clut_y = 240;
++    rule.depth = HD_TEXTURE_DEPTH_8BPP; rule.palette_max = 235;
++    auto left = query(vram,512,0,HD_TEXTURE_DEPTH_8BPP,0,7,0,3,512,240);
++    auto right = query(vram,640,0,HD_TEXTURE_DEPTH_8BPP,0,7,0,3,512,248);
++    DuckTextureMatch parts[64]{}; size_t count = 0;
++    auto lookup = [&](const HdTextureDrawQuery& q, const HdTextureOverride* rules, size_t n) {
++        return duck_texture_pack_match_parts_override(pack.get(),&q,0,rules,n,parts,64,&count);
++    };
++    check(lookup(left,&rule,1) == HD_TEXTURE_LOOKUP_FOUND && count == 1 &&
++          fs::path(parts[0].replacement_path).filename() == alt_name,
++          "forced left identity ignores wrong native stock CLUT");
++    check(parts[0].origin_u == 0 && parts[0].clip_width == 8 && parts[0].clip_height == 4,
++          "forced identity preserves native mapping and clipping");
++    check(lookup(right,&rule,1) == HD_TEXTURE_LOOKUP_FOUND &&
++          fs::path(parts[0].replacement_path).filename() == stock_name,
++          "forced identity never leaks to other player");
++    check(lookup(left,nullptr,0) == HD_TEXTURE_LOOKUP_FOUND &&
++          fs::path(parts[0].replacement_path).filename() == stock_name,
++          "clearing force does not mutate normal match cache");
++    rule.source_hash ^= 1;
++    check(lookup(left,&rule,1) == HD_TEXTURE_LOOKUP_FOUND &&
++          fs::path(parts[0].replacement_path).filename() == stock_name,
++          "unrelated pixel sources remain native matches");
++    rule.source_hash ^= 1; rule.palette_hash ^= 0x1234;
++    check(lookup(left,&rule,1) == HD_TEXTURE_LOOKUP_FOUND &&
++          fs::path(parts[0].replacement_path).filename() == stock_name,
++          "missing forced image falls back without inventing an ID");
++}
+ } // namespace
+ 
+ int main(int argc, char** argv) {
+@@ -721,6 +771,7 @@ int main(int argc, char** argv) {
+         immutable_palettes_and_pages(root/"snapshots"); split_coalesce_copy_parts(root/"lifecycle"); copied_pack_ownership(root/"ownership");
+         resident_checkpoint(root/"resident"); preload(root/"preload"); preload_pool();
+         release_while_another_source_splits(root/"release-split");
++        forced_identity(root/"forced");
+         /* Every artifact is created beneath this fresh, explicitly named test
+          * root. No user-provided paths participate in recursive cleanup. */
+         if (argc > 1 && !std::strcmp(argv[1],"--keep-artifacts")) std::printf("ARTIFACT_ROOT: %s\n",root.u8string().c_str());
