@@ -217,6 +217,7 @@ static void b1v_model_region(void) {
  * that scale; this candidate still requires native-relative visual acceptance. */
 static const uint16_t b1v_scale_q12[B1V_CHARS][2] = {
     [1] = { 3429u, 3434u },
+    [2] = { 4260u, 4260u },   /* Frida: owner-requested +4% (4096 x 1.04). */
     [9] = { 3132u, 3132u }
 };   /* costume A, B */
 static uint32_t b1v_scaled_dancer[4], b1v_scaled_value[4];
