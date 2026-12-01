@@ -59,21 +59,27 @@ def triangles(model: Model, world: WorldMesh):
                 yield xyz, rgb, uv, p.texture_slot, p.clut_row, base, p.semi_transparency
 
 
-def rotate_view(xyz: np.ndarray, yaw_deg: float) -> np.ndarray:
+def rotate_view(xyz: np.ndarray, yaw_deg: float, pitch_deg: float = 0.0) -> np.ndarray:
     a = np.radians(yaw_deg)
     m = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    if pitch_deg:
+        p = np.radians(pitch_deg)
+        rx = np.array([[1, 0, 0], [0, np.cos(p), -np.sin(p)], [0, np.sin(p), np.cos(p)]])
+        m = rx @ m
     return xyz @ m.T
 
 
 def render(model: Model, world: WorldMesh, tims: list[Tim], size=(360, 520),
-           yaw_deg: float = 0.0, bounds: tuple[np.ndarray, float] | None = None) -> Image.Image:
+           yaw_deg: float = 0.0, bounds: tuple[np.ndarray, float] | None = None,
+           pitch_deg: float = 0.0) -> Image.Image:
     """Z-buffered orthographic raster of one actor."""
-    return render_scene([(model, world, tims)], size, yaw_deg, bounds)
+    return render_scene([(model, world, tims)], size, yaw_deg, bounds, pitch_deg=pitch_deg)
 
 
 def render_scene(actors: list[tuple[Model, WorldMesh, list[Tim]]], size=(360, 520),
                  yaw_deg: float = 0.0,
-                 bounds: tuple[np.ndarray, float] | None = None) -> Image.Image:
+                 bounds: tuple[np.ndarray, float] | None = None,
+                 pitch_deg: float = 0.0) -> Image.Image:
     """Render actors through one camera and depth buffer, preserving textures."""
     w, h = size
     tris = [(actor, tri) for actor, (model, world, _) in enumerate(actors)
@@ -90,16 +96,19 @@ def render_scene(actors: list[tuple[Model, WorldMesh, list[Tim]]], size=(360, 52
     # are sorted; native ordering-table insertion is still not decoded.
     passes = [(i, False) for i in range(len(tris))]
     translucent = [i for i, (_, tri) in enumerate(tris) if len(tri) > 6 and tri[6]]
-    translucent.sort(key=lambda i: float(rotate_view(tris[i][1][0], yaw_deg)[:, 2].mean()),
+    translucent.sort(key=lambda i: float(rotate_view(tris[i][1][0], yaw_deg, pitch_deg)[:, 2].mean()),
                      reverse=True)
     passes.extend((i, True) for i in translucent)
-    allp = rotate_view(np.concatenate([tri[0] for _, tri in tris]), yaw_deg)
+    allp = rotate_view(np.concatenate([tri[0] for _, tri in tris]), yaw_deg, pitch_deg)
+    all_p = allp.reshape(-1, 3, 3)
     if bounds is None:
         lo, hi = allp.min(0), allp.max(0)
         center, extent = (lo + hi) / 2, max(hi[0] - lo[0], (hi[1] - lo[1]) * w / h) * 1.1
         bounds = (center, extent)
     center, extent = bounds
     k = w / extent
+    all_sx = (all_p[:, :, 0] - center[0]) * k + w / 2
+    all_sy = -(all_p[:, :, 1] - center[1]) * k + h / 2
     img = np.zeros((h, w, 3)) + BACKGROUND
     zbuf = np.full((h, w), np.inf)
     owners = np.full((h, w), -1, dtype=int)
@@ -109,9 +118,9 @@ def render_scene(actors: list[tuple[Model, WorldMesh, list[Tim]]], size=(360, 52
         xyz, rgb, uv, slot, row, base = triangle[:6]
         mode = triangle[6] if len(triangle) > 6 else 0
         tims = actors[actor][2]
-        p = rotate_view(xyz, yaw_deg)
-        sx = (p[:, 0] - center[0]) * k + w / 2
-        sy = -(p[:, 1] - center[1]) * k + h / 2
+        p = all_p[triangle_id]
+        sx = all_sx[triangle_id]
+        sy = all_sy[triangle_id]
         x0, x1 = int(max(np.floor(sx.min()), 0)), int(min(np.ceil(sx.max()), w - 1))
         y0, y1 = int(max(np.floor(sy.min()), 0)), int(min(np.ceil(sy.max()), h - 1))
         if x0 > x1 or y0 > y1:
@@ -121,7 +130,8 @@ def render_scene(actors: list[tuple[Model, WorldMesh, list[Tim]]], size=(360, 52
         # screen space makes front faces negative. Without it Comet's inner hair covers her face.
         if area > -1e-9:
             continue
-        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        gx = np.arange(x0, x1 + 1, dtype=float)[None, :] + 0.5
+        gy = np.arange(y0, y1 + 1, dtype=float)[:, None] + 0.5
         b1 = ((gx - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (gy - sy[0])) / area
         b2 = ((sx[1] - sx[0]) * (gy - sy[0]) - (gx - sx[0]) * (sy[1] - sy[0])) / area
         b0 = 1 - b1 - b2

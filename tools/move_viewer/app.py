@@ -17,14 +17,73 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFormLayout, QHBoxLayout
                                QMainWindow, QSizePolicy, QSplitter, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
+def _detect_installed_game_dir() -> Path | None:
+    """Return installed BAG2JP directory if present on this Windows PC."""
+    candidates: list[Path] = []
+    if sys.platform == "win32":
+        try:
+            import winreg
+            for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                try:
+                    with winreg.OpenKey(
+                        hive, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\BAG2JP"
+                    ) as key:
+                        val, _ = winreg.QueryValueEx(key, "InstallLocation")
+                        if val:
+                            candidates.append(Path(str(val)))
+                except OSError:
+                    pass
+        except ImportError:
+            pass
+        import os
+        local_app = os.environ.get("LOCALAPPDATA")
+        if local_app:
+            candidates.append(Path(local_app) / "Programs" / "Bust A Groove 2")
+    for cand in candidates:
+        if (cand / "BAG2JP.exe").is_file() and (cand / "assets" / "archive" / "characters").is_dir():
+            return cand
+    return None
+
+
+def _sync_standalone_game_overlay(data_root: Path) -> None:
+    """Point standalone config to an installed BAG2JP if found, else use bundled data."""
+    local_cfg = data_root / "config" / "project.local.toml"
+    game_dir = _detect_installed_game_dir()
+    if game_dir is not None:
+        assets_dir = (game_dir / "assets").as_posix()
+        game_posix = game_dir.as_posix()
+        content = (
+            "schema_version = 1\n\n"
+            "[inputs]\n"
+            f'bag2jp_assets = "{assets_dir}"\n\n'
+            "[paths]\n"
+            f'experimental_install = "{game_posix}"\n'
+        )
+        try:
+            if not local_cfg.is_file() or local_cfg.read_text(encoding="utf-8") != content:
+                local_cfg.write_text(content, encoding="utf-8")
+        except OSError:
+            pass
+    elif local_cfg.is_file():
+        try:
+            local_cfg.unlink()
+        except OSError:
+            pass
+
+
 def _repo_root() -> Path:
-    """Source checkout root; a frozen .exe finds it above its own location."""
+    """Source checkout root; a frozen .exe prefers bundled data/ (with installed-game auto-detect)."""
     if not getattr(sys, "frozen", False):
         return Path(__file__).resolve().parents[2]
-    for parent in Path(sys.executable).resolve().parents:
+    exe_dir = Path(sys.executable).resolve().parent
+    data_root = exe_dir / "data"
+    if (data_root / "config" / "project.toml").is_file():
+        _sync_standalone_game_overlay(data_root)
+        return data_root
+    for parent in exe_dir.parents:
         if (parent / "config/project.toml").is_file():
             return parent
-    raise SystemExit("move viewer: place the .exe inside the BAG2JP checkout")
+    raise SystemExit("move viewer: place the .exe inside the BAG2JP checkout or next to data/")
 
 
 ROOT = _repo_root()
@@ -362,13 +421,10 @@ BAG1_CHARACTERS = (
 )
 
 
-try:
-    from .bag3_to_bag2 import BAG3_DANCER_NAMES as _BAG3_DANCER_NAMES
-except ImportError:
-    from bag3_to_bag2 import BAG3_DANCER_NAMES as _BAG3_DANCER_NAMES
+from tools.move_viewer.bag3_to_bag2 import BAG3_DANCER_NAMES as _BAG3_DANCER_NAMES
 
 BAG3_CHARACTERS: tuple[tuple[str, str, str], ...] = tuple(
-    (team, f"dancer_{idx}", _BAG3_DANCER_NAMES[team][idx])
+    (team, f"dancer_{idx}", _BAG3_DANCER_NAMES[team][idx].upper())
     for team in ("afri", "break", "capo", "disco", "hipm", "hipw", "house", "jazz")
     for idx in range(4)
 )

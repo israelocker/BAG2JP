@@ -20,7 +20,9 @@ from tools.workflow.project_config import load_config, require_paths  # noqa: E4
 
 
 def _exe_path() -> Path:
-    return require_paths(load_config(repo_root=ROOT), ('inputs.bag2_main_exe',))[0]
+    # A frozen viewer keeps config/ and _work/ under data/, not next to the bundled sources.
+    from tools.move_viewer.move_tables import ROOT as config_root
+    return require_paths(load_config(repo_root=config_root), ('inputs.bag2_main_exe',))[0]
 
 
 EXE_BASE = 0x80010000

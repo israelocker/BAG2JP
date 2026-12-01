@@ -16,7 +16,19 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+def _default_root() -> Path:
+    if not getattr(sys, "frozen", False):
+        return Path(__file__).resolve().parents[2]
+    exe_dir = Path(sys.executable).resolve().parent
+    if (exe_dir / "data" / "config" / "project.toml").is_file():
+        return exe_dir / "data"
+    for parent in exe_dir.parents:
+        if (parent / "config/project.toml").is_file():
+            return parent
+    return exe_dir
+
+
+ROOT = _default_root()
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "bag1import"))
 import animlib  # noqa: E402

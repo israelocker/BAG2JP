@@ -19,7 +19,7 @@ from .swap_mod import BankSource, incompatibilities, skeleton_of
 
 logger = logging.getLogger('move_viewer.bank_source')
 # alt_report.json 'chr' of the characters that have a BAG1 variant (alt_report rows, kind 0).
-VARIANT_CHARACTER_ID = {'heat': 0, 'strike': 1, 'bi_o': 9}
+VARIANT_CHARACTER_ID = {'heat': 0, 'strike': 1, 'frida': 2, 'bi_o': 9}
 BAG1_VIEWER_ALIASES = {'bi_o': 'gas_o', 'robo_z_gold': 'robo_z'}
 PLAYER_ONE, DBI_MAGIC = 0, b'DBI_'
 
