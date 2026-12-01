@@ -246,3 +246,60 @@ Heat tiene adaptadores y evidencia histórica; no generalizar aceptación.
 El [documento anterior](archive/character-pipeline-before-audit.md) conserva
 decisiones y mediciones antiguas. Existencia de Context7 o Ghidra instalado no
 demuestra conexión/servicio disponible en la sesión actual.
+
+## Escala Frida +4 % (2026-12-01, solo tamaño)
+
+Cambio autorizado: `b1v_scale_q12[2] = { 4260u, 4260u }` en
+`mods-src/bag2jp.feature.bag1-content/bag2jp_bag1_versions.c` (4096 × 1.04 =
+4259.84 = +4.00 %). Compilado y desplegado **solo** en `BAG2JP-exp-8mb`: exe
+`54d2bb9f` → `7bda417f`; el backup del exe anterior queda en
+`_work/frida-scale-4/backup-deploy/`.
+
+Medición en juego (toma aceptada `frida-scale-4-02`): el log del plugin registra
+`dancer 0 (char 2 side 1) scale 85 ->88`, es decir **+3.53 %** efectivo. La
+diferencia con el +4.00 % autorizado viene del redondeo entero de la escala del
+bailarín, no de un error de tabla.
+
+Comparación antes/después: tres tomas base con el exe `54d2bb9f` fueron
+**rechazadas por los gates de captura** (jitter p99 17.2/25.7 ms, stalls,
+paquete de audio faltante/duplicado), no por el comportamiento del juego. Por
+decisión del owner se usan solo para el tamaño; no son aceptación. Hoja
+comparativa `_work/frida-scale-4/frida-size-before-after.png`; vídeos
+`_work/recordings/frida-scale-before-02/owner.mp4` y
+`_work/recordings/frida-scale-4-02/owner.mp4`.
+
+Límite verificado: la cámara de la intro («Ready») **no es reproducible entre
+partidas** (zoom y ángulo distintos; ni el instante Ready coincide), así que no
+existe comparación píxel a píxel cámara-idéntica. Se probaron alineación por
+fotograma fijo, por rasgos (`ORB` + `estimateAffinePartial2D`, degenerado) y ECC
+(`MOTION_EUCLIDEAN` cc 0.6399/esc 1.0; `MOTION_AFFINE` cc 0.6247), sin resultado
+fiable; la validación del tamaño es la cifra del log y de la tabla, con la
+comparación visual como apoyo indicativo. Sin commit ni instalador para este
+cambio; `BAG2JP-win` intacto.
+
+Revisión en frío (Goldfish, obligatoria por `mods-src/**` con efecto runtime):
+spec `_work/goldfish/spec-frida-scale-q12.md`, 2 revisores `general`, veredicto
+`SIN HALLAZGOS BLOQUEANTES` en ambos. Confirmaron que el índice 2 es Frida vía
+`b1v_version[2]`, que la guarda `b1v_bag1_dancer` impide escalar Comet nativo y
+que el 0 previo significaba «sin corrección». Observaciones no bloqueantes
+aceptadas como límites: (a) el +4 % es el factor de tabla, no el efecto
+renderizado (+3.53 %); (b) se asume la misma escala en traje A y B (Strike tiene
+3429/3434), pendiente de medir el traje B en juego; (c) `bag2jp_bag1_content_id()`
+no añade un tag de escala para Frida (solo `SCL1` de Strike), así que dos builds
+distintos podrían coexistir online sin forzar stock; no se corrige en este
+cambio por no ser bloqueante ni estar pedido.
+
+Partida solicitada por el owner (2026-12-01, «Frida vs Gas-o en el escenario de
+Frida sin autoplay»): `_work/recordings/frida-gaso-4-01/` (exe `7bda417f`,
+`manifest.json` aceptado, jitter p99 14.17 ms, audio de proceso sin paquetes
+perdidos, `finalize_exit` 0, retorno al selector `root 13`). Picks Frida BAG1
+(char 2) vs Gas-O BAG1 (char 9), escenario fila 15 (`FridaBAG1`, misma que
+`full-frida-gas-o-01` con el exe antiguo `aebdcb8c`), autoplay desactivado:
+`input_mode` nulo y ambos bailarines en pose de espera durante toda la canción
+(no es input humano). El log registra las dos escalas ya conocidas —
+`dancer 0 (char 2 side 1) scale 85 -> 88` (Frida, +3.53 %) y `dancer 2 (char 9
+side 2) scale 98 -> 75` (Gas-O BAG1, corrección preexistente de la tabla
+`[9] = { 3132u, 3132u }`, idéntica en la toma antigua). La toma es la pareja
+actualizada de `full-frida-gas-o-01` para comparar tamaño en el mismo escenario;
+los 5 archivos protegidos se restauraron y verificaron, 150 saves intactas, sin
+procesos al terminar y sin commit.
