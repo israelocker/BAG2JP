@@ -47,6 +47,10 @@ def listed_sites():
 
 
 class ModInstructionSitesTest(unittest.TestCase):
+    def test_ending_resource_loader_is_registered_and_opted_in(self):
+        self.assertEqual(registered_sites().get(0x800342DC), 'bag2jp_bag1_versions.c')
+        self.assertIn(0x800342DC, listed_sites())
+
     def test_resident_pack_latch_is_registered(self):
         self.assertEqual(registered_sites().get(0x8001F8A4), 'bag2jp_bag1_versions.c')
 

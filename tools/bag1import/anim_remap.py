@@ -32,8 +32,8 @@ ROLES = {
     57: 54, 58: 55, 59: 56,    # r60-62 special doubles
     60: 55, 61: 56, 62: 54,    # r63-65 special doubles (BAG2 only)
     63: 57, 64: 58, 65: 59, 66: 57,  # r70-73 special quads
-    67: 64, 68: 61,            # r101/102 held poses
-    69: 0, 70: 0,              # r107/108 recovery after specials (BAG1 has none: idle)
+    67: 51, 68: 52,            # r101/102 4-combo / freeze (1-bar Solo 4, shared BAG1 rule)
+    69: 51, 70: 52,            # r107/108 recovery after specials (1-bar Solo 4, shared BAG1 rule)
     71: 60,                    # r106 stand (before/after the dance)
     72: 62, 73: 62,            # r103/104 intro appeal
     74: 63,                    # r110 attack

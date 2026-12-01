@@ -24,6 +24,7 @@ SHIM = 0x801E0100                           # 'B1ST', beat flags u32, level u8, 
 MAIN_EXE_BASE = 0x80010000                  # Flat executable image, no PS-X EXE header.
 STAGE_CALLBACK_TABLES = (0x80051B88, 0x80051BBC, 0x80051BF0, 0x80054C10)
 STAGE_TABLE_COUNT = 13                      # Each callback table occupies 0x34 bytes.
+PSX_RAM_RANGE = (0x80000000, 0x80200000)     # KSEG0 main RAM, half-open.
 FUNCS = {
     0x8004FB0C: 0x80049824,  # SetPolyFT4
     0x8004A86C: 0x80043784, 0x8004B08C: 0x80044334, 0x8004AFFC: 0x800442A4, 0x8004A5BC: 0x800434D4,
@@ -85,6 +86,21 @@ def port(dbi, profile=None):
     code_end = profile['code_end'] if profile else CODE_END
     functions = profile['functions'] if profile else FUNCS
     delta = B2_BASE - base
+    ranges = [PSX_RAM_RANGE]
+    constants = []
+    if profile:
+        extra_ranges = profile.get('global_ranges', [])
+        constants = profile.get('global_constants', [])
+        if (not isinstance(extra_ranges, list) or
+                any(not isinstance(span, (list, tuple)) or len(span) != 2 or
+                    any(type(value) is not int for value in span) or
+                    not 0 <= span[0] < span[1] <= 0x100000000
+                    for span in extra_ranges) or
+                not isinstance(constants, list) or
+                any(type(value) is not int or not 0 <= value <= 0xFFFFFFFF
+                    for value in constants)):
+            raise ValueError('Invalid global regions or known constants')
+        ranges.extend(extra_ranges)
     magic, size, bss = struct.unpack_from('<4sII', dbi, 0)
     assert magic == b'DBI_'
     p = bytearray(dbi[12:12 + size]); img = size + bss
@@ -105,13 +121,25 @@ def port(dbi, profile=None):
         t = 4 * k + 4 + (sim << 2)
         e = entries.setdefault(4 * k + 4, [4 * k + 4, nw & 0xFFFF, None])
         pending.setdefault(t, []).append(((nw >> 16) & 31, e))
+    return_delay = 0
     for k in range(1, code_n):                # word 0 is data (0x26)
         off = 4 * k; w = W(off); op = w >> 26
+        # The previous return's delay instruction still belongs to that function.
+        # Never infer a next-function address from its caller's stale LUI state.
+        if return_delay:
+            return_delay -= 1
+            if not return_delay:
+                lui.clear()
+        if w == 0x03E00008:
+            return_delay = 2
         for reg, e in pending.get(off, ()): lui[reg] = e
         if op in (2, 3):                      # j / jal
             t = ((base + off) & 0xF0000000) | ((w & 0x3FFFFFF) << 2)
             if base <= t < base + img: nt = t + delta
-            elif t in functions: nt = functions[t]
+            elif t in functions:
+                nt = functions[t]
+                if nt is None:
+                    continue
             else: unknown.append(('call', hex(base + off), hex(t))); continue
             put(off, (w & 0xFC000000) | ((nt >> 2) & 0x3FFFFFF)); stats['jal'] += 1; continue
         if op == 0x0F:                        # lui rt
@@ -137,7 +165,7 @@ def port(dbi, profile=None):
                     nlo = nlo - 0x100000000 if nlo & 0x80000000 else nlo
                     assert -0x8000 <= nlo < 0x8000, (hex(base + off), hex(a), hex(na))
                 put(off, (w & 0xFFFF0000) | (nlo & 0xFFFF)); stats['pairs'] += 1
-            elif 0x80000000 <= a < 0x801E0000 and not (0x1F800000 <= a < 0x1F801000):
+            elif a not in constants and any(low <= a < high for low, high in ranges):
                 unknown.append(('global', hex(base + off), hex(a)))
         # a write to a register ends its lui pairing; a register copy (addu/or rd, rs, $zero) shares it
         dst = None; src = None
@@ -263,7 +291,7 @@ def build_sprite_helper(main_exe):
 
 def validate_profile_callbacks(profile: dict, main_exe: bytes) -> None:
     """Reject callback addresses that disagree with the target executable tables."""
-    stage_id = profile['stage_id']
+    stage_id = profile.get('callback_table_index', profile['stage_id'])
     if not 0 <= stage_id < STAGE_TABLE_COUNT:
         raise ValueError('Stage callback table index is out of range')
     if len(profile['callbacks']) != len(STAGE_CALLBACK_TABLES):
@@ -278,6 +306,143 @@ def validate_profile_callbacks(profile: dict, main_exe: bytes) -> None:
                              f'{configured:08X} != {expected:08X}')
 
 
+def patch_bone_strides(image: bytearray, config: dict, source_base: int,
+                       code_ranges: list[tuple[int, int]],
+                       occupied: list[tuple[int, int]]) -> int:
+    """Emit guarded 0x100 -> 0xb0 indexed-bone adapters, atomically.
+
+    Optional profile key ``bone_stride`` has exactly these fields:
+    ``address`` (relocated guest reservation start), ``size`` (32 * site count),
+    ``sites`` (nonempty list of {``address``: source guest PC,
+    ``old_words``: [sll, addu]}). Integers may use the profile loader's hex syntax.
+    Each original pair must be sll v0,s2,8 then either addu v0,v0,v1 or
+    addu s0,s0,v0. No other arithmetic/liveness contract is inferred.
+    Code ranges and occupied half-open ranges use relocated guest addresses.
+    The caller supplies ALL executable ranges and layout allocations, including
+    initialized payload+BSS, sprite, shim/helper, callbacks and preserved tail.
+    Reservation is explicit authority, never inferred from zero bytes. Returns
+    the site count; invalid guards/layout/control flow leave image unchanged.
+    Indirect-entry safety remains a profile author's independently proved gate.
+    """
+    if not isinstance(config, dict) or set(config) != {'address', 'size', 'sites'}:
+        raise ValueError('Invalid bone stride schema')
+    start, size, sites = config['address'], config['size'], config['sites']
+    if (not isinstance(sites, list) or not sites or
+            type(start) is not int or type(size) is not int or
+            start % 4 or size != 32 * len(sites) or
+            not B2_BASE <= start < start + size <= B2_BASE + len(image)):
+        raise ValueError('Invalid bone stride reservation')
+    end = start + size
+    if any(start < high and low < end for low, high in occupied):
+        raise ValueError('Bone stride reservation overlaps allocated storage')
+    if any(start < high and low < end for low, high in code_ranges):
+        raise ValueError('Bone stride reservation overlaps executable code')
+
+    def control(word: int) -> bool:
+        op = word >> 26
+        return (op in (1, 2, 3) or 4 <= op <= 7 or
+                0x14 <= op <= 0x17 or
+                (op in (0x10, 0x11, 0x12, 0x13) and (word >> 21) & 31 == 8) or
+                (op == 0 and word & 63 in (8, 9)))
+
+    def jump(pc: int, target: int) -> int:
+        if target % 4 or ((pc + 4) ^ target) & 0xF0000000:
+            raise ValueError('Bone stride jump crosses PC region')
+        return 0x08000000 | ((target >> 2) & 0x3FFFFFF)
+
+    writes = []
+    seconds = set()
+    spans = set()
+    for index, site in enumerate(sites):
+        if not isinstance(site, dict) or set(site) != {'address', 'old_words'}:
+            raise ValueError('Invalid bone stride site schema')
+        address, words = site['address'], site['old_words']
+        if (type(address) is not int or address % 4 or
+                not isinstance(words, list) or len(words) != 2 or
+                any(type(word) is not int for word in words) or
+                words[0] != 0x00121200 or words[1] not in (0x00431021, 0x02028021)):
+            raise ValueError('Unsupported bone stride instruction contract')
+        pc = address + B2_BASE - source_base
+        if start < pc + 8 and pc < end:
+            raise ValueError('Bone stride reservation overlaps a rewrite site')
+        if not any(low <= pc and pc + 8 <= high for low, high in code_ranges):
+            raise ValueError('Bone stride site outside executable payload')
+        offset = pc - B2_BASE
+        if offset < 4 or offset + 8 > len(image):
+            raise ValueError('Bone stride site outside image')
+        if spans.intersection((pc, pc + 4)):
+            raise ValueError('Duplicate or overlapping bone stride sites')
+        spans.update((pc, pc + 4))
+        seconds.add(pc + 4)
+        if list(struct.unpack_from('<2I', image, offset)) != words:
+            raise ValueError('Unexpected bone stride instruction guard')
+        if control(struct.unpack_from('<I', image, offset - 4)[0]):
+            raise ValueError('Bone stride site is a branch delay slot')
+        target = start + index * 32
+        # ((3*i)*4-i)*16 = 176*i, modulo 32 bits; only v0/s0 change.
+        adapter = (0x00121040, 0x00521021, 0x00021080, 0x00521023,
+                   0x00021100, words[1], jump(target + 24, pc + 8), 0)
+        writes.append((offset, (jump(pc, target), 0)))
+        writes.append((target - B2_BASE, adapter))
+    for low, high in code_ranges:
+        if low % 4 or high % 4 or not B2_BASE <= low <= high <= B2_BASE + len(image):
+            raise ValueError('Invalid bone stride executable scan range')
+    # Scan final data/tail too, conservatively: no presumed non-code exemption
+    # may hide an inbound direct target. False positives fail closed.
+    for low, high in [(B2_BASE, B2_BASE + len(image) // 4 * 4)]:
+        for pc in range(low, high, 4):
+            word = struct.unpack_from('<I', image, pc - B2_BASE)[0]
+            op = word >> 26
+            target = None
+            if op in (2, 3):
+                target = ((pc + 4) & 0xF0000000) | ((word & 0x3FFFFFF) << 2)
+            elif (op == 1 or 4 <= op <= 7 or 0x14 <= op <= 0x17 or
+                  (op in (0x10, 0x11, 0x12, 0x13) and (word >> 21) & 31 == 8)):
+                immediate = word & 0xFFFF
+                if immediate & 0x8000: immediate -= 0x10000
+                target = (pc + 4 + immediate * 4) & 0xFFFFFFFF
+            if target in seconds:
+                raise ValueError('Direct branch enters second bone stride word')
+    for offset, words in writes:
+        struct.pack_into(f'<{len(words)}I', image, offset, *words)
+    return len(sites)
+
+
+def build_profile_sprite(main_exe: bytes, profile: dict) -> bytes:
+    """Select only audited sprite ABIs; omitted selection preserves legacy behavior."""
+    variant = profile.get('sprite_variant', 'legacy_13')
+    if variant == 'legacy_13':
+        return build_sprite_helper(main_exe)
+    if variant == 'jp_perspective_14':
+        if __package__:
+            from .stage_sprite_adapter import build_audited_sprite_variant
+        else:
+            from stage_sprite_adapter import build_audited_sprite_variant
+        return build_audited_sprite_variant(main_exe)
+    raise ValueError(f'Unknown sprite variant: {variant}')
+
+
+def patch_profile_instructions(payload: bytearray, profile: dict) -> None:
+    """Apply audited instruction guards atomically, only inside initialized code."""
+    base = profile['source_base']
+    writes = []
+    seen = set()
+    for address, old, new in profile.get('patches', ()):
+        if (any(type(value) is not int for value in (address, old, new)) or
+                address % 4 or not base + 4 <= address < profile['code_end'] or
+                address - base + 4 > len(payload) or
+                not 0 <= old <= 0xFFFFFFFF or not 0 <= new <= 0xFFFFFFFF or
+                address in seen):
+            raise ValueError('Invalid stage instruction patch range or word')
+        offset = address - base
+        if struct.unpack_from('<I', payload, offset)[0] != old:
+            raise ValueError(f'Unexpected stage instruction at {address:08X}')
+        writes.append((offset, new))
+        seen.add(address)
+    for offset, new in writes:
+        struct.pack_into('<I', payload, offset, new)
+
+
 def build_profile_image(p, bss, stats, unknown, stock, chart, profile, main_exe):
     """Shared image layout: relocated code/BSS, local helper, callbacks, stock tail."""
     validate_profile_callbacks(profile, main_exe)
@@ -286,14 +451,10 @@ def build_profile_image(p, bss, stats, unknown, stock, chart, profile, main_exe)
     tail_offset = profile['tail_address'] - B2_BASE
     if len(p) + bss > profile['sprite_helper'] - B2_BASE:
         raise ValueError('Relocated stage/BSS overlaps the sprite helper')
-    for address, old, new in profile.get('patches', ()):
-        offset = address - base
-        if struct.unpack_from('<I', p, offset)[0] != old:
-            raise ValueError(f'Unexpected stage instruction at {address:08X}')
-        struct.pack_into('<I', p, offset, new)
+    patch_profile_instructions(p, profile)
     image = bytearray(tail_offset)
     image[:len(p)] = p
-    sprite = build_sprite_helper(main_exe)
+    sprite = build_profile_sprite(main_exe, profile)
     helper_offset = profile['sprite_helper'] - B2_BASE
     if helper_offset + len(sprite) > SHIM - B2_BASE:
         raise ValueError('Sprite helper overlaps the stage shim')
@@ -320,6 +481,18 @@ def build_profile_image(p, bss, stats, unknown, stock, chart, profile, main_exe)
             raise ValueError('Chart overlaps the following stock data')
         struct.pack_into(f'<{len(chart)}h', tail, 0, *chart)
     image += tail
+    if 'bone_stride' in profile:
+        occupied = [(B2_BASE, B2_BASE + len(p) + bss),
+                    (profile['sprite_helper'], profile['sprite_helper'] + len(sprite)),
+                    (SHIM, SHIM + 0x40),
+                    (profile['tail_address'], B2_BASE + len(image) + b2bss)]
+        occupied.extend((address, address + 8) for address in profile['callbacks'])
+        code_ranges = [(B2_BASE + 4, B2_BASE + profile['code_end'] - base),
+                       (profile['sprite_helper'], profile['sprite_helper'] + len(sprite)),
+                       (SHIM + 0x10, SHIM + 0x40)]
+        code_ranges.extend((address, address + 8) for address in profile['callbacks'])
+        stats['bone_stride'] = patch_bone_strides(
+            image, profile['bone_stride'], base, code_ranges, occupied)
     return struct.pack('<4sII', b'DBI_', len(image), b2bss) + image, stats, 0, unknown
 
 

@@ -8,19 +8,31 @@
   "roles": [
     {
       "target": 67,
-      "source": 64,
+      "source": 51,
       "name": "POSE1",
       "classification": "adaptation",
-      "reason": "Hold the original attack-2 finishing posture; no attack launch event.",
-      "hold": true
+      "reason": "Use 1-bar Solo 4 (code 50) so both mid-song 4-COMBO and end-of-song FREEZE flow cleanly."
     },
     {
       "target": 68,
-      "source": 60,
+      "source": 52,
       "name": "POSE2",
       "classification": "adaptation",
-      "reason": "Hold the original standing posture instead of walking.",
-      "hold": true
+      "reason": "Use 1-bar Solo 4 (code 51) so both mid-song 4-COMBO and end-of-song FREEZE flow cleanly."
+    },
+    {
+      "target": 69,
+      "source": 51,
+      "name": "RECOVERY1",
+      "classification": "adaptation",
+      "reason": "Use 1-bar Solo 4 (code 50) for smooth recovery after specials/CHILLIN instead of snapping to idle."
+    },
+    {
+      "target": 70,
+      "source": 52,
+      "name": "RECOVERY2",
+      "classification": "adaptation",
+      "reason": "Use 1-bar Solo 4 (code 51) for smooth recovery after specials/CHILLIN instead of snapping to idle."
     },
     {
       "target": 74,

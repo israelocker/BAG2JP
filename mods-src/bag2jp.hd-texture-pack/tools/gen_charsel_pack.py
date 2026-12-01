@@ -134,6 +134,10 @@ HD_ART_DIR = C.path("paths.work_root") / "gaso/hd_art"
 OUT_MOD_SRC = ROOT / "mods-src/bag2jp.hd-texture-pack/SLPM-86219/replacements/bag2jp_charsel_hd"
 OUT_EXP = C.path("paths.experimental_install") / "mods/texture-packs/SLPM-86219/replacements/bag2jp_charsel_hd"
 
+# Stock portrait TIM -> BAG1 version portrait selected by toggling CLUT word[max_pix] bit 0
+# (bag2jp_charsel_popup.c): 013 Comet -> Frida, 020 Bi-O -> Gas-O.
+BAG1_PORTRAITS = {13: "030_Frida.png", 20: "029_Gas_O.png"}
+
 PORTRAIT_MAP = {
     11: "portrait_heat.png",
     12: "portrait_comet.png",
@@ -178,6 +182,28 @@ def recolor_name_sheet(im_row0: Image.Image, row: int) -> Image.Image:
     return Image.fromarray(out, mode="RGBA")
 
 
+NAME_BOX = (920, 232)  # 115x29 texels at 8x
+
+
+def split_bag1_name(sheet: Image.Image, frida: bool) -> Image.Image:
+    """Isolate GAS-O (top) or FRIDA (bottom) on name_font_sheet_d; the words touch near y=285..290."""
+    a = np.array(sheet)
+    yy, xx = np.mgrid[: a.shape[0], : a.shape[1]]
+    gaso = (yy < 285) | ((yy <= 290) & (xx < 560))
+    a[:, :, 3] = np.where(gaso != frida, a[:, :, 3], 0)
+    word = Image.fromarray(a)
+    return word.crop(word.getbbox())
+
+
+def fit_name(word: Image.Image) -> Image.Image:
+    """Scale a word into NAME_BOX keeping aspect, left-aligned and vertically centred."""
+    s = min(NAME_BOX[0] / word.width, NAME_BOX[1] / word.height)
+    word = word.resize((round(word.width * s), round(word.height * s)), Image.LANCZOS)
+    box = Image.new("RGBA", NAME_BOX, (0, 0, 0, 0))
+    box.paste(word, (0, (NAME_BOX[1] - word.height) // 2))
+    return box
+
+
 def main() -> None:
     OUT_MOD_SRC.mkdir(parents=True, exist_ok=True)
     for old in OUT_MOD_SRC.glob("*.png"):
@@ -208,7 +234,7 @@ def main() -> None:
         if dst_235 != dst_255:
             shutil.copy2(src_png, OUT_MOD_SRC / dst_255)
 
-        if idx == 20:
+        if idx in BAG1_PORTRAITS:
             clut_gaso_used = bytearray(clut[:used_len])
             w_toggle = struct.unpack_from("<H", clut_gaso_used, max_pix * 2)[0]
             struct.pack_into("<H", clut_gaso_used, max_pix * 2, w_toggle ^ 1)
@@ -219,19 +245,19 @@ def main() -> None:
             struct.pack_into("<H", clut_gaso_full, 255 * 2, w255 ^ 1)
             ch_gaso_full = xxh3_64(bytes(clut_gaso_full))
 
-            gaso_png = HD_ART_DIR / "duckstation_portraits/029_Gas_O.png"
+            gaso_png = HD_ART_DIR / "duckstation_portraits" / BAG1_PORTRAITS[idx]
             gaso_name_235 = f"texupload-P8-{ph:016X}-{ch_gaso_used:016X}-{iw}x{ih}-0-0-{iw*2}x{ih}-P0-{max_pix}.png"
             gaso_name_255 = f"texupload-P8-{ph:016X}-{ch_gaso_full:016X}-{iw}x{ih}-0-0-{iw*2}x{ih}-P0-255.png"
 
             shutil.copy2(gaso_png, OUT_MOD_SRC / gaso_name_235)
             if gaso_name_235 != gaso_name_255:
                 shutil.copy2(gaso_png, OUT_MOD_SRC / gaso_name_255)
-            print(f"Bi-O runtime hash: {ch_used:016X}, Gas-O runtime hash: {ch_gaso_used:016X} (P0-{max_pix})")
+            print(f"{idx:03d} stock runtime hash: {ch_used:016X}, BAG1 runtime hash: {ch_gaso_used:016X} (P0-{max_pix})")
 
     # 2. Generate 3 character name sheets x 3 CLUT rows = 9 PNGs.
-    gaso_font = Image.open(HD_ART_DIR / "name_fonts/name_gaso.png").convert("RGBA")
-    # Crop GAS-O from (344, 32, 1264, 264) -> 920x232 (115x29 at 8x).
-    gaso_crop = gaso_font.crop((344, 32, 1264, 264))
+    bag1_font = Image.open(HD_ART_DIR / "name_fonts/name_font_sheet_d.png").convert("RGBA")
+    gaso_crop = fit_name(split_bag1_name(bag1_font, frida=False))
+    frida_crop = fit_name(split_bag1_name(bag1_font, frida=True))
 
     sheet_sources = {
         41: Image.open(HD_ART_DIR / "name_fonts/name_font_sheet_a.png").convert("RGBA"),
@@ -240,6 +266,8 @@ def main() -> None:
     }
     # Place GAS-O at u=0, v=226 (x=0, y=1808 at 8x) on sheet 42 (042.tim).
     sheet_sources[42].paste(gaso_crop, (0, 226 * 8))
+    # Place FRIDA at u=0, v=190 (free rows 183..225 of 042.tim); see bag2jp_charsel_popup.c.
+    sheet_sources[42].paste(frida_crop, (0, 190 * 8))
 
     for idx in (41, 42, 43):
         tim = (TIM_DIR / f"{idx:03d}.tim").read_bytes()

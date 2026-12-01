@@ -114,7 +114,12 @@ class NavigationTests(unittest.TestCase):
 
     def test_stock_character_rejects_unimplemented_bag1(self):
         with self.assertRaises(ValueError):
-            nav.validate_pick("Comet", "BAG1", "A")
+            nav.validate_pick("Kelly", "BAG1", "A")
+
+    def test_comet_bag1_accepts_both_frida_costumes(self):
+        for costume in ("A", "B"):
+            with self.subTest(costume=costume):
+                self.assertEqual(nav.validate_pick("Comet", "BAG1", costume), 2)
 
     def test_strike_bag1_remains_available_for_import_acceptance(self):
         self.assertEqual(nav.validate_pick("Strike", "BAG1", "A"), 1)

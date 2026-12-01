@@ -32,6 +32,43 @@ def main_exe_path(root, config):
     return main_exe
 
 
+def destination_layout(package: dict, member_count: int) -> dict[str, int | None]:
+    """Validate profile-owned native member ordinals against audited layouts.
+
+    An absent ``destination_layout`` preserves the historical nine-texture
+    layout. Explicit layouts must supply every field and match stock count;
+    counts alone never opt a profile into a different native loader contract.
+    """
+    fields = ('member_count', 'texture_start', 'texture_count', 'model_index',
+              'camera_index', 'animation_list_index')
+    # Legacy builder contracts, plus JP stage index 2 (199_sushi_planet):
+    # 8003398C starts at member 2; six descriptors return model ordinal 8.
+    # See _work/frida/phase5/texture-loader-contract.md (static evidence only).
+    audited = ((13, 2, 9, 11, 12, None), (14, 2, 9, 11, 12, 13),
+               (11, 2, 6, 8, 9, 10))
+    if 'destination_layout' not in package:
+        if member_count not in (13, 14):
+            raise ValueError(f'Expected audited 13 or 14-member destination stage, got {member_count}')
+        return dict(zip(fields, audited[member_count - 13]))
+    declared = package['destination_layout']
+    if not isinstance(declared, dict) or set(declared) != set(fields):
+        raise ValueError('Explicit destination layout must declare all audited ordinal fields')
+    values = tuple(declared[key] for key in fields)
+    if (any(type(value) is not int for value in values[:-1]) or
+            (values[-1] is not None and type(values[-1]) is not int) or
+            values not in audited or declared['member_count'] != member_count):
+        raise ValueError('Explicit destination layout is unaudited or inconsistent with stock members')
+    return dict(declared)
+
+
+def validate_references(unknown: list[tuple[str, str, str]]) -> None:
+    """Reject unresolved relocation evidence before packaging a candidate."""
+    for kind in ('call', 'global'):
+        unresolved = [item for item in unknown if item[0] == kind]
+        if unresolved:
+            raise ValueError(f'Unmapped stage {kind}s: {unresolved}')
+
+
 def build_from_project(root, name, *, config: ProjectConfig | None = None):
     root = Path(root)
     config = config if config is not None else load_config(repo_root=root)
@@ -43,16 +80,19 @@ def build_from_project(root, name, *, config: ProjectConfig | None = None):
     source = dfs_entries(paths['source'].read_bytes())
     common = dfs_entries(paths['common'].read_bytes())
     stock = sorted(path for path in paths['stock'].glob('[0-9][0-9][0-9].*')
-                   if path.suffix in {'.dbi', '.sedt', '.tim', '.bin'})
+                    if path.suffix in {'.dbi', '.sedt', '.tim', '.bin'})
+    if [int(path.stem) for path in stock] != list(range(len(stock))):
+        raise ValueError('Stock stage member ordinals must be unique and contiguous from zero')
     members = [path.read_bytes() for path in stock]
-    if len(members) not in (13, 14):
-        raise ValueError(f'Expected audited 13 or 14-member destination stage, got {len(members)}')
-    chart = stage.bag1_chart(paths['exe'].read_bytes(), profile['stage_id'],
+    layout = destination_layout(package, len(members))
+    model_index = layout['model_index']
+    camera_index = layout['camera_index']
+    chart = stage.bag1_chart(paths['exe'].read_bytes(),
+                            profile.get('chart_id', profile['stage_id']),
                             table=package['chart_table'], header=0x800)
     members[0], stats, _, unknown = stage.build(source[0], members[0], chart, profile,
         main_exe=main_exe_path(root, config).read_bytes())
-    if unknown:
-        raise ValueError(f'Unmapped stage calls: {unknown}')
+    validate_references(unknown)
     if package.get('native_sfx_bank0'):
         import preserve_announcer as pa
         native_banks = pa.banks(source[1])
@@ -65,17 +105,21 @@ def build_from_project(root, name, *, config: ProjectConfig | None = None):
             image = dict(image, x=item['image_xy'][0], y=item['image_xy'][1])
         clut = dict(clut, x=item['clut_xy'][0], y=item['clut_xy'][1])
         textures.append(tim.build(flags, clut, image))
-    if len(textures) > 9:
+    if len(textures) > layout['texture_count']:
         raise ValueError('Too many textures for destination descriptors')
-    textures += [source[package['padding_texture_entry']]] * (9 - len(textures))
-    members[2:11] = textures
+    padding = package.get('padding_texture_entry')
+    if padding is not None:
+        textures += [source[padding]] * (layout['texture_count'] - len(textures))
+    if len(textures) != layout['texture_count']:
+        raise ValueError('Insufficient textures for destination descriptors without padding')
+    members[layout['texture_start']:model_index] = textures
     scale = tuple(package['model_scale']) if package.get('model_scale') else None
     flatten_type2 = bool(package.get('flatten_type2', False))
-    members[11], model_stats, tail = model.convert(source[package['model_entry']],
+    members[model_index], model_stats, tail = model.convert(source[package['model_entry']],
                                                   scale=scale,
                                                   flatten_type2=flatten_type2)
-    members[11] = stage_geometry.subdivide_ft4_meshes(members[11], package.get('ft4_subdivisions', []))
-    if tail or model.check_bag2(members[11]):
+    members[model_index] = stage_geometry.subdivide_ft4_meshes(members[model_index], package.get('ft4_subdivisions', []))
+    if tail or model.check_bag2(members[model_index]):
         raise ValueError('Converted model failed structural validation')
     camera = source[package['camera_entry']]
     if camera[-4:] != bytes(4) or struct.unpack_from('<I', camera)[0] + 8 != len(camera):
@@ -87,8 +131,8 @@ def build_from_project(root, name, *, config: ProjectConfig | None = None):
         c_nkeys = c_flags_keys & 0xFFFF
         c_keys = [struct.unpack_from('<6h', camera, 8 + i * 12) for i in range(c_nkeys)]
         # Target total frames matching stock track 0 (e.g. 165 frames for stage 197)
-        first_stock_track = struct.unpack_from('<I', members[12])[0]
-        s_flags_keys = struct.unpack_from('<I', members[12], 4)[0]
+        first_stock_track = struct.unpack_from('<I', members[camera_index])[0]
+        s_flags_keys = struct.unpack_from('<I', members[camera_index], 4)[0]
         s_target_keys = s_flags_keys & 0xFFFF
         resampled_keys = []
         for out_f in range(s_target_keys):
@@ -123,10 +167,10 @@ def build_from_project(root, name, *, config: ProjectConfig | None = None):
                 raise ValueError(f'camera_scale {cam_scale} overflows s16 at key {i}: {eye}')
             body += struct.pack('<6h', *eye, k[3], k[4], k[5])
         camera = struct.pack('<II', c_track_len, c_flags_keys) + body + bytes(4)
-    first_stock_track = struct.unpack_from('<I', members[12])[0]
-    members[12] = camera[:-4] + members[12][4 + first_stock_track:]
-    if package.get('empty_animation_list') and len(members) > 13:
-        members[13] = bytes(4)
+    first_stock_track = struct.unpack_from('<I', members[camera_index])[0]
+    members[camera_index] = camera[:-4] + members[camera_index][4 + first_stock_track:]
+    if package.get('empty_animation_list') and layout['animation_list_index'] is not None:
+        members[layout['animation_list_index']] = bytes(4)
     result = build_container(members)
     if dfs_entries(result) != members:
         raise ValueError('Stage container round-trip failed')

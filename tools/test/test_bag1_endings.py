@@ -58,6 +58,12 @@ const char* SDL_GetBasePath(void) { return "/tmp/"; }
         test_c = harness + source[code_start:code_end] + '''
 static void setup_module_words(void) {
     psx_mod_write_word(0x8009269cu, 0x27bdffe8u);
+    psx_mod_write_word(0x80092784u, 0x0c00d0b7u);
+    psx_mod_write_word(0x80092788u, 0xac62923cu);
+    psx_mod_write_word(0x800928e4u, 0x2402001bu);
+    psx_mod_write_word(0x800928e8u, 0xac62d3d4u);
+    psx_mod_write_word(0x80092a4cu, 0x0c00d0b7u);
+    psx_mod_write_word(0x80092a50u, 0x24040001u);
     psx_mod_write_word(0x800929e0u, 0x27bdff38u);
     psx_mod_write_word(0x800929e4u, 0xafbf00c4u);
     psx_mod_write_word(0x80092b9cu, 0x0c02486fu);

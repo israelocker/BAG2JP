@@ -32,6 +32,9 @@ class DebugEnvAllowlistTest(unittest.TestCase):
         self.assertEqual(versus_session.armed_debug_fixtures({}), {})
 
     def _launch(self, environ: dict[str, str], vram_dump_frames: tuple[int, ...] = (),
+                 prehistory_frame: int | None = None,
+                  prehistory_count: int = 1,
+                  precolour: bool = False,
                 **session_options) -> tuple[versus_session.Session, dict, mock.Mock]:
         settings = make_settings(self, versus_session)
         (settings.game / "settings.toml").write_text('[controller]\np1_device = "keyboard"\np2_device = "keyboard"\n')
@@ -47,11 +50,161 @@ class DebugEnvAllowlistTest(unittest.TestCase):
              mock.patch.dict(versus_session.os.environ, environ, clear=True):
             session = versus_session.Session(Path(tmp), settings, **session_options)
             session.vram_dump_frames = vram_dump_frames
+            session.prehistory_frame = prehistory_frame
+            session.prehistory_count = prehistory_count
+            session.precolour = precolour
             self.assertIsNone(session.debug_fixtures)
             session.start()
             for log in session.logs:
                 log.close()
         return session, popen.call_args.kwargs["env"], popen
+
+    def test_explicit_prehistory_does_not_enable_ram_dump(self) -> None:
+        _, env, _ = self._launch({'BAG2JP_PREHISTORY_FRAME': '999'}, prehistory_frame=12450)
+        self.assertEqual(env.get('BAG2JP_PREHISTORY_FRAME'), '12450')
+        self.assertNotIn('BAG2JP_RAM_DUMP', env)
+        _, inherited, _ = self._launch({'BAG2JP_PREHISTORY_FRAME': '999'})
+        self.assertNotIn('BAG2JP_PREHISTORY_FRAME', inherited)
+
+    def test_precolour_requires_explicit_window_and_strips_inherited_flag(self) -> None:
+        _, env, _ = self._launch({'BAG2JP_PRECOLOUR': '1'}, prehistory_frame=12453)
+        self.assertNotIn('BAG2JP_PRECOLOUR', env)
+        _, env, _ = self._launch({}, prehistory_frame=12453, precolour=True)
+        self.assertEqual(env.get('BAG2JP_PRECOLOUR'), '1')
+        self.assertNotIn('BAG2JP_RAM_DUMP', env)
+        with self.assertRaisesRegex(ValueError, 'precolour'):
+            self._launch({}, precolour=True)
+
+    def test_precolour_existing_file_refused_and_archive_is_owned_fresh_only(self) -> None:
+        settings = make_settings(self, versus_session)
+        (settings.game / 'settings.toml').write_text('[controller]\np1_device = "keyboard"\np2_device = "keyboard"\n')
+        (settings.game / 'keybinds.ini').write_text('')
+        source = settings.game / 'bag2jp_precolour_12453.v1.bin'
+        source.write_bytes(b'prior raw state')
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(versus_session, 'powershell', return_value='0'), \
+             mock.patch.object(versus_session.nav, 'parse_bindings', return_value={}), \
+             mock.patch.object(versus_session.nav, 'key_for'), \
+             mock.patch.object(versus_session.subprocess, 'Popen') as popen:
+            session = versus_session.Session(Path(tmp), settings)
+            session.prehistory_frame, session.precolour = 12453, True
+            with self.assertRaisesRegex(ValueError, 'precolour'):
+                session.start()
+            popen.assert_not_called()
+            self.assertFalse(session.archive_precolour())
+            session.process = mock.Mock()
+            session.process.poll.return_value = None
+            self.assertFalse(session.archive_precolour())
+            session.process.poll.return_value = 0
+            session.started = source.stat().st_mtime + 1
+            self.assertFalse(session.archive_precolour())
+            session.started = source.stat().st_mtime - 1
+            self.assertFalse(session.archive_precolour())  # raw bytes alone are not valid GTV1
+            self.assertEqual((Path(tmp) / source.name).read_bytes(), b'prior raw state')
+            self.assertEqual(source.read_bytes(), b'prior raw state')
+
+    def test_precolour_close_failure_is_archived_as_invalid_not_success(self) -> None:
+        import struct
+        settings = make_settings(self, versus_session)
+        source = settings.game / 'bag2jp_precolour_100.v1.bin'
+        source.write_bytes(struct.pack('<99I', 0x31565447, 100, 0x8008E818, *([0] * 96)))
+        trace = settings.game / 'bag2jp_anim_trace.log'
+        trace.write_text('precolour capture failed f000100 write/close\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            session = versus_session.Session(Path(tmp), settings)
+            session.prehistory_frame, session.precolour = 100, True
+            session.process = mock.Mock()
+            session.process.poll.return_value = 0
+            session.started = min(source.stat().st_mtime, trace.stat().st_mtime) - 1
+            self.assertFalse(session.archive_precolour())
+            self.assertEqual(session.precolour_result['status'], 'invalid')
+            self.assertTrue((Path(tmp) / source.name).exists())
+
+    def test_precolour_window_archive_accepts_concatenated_records_only(self) -> None:
+        import struct
+        settings = make_settings(self, versus_session)
+        source = settings.game / 'bag2jp_precolour_100.v1.bin'
+        def record(frame: int) -> bytes:
+            return struct.pack('<99I', 0x31565447, frame, 0x8008E818, *([0] * 96))
+        source.write_bytes(record(100) + record(101))
+        with tempfile.TemporaryDirectory() as tmp:
+            session = versus_session.Session(Path(tmp), settings)
+            session.prehistory_frame, session.prehistory_count, session.precolour = 100, 6, True
+            session.process = mock.Mock()
+            session.process.poll.return_value = 0
+            session.started = source.stat().st_mtime - 1
+            self.assertTrue(session.archive_precolour())
+            self.assertEqual(session.precolour_result['status'], 'ok')
+            source.write_bytes(record(100) + record(107))
+            session.run = Path(tmp) / 'second'
+            session.run.mkdir()
+            self.assertFalse(session.archive_precolour())
+            self.assertEqual(session.precolour_result['status'], 'invalid')
+
+    def test_existing_prehistory_is_preserved_and_prevents_launch(self) -> None:
+        settings = make_settings(self, versus_session)
+        (settings.game / 'settings.toml').write_text('[controller]\np1_device = "keyboard"\np2_device = "keyboard"\n')
+        (settings.game / 'keybinds.ini').write_text('')
+        source = settings.game / 'bag2jp_prehistory_12450.v2.bin'
+        source.write_bytes(b'previous session')
+        for explicit in (True, False):
+            with self.subTest(explicit=explicit), tempfile.TemporaryDirectory() as tmp, \
+                 mock.patch.object(versus_session, 'powershell', return_value='0'), \
+                 mock.patch.object(versus_session.nav, 'parse_bindings', return_value={}), \
+                 mock.patch.object(versus_session.nav, 'key_for'), \
+                 mock.patch.object(versus_session.subprocess, 'Popen') as popen:
+                session = versus_session.Session(Path(tmp), settings)
+                if explicit:
+                    session.prehistory_frame = 12450
+                else:
+                    session.ram_dump_frame = 12450
+                try:
+                    with self.assertRaisesRegex(ValueError, 'prehistory'):
+                        session.start()
+                    popen.assert_not_called()
+                    self.assertEqual(source.read_bytes(), b'previous session')
+                finally:
+                    for log in session.logs:
+                        log.close()
+
+    def test_bounded_prehistory_window_is_explicit_only(self) -> None:
+        _, env, _ = self._launch({'BAG2JP_PREHISTORY_COUNT': '240'},
+                                 prehistory_frame=12452, prehistory_count=120)
+        self.assertEqual(env.get('BAG2JP_PREHISTORY_COUNT'), '120')
+        self.assertNotIn('BAG2JP_RAM_DUMP', env)
+        _, inherited, _ = self._launch({'BAG2JP_PREHISTORY_COUNT': '240'})
+        self.assertNotIn('BAG2JP_PREHISTORY_COUNT', inherited)
+        for count, frame in ((0, 100), (241, 100), (True, 100), (2, None),
+                             (2, 0x7FFFFFFF)):
+            with self.subTest(count=count, frame=frame), self.assertRaisesRegex(ValueError, 'prehistory'):
+                self._launch({}, prehistory_frame=frame, prehistory_count=count)
+
+    def test_prehistory_archive_requires_owned_finished_process_and_fresh_file(self) -> None:
+        settings = make_settings(self, versus_session)
+        source = settings.game / 'bag2jp_prehistory_12450.v2.bin'
+        source.write_bytes(b'previous session')
+        timestamp = source.stat().st_mtime
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            session = versus_session.Session(run, settings)
+            session.prehistory_frame = 12450
+            session.started = timestamp - 1
+            self.assertFalse(session.archive_prehistory())
+            session.process = mock.Mock()
+            session.process.poll.return_value = None
+            self.assertFalse(session.archive_prehistory())
+            session.process.poll.return_value = 0
+            session.started = timestamp + 1
+            self.assertFalse(session.archive_prehistory())
+            self.assertFalse((run / source.name).exists())
+            self.assertEqual(source.read_bytes(), b'previous session')
+            session.started = timestamp - 1
+            self.assertTrue(session.archive_prehistory())
+            self.assertEqual((run / source.name).read_bytes(), b'previous session')
+            (run / source.name).unlink()
+            session.prehistory_frame = None
+            session.ram_dump_frame = 12450
+            self.assertTrue(session.archive_prehistory())
 
     def test_recorded_fixtures_are_those_passed_to_the_game(self) -> None:
         session, env, popen = self._launch({"BAG2JP_TEST_P1_DUET": "1", "BAG2JP_TEST_HEAT_STRIKE_DUEL": "1"})
