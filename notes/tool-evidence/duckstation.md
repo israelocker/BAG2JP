@@ -11,3 +11,14 @@
 - Medición: tiempo total/retrabajo y ahorro no medidos; no atribuir ahorro.
 - Siguiente paso: contrastar autoridades de velocidad en código; no repetir navegación ciega ni las 66 grabaciones.
 - Consulta documental auxiliar: Context7 `/stenzek/duckstation` devolvió información ImGui irrelevante para GDB. El fallback oficial `https://raw.githubusercontent.com/stenzek/duckstation/master/src/core/settings.cpp` confirmó `[Debug] EnableGDBServer` y `GDBServerPort`; upstream actual no prueba la versión instalada. La conexión efectiva fue la verificación práctica.
+
+## 20261202-duckstation-002 — 2026-12-02 — medición de rendimiento con autoplay por cheat (BAG2)
+- Tipo: primer uso práctico del servidor MCP (create_cheat, boot_game, press_button, read_memory, take_screenshot).
+- Versión/entorno: `D:/Dev/Tools/ps1-community/duckstation-mcp-20261201/` (build no oficial), MCP 127.0.0.1:2347; cliente `tools/test/duckstation_mcp.py`.
+- Entradas: SLPM-86219; cheat GameShark `tools/test/duckstation_autoplay.cht` (words de 005.dbi verificados con capstone sobre `_work/game/jp005.bin`).
+- Resultado: autoplay de campaña funcional (captura Heat vs Comet con combos). `create_cheat` requiere `type="Gameshark"`; `toggle_cheat` requiere `gamesettings/SLPM-86219.ini`; el modal "Unofficial Build Warning" se acepta por UI Automation (Enter cierra la app). Navegación por RAM (`_work/perf-compare/duck_nav.py`) sí funcionó, a diferencia de 001.
+- Evidencia: `_work/perf-compare/report.md` (150 s: default 13.9 % de 1 núcleo, igualada 17.3 %).
+- Contraste: el cheat anula también los fallos de la CPU rival (el mod del port solo los del humano).
+- Dictamen: útil. settings.ini restaurado (SHA256 6B25CDFE… verificado); archivos temporales eliminados.
+- Medición: tiempo no medido.
+- Siguiente paso: reutilizar cheat y duck_nav.py en comparaciones futuras.
