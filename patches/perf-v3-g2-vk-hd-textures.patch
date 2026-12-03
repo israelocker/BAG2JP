@@ -1,0 +1,478 @@
+diff --git a/runtime/shaders/geo_tex.frag b/runtime/shaders/geo_tex.frag
+old mode 100644
+new mode 100755
+index 02f961c6..adbaa5ff
+--- a/runtime/shaders/geo_tex.frag
++++ b/runtime/shaders/geo_tex.frag
+@@ -15,15 +15,18 @@ layout(location = 7) smooth in vec2 v_uv_p;   /* perspective-correct UV */
+ layout(location = 8) flat   in int  v_persp;  /* 1 = use v_uv_p, else affine */
+ 
+ layout(set = 0, binding = 0) uniform usampler2D u_vram;
++layout(set = 0, binding = 1) uniform sampler2D  u_hd_tex;
+ 
+ layout(push_constant) uniform PC {
+     float u_shift;
+     float u_xoff;
+     float u_xhalf;
+-    int   u_semipass;   /* 0=all texels, 1=STP=0 only, 2=STP=1 only */
+-    int   u_maskset;    /* GP0(E6h) set-mask: OR bit15 into output */
+-    int   u_filter;     /* 1 = bilinear */
+-    ivec4 u_twin;       /* texture window: mask_x, mask_y, off_x, off_y */
++    int   u_semipass;      /* 0=all texels, 1=STP=0 only, 2=STP=1 only */
++    int   u_maskset;       /* GP0(E6h) set-mask: OR bit15 into output */
++    int   u_filter;        /* 1 = bilinear */
++    ivec4 u_twin;          /* texture window: mask_x, mask_y, off_x, off_y */
++    int   u_hd_alpha_mode; /* 0=native VRAM, 1..4=HD replacement alpha mode */
++    vec4  u_hd_rect;       /* origin_u, origin_v, 1/src_w, 1/src_h */
+ } pc;
+ 
+ layout(location = 0) out vec4 frag;
+@@ -58,7 +61,20 @@ void main() {
+      * AND this prim's packet carried full GTE projection provenance, so the
+      * default is the PS1's affine (noperspective) mapping. */
+     vec2 uv = (v_persp != 0) ? v_uv_p : v_uv;
+-    if (pc.u_filter == 0) {
++    if (pc.u_hd_alpha_mode != 0) {
++        vec2 hduv = clamp((uv - pc.u_hd_rect.xy) * pc.u_hd_rect.zw, vec2(0.0), vec2(1.0));
++        vec4 hd = texture(u_hd_tex, hduv);
++        if (hd.a <= (1.0 / 510.0)) discard;
++        rgb = hd.rgb;
++        if (pc.u_hd_alpha_mode == 1) {
++            int raw = fetch_texel(int(floor(uv.x)), int(floor(uv.y)));
++            stp = (raw >> 15) & 1;
++        } else if (pc.u_hd_alpha_mode == 2) {
++            stp = 0;
++        } else {
++            stp = (hd.a < 0.75) ? 1 : 0;
++        }
++    } else if (pc.u_filter == 0) {
+         int raw = fetch_texel(int(floor(uv.x)), int(floor(uv.y)));
+         if (raw == 0) discard;
+         rgb = col5(raw);
+diff --git a/runtime/src/gpu_render.c b/runtime/src/gpu_render.c
+old mode 100644
+new mode 100755
+index e1fbe0f3..fa90d69f
+--- a/runtime/src/gpu_render.c
++++ b/runtime/src/gpu_render.c
+@@ -195,10 +195,10 @@ void gr_copy_rect(int sx, int sy, int dx, int dy, int w, int h) {
+         g_b->hd_texture_note(GR_HD_NOTE_END_COPY, 0, 0, 0, 0, 0, 0);
+         return;
+     }
+-    if (g_effective == GR_BACKEND_VULKAN) g_b->vram_read(0,0);
++    if (g_effective == GR_BACKEND_VULKAN && gpu_hd_textures_dump_enabled()) g_b->vram_read(0,0);
+     gpu_hd_textures_begin_copy(sx,sy,dx,dy,w,h);
+     g_b->copy_rect(sx, sy, dx, dy, w, h);
+-    if (g_effective == GR_BACKEND_VULKAN) g_b->vram_read(0,0);
++    if (g_effective == GR_BACKEND_VULKAN && gpu_hd_textures_dump_enabled()) g_b->vram_read(0,0);
+     gpu_hd_textures_end_copy();
+ }
+ void gr_draw_flat_triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c) {
+diff --git a/runtime/src/gpu_vk_renderer.c b/runtime/src/gpu_vk_renderer.c
+old mode 100644
+new mode 100755
+index 0faa63c6..522e6222
+--- a/runtime/src/gpu_vk_renderer.c
++++ b/runtime/src/gpu_vk_renderer.c
+@@ -19,6 +19,7 @@
+ 
+ #include "gpu.h"
+ #include "gpu_render.h"
++#include "gpu_hd_textures.h"
+ #include "gpu_vk_renderer.h"
+ #include "video_telemetry.h"
+ #include "gpu_sw_renderer.h"
+@@ -257,6 +258,7 @@ static uint32_t         s_frame_idx;
+ 
+ /* GPU-authoritative VRAM image + CPU mirror. */
+ static int        s_scale = 1;
++static int        s_max_scale = 16;
+ static VkImage    s_vram_img;
+ static VkDeviceMemory s_vram_mem;
+ static VkImageLayout s_vram_layout = VK_IMAGE_LAYOUT_UNDEFINED;  /* tracked */
+@@ -372,7 +374,16 @@ static uint32_t perf_elapsed_us(uint64_t start) {
+     return frequency ? (uint32_t)(ticks * 1000000u / frequency) : 0;
+ }
+ 
++static int vk_fast_enabled(void);
+ static void perf_snapshot_present(void) {
++    if (vk_fast_enabled() && (s_present_idx % 300u) == 150u) {
++        fprintf(stdout,
++                "psxrecomp: vk_perf frame=%u oneshots=%u submits=%u syncs=%u wait_us=%u geo=%u tex=%u blits=%u wide=%u\n",
++                s_present_idx, s_perf_cur.oneshots, s_perf_cur.submits, s_perf_cur.syncs,
++                s_perf_cur.wait_us, s_perf_cur.geo_flushes, s_perf_cur.tex_flushes,
++                s_perf_cur.blits, s_perf_cur.wide_passes);
++        fflush(stdout);
++    }
+     s_perf_cur.present_idx = s_present_idx++;
+     s_perf_cur.present_qpc = SDL_GetPerformanceCounter();
+     s_perf_ring[s_perf_head % VK_PERF_RING] = s_perf_cur;
+@@ -442,6 +453,27 @@ static TexVert       *s_tmap;
+ static uint32_t       s_tcount;
+ static uint32_t       s_tbase;            /* first vertex of the open batch */
+ static int            s_tb_semi = -2, s_tb_mask = 0, s_tb_check = 0, s_tb_filter = 0;
++static VkDescriptorSet s_tb_hd_ds = VK_NULL_HANDLE;
++static int            s_tb_hd_mode = 0;
++static float          s_tb_hd_rect[4] = {0.f, 0.f, 0.f, 0.f};
++
++#define HD_VK_CACHE_MAX 128
++typedef struct {
++    uint64_t        key;
++    uint64_t        generation;
++    uint64_t        last_use;
++    VkImage         img;
++    VkDeviceMemory  mem;
++    VkImageView     view;
++    VkDescriptorSet ds;
++    uint32_t        w, h;
++} HdVkTexture;
++static HdVkTexture    s_hd_vk_cache[HD_VK_CACHE_MAX];
++static uint64_t       s_hd_vk_clock = 0;
++static VkSampler      s_hd_samp = VK_NULL_HANDLE;
++static VkImage        s_hd_dummy_img = VK_NULL_HANDLE;
++static VkDeviceMemory s_hd_dummy_mem = VK_NULL_HANDLE;
++static VkImageView    s_hd_dummy_view = VK_NULL_HANDLE;
+ static int            s_tb_twin[4] = {0,0,0,0};
+ 
+ static void flush_geometry(void);         /* commit pending untextured batch */
+@@ -638,6 +670,17 @@ static void defer_staging(VkBuffer buf, VkDeviceMemory mem) {
+ 
+ /* Drain all submitted work, then reclaim the work-CB pool and deferred staging.
+  * The single sync point for the deferred-submit model. */
++static int s_vk_fast = -1;
++static int vk_fast_enabled(void) {
++    if (s_vk_fast < 0) {
++        const char *e = getenv("PSX_VK_FAST");
++        s_vk_fast = (e && e[0] == '1') ? 1 : 0;
++        if (s_vk_fast)
++            fprintf(stdout, "psxrecomp: vulkan fast path enabled (PSX_VK_FAST=1)\n");
++    }
++    return s_vk_fast;
++}
++
+ static void vk_gpu_sync_internal(void) {
+     s_perf_cur.syncs++;
+     flush_work();
+@@ -645,10 +688,9 @@ static void vk_gpu_sync_internal(void) {
+         uint64_t wait_start = SDL_GetPerformanceCounter();
+         p_vkQueueWaitIdle(s_queue);
+         s_perf_cur.wait_us += perf_elapsed_us(wait_start);
+-        /* RELEASE_RESOURCES so the per-op command buffers allocated since the
+-         * last sync are actually freed (a plain reset only recycles them, and
+-         * begin_oneshot always allocates fresh -> unbounded growth). */
+-        p_vkResetCommandPool(s_dev, s_work_pool, VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT);
++        /* Recycle command pool memory in fast mode instead of releasing/reallocating every frame. */
++        p_vkResetCommandPool(s_dev, s_work_pool,
++                             vk_fast_enabled() ? 0 : VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT);
+         s_work_pending = 0;
+     }
+     for (int i = 0; i < s_pending_n; i++) {
+@@ -823,7 +865,19 @@ static int pick_device(void) {
+     s_phys = best; s_qfam = best_fam;
+     p_vkGetPhysicalDeviceMemoryProperties(s_phys, &s_memprops);
+     VkPhysicalDeviceProperties pr; p_vkGetPhysicalDeviceProperties(s_phys, &pr);
+-    fprintf(stdout, "psxrecomp: vulkan: device = %s\n", pr.deviceName);
++    {
++        int max_s = (int)(pr.limits.maxImageDimension2D / VRAM_W);
++        if (max_s < 1) max_s = 1;
++        if (max_s > 16) max_s = 16;
++        s_max_scale = max_s;
++        if (s_scale > s_max_scale) {
++            fprintf(stdout, "psxrecomp: vulkan: clamping internal scale %dx -> %dx (maxImageDimension2D=%u)\n",
++                    s_scale, s_max_scale, (unsigned)pr.limits.maxImageDimension2D);
++            s_scale = s_max_scale;
++        }
++    }
++    fprintf(stdout, "psxrecomp: vulkan: device = %s (maxImageDimension2D=%u, max_scale=%dx, scale=%dx)\n",
++            pr.deviceName, (unsigned)pr.limits.maxImageDimension2D, s_max_scale, s_scale);
+     return 1;
+ }
+ 
+@@ -994,7 +1048,10 @@ typedef struct {
+     int   semipass, maskset, filter; /* 12,16,20 */
+     int   _pad[2];                   /* 24,28 -> ivec4 16-byte align */
+     int   twin[4];                   /* 32..47 */
+-} TexPush;                           /* 48 bytes */
++    int   hd_alpha_mode;             /* 48 */
++    int   _hd_pad[3];                /* 52,56,60 -> vec4 16-byte align */
++    float hd_rect[4];                /* 64..79 */
++} TexPush;                           /* 80 bytes */
+ typedef struct {
+     float shift;        /* 0 */
+     int   stp_pass;     /* 4 */
+@@ -1091,6 +1148,9 @@ static int create_render_targets(void) {
+     if (!make_image(VK_FORMAT_R8G8B8A8_UNORM, VRAM_W, VRAM_H,
+                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                     VK_IMAGE_ASPECT_COLOR_BIT, &s_up_img, &s_up_mem, &s_up_view)) return 0;
++    if (!make_image(VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
++                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
++                    VK_IMAGE_ASPECT_COLOR_BIT, &s_hd_dummy_img, &s_hd_dummy_mem, &s_hd_dummy_view)) return 0;
+ 
+     /* Clear raw mirror to 0 (park sampled) and stencil to 0 (park attachment). */
+     {
+@@ -1100,6 +1160,12 @@ static int create_render_targets(void) {
+         VkImageSubresourceRange crng = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+         p_vkCmdClearColorImage(cb, s_raw_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &crng);
+         img_to(cb, s_raw_img, &s_raw_layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++        {
++            VkImageLayout dl = VK_IMAGE_LAYOUT_UNDEFINED;
++            img_to(cb, s_hd_dummy_img, &dl, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++            p_vkCmdClearColorImage(cb, s_hd_dummy_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &crng);
++            img_to(cb, s_hd_dummy_img, &dl, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++        }
+ 
+         VkImageMemoryBarrier db = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+         db.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; db.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+@@ -1159,14 +1225,20 @@ static int create_render_targets(void) {
+     sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+     sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+     if (p_vkCreateSampler(s_dev, &sci, NULL, &s_samp) != VK_SUCCESS) return vk_die("sampler failed");
++    sci.magFilter = sci.minFilter = VK_FILTER_LINEAR;
++    if (p_vkCreateSampler(s_dev, &sci, NULL, &s_hd_samp) != VK_SUCCESS) return vk_die("hd sampler failed");
+ 
+     /* Descriptor set layouts. */
+     {
++        VkDescriptorSetLayoutBinding tb[2] = {
++            { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
++            { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };
+         VkDescriptorSetLayoutBinding b = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                                            VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
+         VkDescriptorSetLayoutCreateInfo ci = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+-        ci.bindingCount = 1; ci.pBindings = &b;
++        ci.bindingCount = 2; ci.pBindings = tb;
+         if (p_vkCreateDescriptorSetLayout(s_dev, &ci, NULL, &s_dsl_tex) != VK_SUCCESS) return vk_die("dsl tex");
++        ci.bindingCount = 1; ci.pBindings = &b;
+         if (p_vkCreateDescriptorSetLayout(s_dev, &ci, NULL, &s_dsl_blit) != VK_SUCCESS) return vk_die("dsl blit");
+         VkDescriptorSetLayoutBinding pb[2] = {
+             { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL },
+@@ -1175,13 +1247,13 @@ static int create_render_targets(void) {
+         if (p_vkCreateDescriptorSetLayout(s_dev, &ci, NULL, &s_dsl_pack) != VK_SUCCESS) return vk_die("dsl pack");
+     }
+ 
+-    /* Descriptor pool + sets: ds_tex (1) + ds_pack (1) + blit ring (BLIT_DESC_RING). */
++    /* Descriptor pool + sets: ds_tex (1) + ds_pack (1) + blit ring (BLIT_DESC_RING) + HD cache. */
+     {
+         VkDescriptorPoolSize sizes[2] = {
+-            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, BLIT_DESC_RING + 2 },
++            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, BLIT_DESC_RING + 3 + HD_VK_CACHE_MAX * 2 },
+             { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,          1 } };
+         VkDescriptorPoolCreateInfo pci = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+-        pci.maxSets = BLIT_DESC_RING + 2; pci.poolSizeCount = 2; pci.pPoolSizes = sizes;
++        pci.maxSets = BLIT_DESC_RING + 2 + HD_VK_CACHE_MAX; pci.poolSizeCount = 2; pci.pPoolSizes = sizes;
+         if (p_vkCreateDescriptorPool(s_dev, &pci, NULL, &s_dpool) != VK_SUCCESS) return vk_die("desc pool");
+         VkDescriptorSetLayout layouts[2] = { s_dsl_tex, s_dsl_pack };
+         VkDescriptorSet *sets[2] = { &s_ds_tex, &s_ds_pack };
+@@ -1195,18 +1267,21 @@ static int create_render_targets(void) {
+             ai.descriptorPool = s_dpool; ai.descriptorSetCount = 1; ai.pSetLayouts = &s_dsl_blit;
+             if (p_vkAllocateDescriptorSets(s_dev, &ai, &s_ds_blit_ring[i]) != VK_SUCCESS) return vk_die("blit set alloc");
+         }
+-        /* ds_tex: raw mirror sampled. ds_pack: hr sampled + raw storage. */
++        /* ds_tex: raw mirror + dummy HD texture. ds_pack: hr sampled + raw storage. */
+         VkDescriptorImageInfo raw_smp = { s_samp, s_raw_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
++        VkDescriptorImageInfo hd_smp  = { s_hd_samp, s_hd_dummy_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+         VkDescriptorImageInfo hr_smp  = { s_samp, s_vram_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+         VkDescriptorImageInfo raw_st  = { VK_NULL_HANDLE, s_raw_view, VK_IMAGE_LAYOUT_GENERAL };
+-        VkWriteDescriptorSet w[3] = {0};
++        VkWriteDescriptorSet w[4] = {0};
+         w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = s_ds_tex; w[0].dstBinding = 0;
+         w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[0].pImageInfo = &raw_smp;
+-        w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = s_ds_pack; w[1].dstBinding = 0;
+-        w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[1].pImageInfo = &hr_smp;
+-        w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[2].dstSet = s_ds_pack; w[2].dstBinding = 1;
+-        w[2].descriptorCount = 1; w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; w[2].pImageInfo = &raw_st;
+-        p_vkUpdateDescriptorSets(s_dev, 3, w, 0, NULL);
++        w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = s_ds_tex; w[1].dstBinding = 1;
++        w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[1].pImageInfo = &hd_smp;
++        w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[2].dstSet = s_ds_pack; w[2].dstBinding = 0;
++        w[2].descriptorCount = 1; w[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[2].pImageInfo = &hr_smp;
++        w[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[3].dstSet = s_ds_pack; w[3].dstBinding = 1;
++        w[3].descriptorCount = 1; w[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; w[3].pImageInfo = &raw_st;
++        p_vkUpdateDescriptorSets(s_dev, 4, w, 0, NULL);
+     }
+ 
+     /* Pipeline layouts. */
+@@ -2615,7 +2690,14 @@ static void ensure_cpu(void) {
+  * backend's init calls sw_renderer_init). When Vulkan is active the SW mirror
+  * is just the CPU readback target. */
+ static void vkb_init(uint16_t *vram) { s_vram = vram; s_cpu_dirty = 0; sw_renderer_init(vram); }
+-static void vkb_set_scale(int scale) { if (scale >= 1 && scale <= 4) s_scale = scale; }
++static void vkb_set_scale(int scale) {
++    if (scale < 1) return;
++    if (scale > s_max_scale) {
++        fprintf(stdout, "psxrecomp: vulkan: clamping internal scale %dx -> %dx\n", scale, s_max_scale);
++        scale = s_max_scale;
++    }
++    s_scale = scale;
++}
+ static int  vkb_scale(void) { return s_scale; }
+ static void vkb_set_texture_filter(int b) { s_texfilter = b ? 1 : 0; }
+ static int  vkb_texture_filter(void) { return s_texfilter; }
+@@ -3138,6 +3220,99 @@ static void vkb_draw_shaded_line(int x0,int y0,uint16_t c0,int x1,int y1,uint16_
+  * semi-transparent texels with PS1 blending). Per-prim texture state rode in the
+  * vertex; the batch keys (semi/mask/twin/filter) drive the push constants and
+  * pipeline. The raw mirror was made coherent at append time (flush_pack_if_sampling). */
++static VkDescriptorSet hd_vk_upload_or_get(const GpuHdTextureImage *image) {
++    if (!image || !s_ready || image->width == 0 || image->height == 0) return VK_NULL_HANDLE;
++    int free_slot = -1, oldest = 0;
++    for (int i = 0; i < HD_VK_CACHE_MAX; i++) {
++        if (s_hd_vk_cache[i].img != VK_NULL_HANDLE) {
++            if (s_hd_vk_cache[i].key == image->cache_key &&
++                s_hd_vk_cache[i].generation == image->generation) {
++                s_hd_vk_cache[i].last_use = ++s_hd_vk_clock;
++                return s_hd_vk_cache[i].ds;
++            }
++            if (s_hd_vk_cache[i].last_use < s_hd_vk_cache[oldest].last_use) oldest = i;
++        } else if (free_slot < 0) {
++            free_slot = i;
++        }
++    }
++    if (!image->rgba) return VK_NULL_HANDLE;
++    if (free_slot < 0) {
++        flush_tex_batch(); flush_geometry(); gpu_sync();
++        HdVkTexture *v = &s_hd_vk_cache[oldest];
++        if (v->view) p_vkDestroyImageView(s_dev, v->view, NULL);
++        if (v->img)  p_vkDestroyImage(s_dev, v->img, NULL);
++        if (v->mem)  p_vkFreeMemory(s_dev, v->mem, NULL);
++        v->img = VK_NULL_HANDLE; v->mem = VK_NULL_HANDLE; v->view = VK_NULL_HANDLE;
++        v->key = 0; v->generation = 0;
++        gpu_hd_textures_note_gl_cache(1);
++        free_slot = oldest;
++    }
++    HdVkTexture *e = &s_hd_vk_cache[free_slot];
++    if (!make_image(VK_FORMAT_R8G8B8A8_UNORM, image->width, image->height,
++                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
++                    VK_IMAGE_ASPECT_COLOR_BIT, &e->img, &e->mem, &e->view)) {
++        return VK_NULL_HANDLE;
++    }
++    VkDeviceSize bytes = (VkDeviceSize)image->width * (VkDeviceSize)image->height * 4u;
++    VkBuffer sbuf = VK_NULL_HANDLE; VkDeviceMemory smem = VK_NULL_HANDLE; void *smap = NULL;
++    if (!create_buffer_mapped(bytes, &sbuf, &smem, &smap)) {
++        p_vkDestroyImageView(s_dev, e->view, NULL);
++        p_vkDestroyImage(s_dev, e->img, NULL);
++        p_vkFreeMemory(s_dev, e->mem, NULL);
++        e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->view = VK_NULL_HANDLE;
++        return VK_NULL_HANDLE;
++    }
++    if (image->stride == image->width * 4u || image->stride == 0) {
++        memcpy(smap, image->rgba, (size_t)bytes);
++    } else {
++        for (uint32_t row = 0; row < image->height; row++) {
++            memcpy((uint8_t *)smap + (size_t)row * image->width * 4u,
++                   image->rgba + (size_t)row * image->stride,
++                   (size_t)image->width * 4u);
++        }
++    }
++    flush_tex_batch(); flush_geometry();
++    VkCommandBuffer cb = begin_oneshot();
++    VkImageLayout lay = VK_IMAGE_LAYOUT_UNDEFINED;
++    img_to(cb, e->img, &lay, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++    VkBufferImageCopy reg = {0};
++    reg.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++    reg.imageSubresource.layerCount = 1;
++    reg.imageExtent.width = image->width;
++    reg.imageExtent.height = image->height;
++    reg.imageExtent.depth = 1;
++    p_vkCmdCopyBufferToImage(cb, sbuf, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
++    img_to(cb, e->img, &lay, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++    end_oneshot(cb);
++    defer_staging(sbuf, smem);
++
++    if (e->ds == VK_NULL_HANDLE) {
++        VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
++        ai.descriptorPool = s_dpool; ai.descriptorSetCount = 1; ai.pSetLayouts = &s_dsl_tex;
++        if (p_vkAllocateDescriptorSets(s_dev, &ai, &e->ds) != VK_SUCCESS) {
++            p_vkDestroyImageView(s_dev, e->view, NULL);
++            p_vkDestroyImage(s_dev, e->img, NULL);
++            p_vkFreeMemory(s_dev, e->mem, NULL);
++            e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->view = VK_NULL_HANDLE;
++            return VK_NULL_HANDLE;
++        }
++    }
++    VkDescriptorImageInfo raw_smp = { s_samp, s_raw_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
++    VkDescriptorImageInfo hd_smp  = { s_hd_samp, e->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
++    VkWriteDescriptorSet w[2] = {0};
++    w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = e->ds; w[0].dstBinding = 0;
++    w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[0].pImageInfo = &raw_smp;
++    w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = e->ds; w[1].dstBinding = 1;
++    w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[1].pImageInfo = &hd_smp;
++    p_vkUpdateDescriptorSets(s_dev, 2, w, 0, NULL);
++
++    e->key = image->cache_key; e->generation = image->generation;
++    e->w = image->width; e->h = image->height;
++    e->last_use = ++s_hd_vk_clock;
++    gpu_hd_textures_note_gl_cache(0);
++    return e->ds;
++}
++
+ static void flush_tex_batch(void) {
+     if (s_tcount == 0 || !s_ready) return;
+     s_perf_cur.tex_flushes++;
+@@ -3149,13 +3324,17 @@ static void flush_tex_batch(void) {
+     vram_to(cb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+     begin_geo_pass(cb);
+     set_vp_scissor(cb);
+-    p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s_pl_tex, 0, 1, &s_ds_tex, 0, NULL);
++    VkDescriptorSet ds_bind = s_tb_hd_ds ? s_tb_hd_ds : s_ds_tex;
++    p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s_pl_tex, 0, 1, &ds_bind, 0, NULL);
+     VkDeviceSize off = 0;
+     p_vkCmdBindVertexBuffers(cb, 0, 1, &s_tbuf, &off);
+     TexPush tp = {0};
+     tp.shift = px_shift(); tp.xoff = 0.0f; tp.xhalf = 512.0f;
+     tp.maskset = s_tb_mask; tp.filter = s_tb_filter;
+     tp.twin[0] = s_tb_twin[0]; tp.twin[1] = s_tb_twin[1]; tp.twin[2] = s_tb_twin[2]; tp.twin[3] = s_tb_twin[3];
++    tp.hd_alpha_mode = s_tb_hd_mode;
++    tp.hd_rect[0] = s_tb_hd_rect[0]; tp.hd_rect[1] = s_tb_hd_rect[1];
++    tp.hd_rect[2] = s_tb_hd_rect[2]; tp.hd_rect[3] = s_tb_hd_rect[3];
+     if (semi < 0) {
+         /* OPAQUE batch: the STP bit does not gate COLOUR (every texel is
+          * opaque), so colour draws in ONE ordered pass over all texels —
+@@ -3250,6 +3429,27 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+     flush_pack_if_sampling(base_x, base_y, depth, clut_x, clut_y);
+ 
+     int twx = s_tw_mask_x, twy = s_tw_mask_y, tox = s_tw_off_x, toy = s_tw_off_y;
++    VkDescriptorSet hd_ds = VK_NULL_HANDLE;
++    int hd_mode = 0;
++    float hd_rect[4] = {0.f, 0.f, 0.f, 0.f};
++    if (gpu_hd_textures_replacements_enabled()) {
++        uint32_t twin_packed = (uint32_t)(twx & 31) | ((uint32_t)(twy & 31) << 5) |
++                               ((uint32_t)(tox & 31) << 10) | ((uint32_t)(toy & 31) << 15);
++        GpuHdTextureImage hd_img = {0};
++        if (gpu_hd_textures_acquire_gl_draw(texpage, clut_x, clut_y, lim, twin_packed, semi >= 0, &hd_img)) {
++            VkDescriptorSet ds = hd_vk_upload_or_get(&hd_img);
++            if (ds != VK_NULL_HANDLE && hd_img.source_width > 0 && hd_img.source_height > 0) {
++                hd_ds = ds;
++                hd_mode = hd_img.alpha_mode;
++                hd_rect[0] = (float)hd_img.origin_u;
++                hd_rect[1] = (float)hd_img.origin_v;
++                hd_rect[2] = 1.0f / (float)hd_img.source_width;
++                hd_rect[3] = 1.0f / (float)hd_img.source_height;
++                gpu_hd_textures_note_applied();
++            }
++            gpu_hd_textures_release_image(&hd_img);
++        }
++    }
+     /* A semi-transparent prim must NOT coalesce with its neighbours (its two
+      * STP passes would straddle overlapping prims — painter's-order violation;
+      * see flush_tex_batch). It drains the open batch and draws alone; the next
+@@ -3258,7 +3458,10 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+     if (s_tcount > 0 &&
+         (isolate || semi != s_tb_semi || s_mask_set != s_tb_mask || s_mask_check != s_tb_check ||
+          s_texfilter != s_tb_filter ||
+-         twx != s_tb_twin[0] || twy != s_tb_twin[1] || tox != s_tb_twin[2] || toy != s_tb_twin[3]))
++         twx != s_tb_twin[0] || twy != s_tb_twin[1] || tox != s_tb_twin[2] || toy != s_tb_twin[3] ||
++         hd_ds != s_tb_hd_ds || hd_mode != s_tb_hd_mode ||
++         hd_rect[0] != s_tb_hd_rect[0] || hd_rect[1] != s_tb_hd_rect[1] ||
++         hd_rect[2] != s_tb_hd_rect[2] || hd_rect[3] != s_tb_hd_rect[3]))
+         flush_tex_batch();
+     if (s_tbase + s_tcount + 3 > VK_TBUF_VERTS) {
+         flush_tex_batch();
+@@ -3268,6 +3471,9 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+     if (s_tcount == 0) {
+         s_tb_semi = semi; s_tb_mask = s_mask_set; s_tb_check = s_mask_check; s_tb_filter = s_texfilter;
+         s_tb_twin[0] = twx; s_tb_twin[1] = twy; s_tb_twin[2] = tox; s_tb_twin[3] = toy;
++        s_tb_hd_ds = hd_ds; s_tb_hd_mode = hd_mode;
++        s_tb_hd_rect[0] = hd_rect[0]; s_tb_hd_rect[1] = hd_rect[1];
++        s_tb_hd_rect[2] = hd_rect[2]; s_tb_hd_rect[3] = hd_rect[3];
+     }
+     int bx0 = xs[0], bx1 = xs[0], by0 = ys[0], by1 = ys[0];
+     for (int i = 0; i < 3; i++) {

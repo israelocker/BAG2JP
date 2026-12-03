@@ -1,0 +1,325 @@
+diff --git a/runtime/src/gpu_vk_renderer.c b/runtime/src/gpu_vk_renderer.c
+old mode 100644
+new mode 100755
+index 0faa63c6..781c0a85
+--- a/runtime/src/gpu_vk_renderer.c
++++ b/runtime/src/gpu_vk_renderer.c
+@@ -257,6 +257,7 @@ static uint32_t         s_frame_idx;
+ 
+ /* GPU-authoritative VRAM image + CPU mirror. */
+ static int        s_scale = 1;
++static int        s_max_scale = 16;
+ static VkImage    s_vram_img;
+ static VkDeviceMemory s_vram_mem;
+ static VkImageLayout s_vram_layout = VK_IMAGE_LAYOUT_UNDEFINED;  /* tracked */
+@@ -372,7 +373,16 @@ static uint32_t perf_elapsed_us(uint64_t start) {
+     return frequency ? (uint32_t)(ticks * 1000000u / frequency) : 0;
+ }
+ 
++static int vk_fast_enabled(void);
+ static void perf_snapshot_present(void) {
++    if (vk_fast_enabled() && (s_present_idx % 300u) == 150u) {
++        fprintf(stdout,
++                "psxrecomp: vk_perf frame=%u oneshots=%u submits=%u syncs=%u wait_us=%u geo=%u tex=%u blits=%u wide=%u\n",
++                s_present_idx, s_perf_cur.oneshots, s_perf_cur.submits, s_perf_cur.syncs,
++                s_perf_cur.wait_us, s_perf_cur.geo_flushes, s_perf_cur.tex_flushes,
++                s_perf_cur.blits, s_perf_cur.wide_passes);
++        fflush(stdout);
++    }
+     s_perf_cur.present_idx = s_present_idx++;
+     s_perf_cur.present_qpc = SDL_GetPerformanceCounter();
+     s_perf_ring[s_perf_head % VK_PERF_RING] = s_perf_cur;
+@@ -638,6 +648,17 @@ static void defer_staging(VkBuffer buf, VkDeviceMemory mem) {
+ 
+ /* Drain all submitted work, then reclaim the work-CB pool and deferred staging.
+  * The single sync point for the deferred-submit model. */
++static int s_vk_fast = -1;
++static int vk_fast_enabled(void) {
++    if (s_vk_fast < 0) {
++        const char *e = getenv("PSX_VK_FAST");
++        s_vk_fast = (e && e[0] == '1') ? 1 : 0;
++        if (s_vk_fast)
++            fprintf(stdout, "psxrecomp: vulkan fast path enabled (PSX_VK_FAST=1)\n");
++    }
++    return s_vk_fast;
++}
++
+ static void vk_gpu_sync_internal(void) {
+     s_perf_cur.syncs++;
+     flush_work();
+@@ -645,10 +666,9 @@ static void vk_gpu_sync_internal(void) {
+         uint64_t wait_start = SDL_GetPerformanceCounter();
+         p_vkQueueWaitIdle(s_queue);
+         s_perf_cur.wait_us += perf_elapsed_us(wait_start);
+-        /* RELEASE_RESOURCES so the per-op command buffers allocated since the
+-         * last sync are actually freed (a plain reset only recycles them, and
+-         * begin_oneshot always allocates fresh -> unbounded growth). */
+-        p_vkResetCommandPool(s_dev, s_work_pool, VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT);
++        /* Recycle command pool memory in fast mode instead of releasing/reallocating every frame. */
++        p_vkResetCommandPool(s_dev, s_work_pool,
++                             vk_fast_enabled() ? 0 : VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT);
+         s_work_pending = 0;
+     }
+     for (int i = 0; i < s_pending_n; i++) {
+@@ -823,7 +843,19 @@ static int pick_device(void) {
+     s_phys = best; s_qfam = best_fam;
+     p_vkGetPhysicalDeviceMemoryProperties(s_phys, &s_memprops);
+     VkPhysicalDeviceProperties pr; p_vkGetPhysicalDeviceProperties(s_phys, &pr);
+-    fprintf(stdout, "psxrecomp: vulkan: device = %s\n", pr.deviceName);
++    {
++        int max_s = (int)(pr.limits.maxImageDimension2D / VRAM_W);
++        if (max_s < 1) max_s = 1;
++        if (max_s > 16) max_s = 16;
++        s_max_scale = max_s;
++        if (s_scale > s_max_scale) {
++            fprintf(stdout, "psxrecomp: vulkan: clamping internal scale %dx -> %dx (maxImageDimension2D=%u)\n",
++                    s_scale, s_max_scale, (unsigned)pr.limits.maxImageDimension2D);
++            s_scale = s_max_scale;
++        }
++    }
++    fprintf(stdout, "psxrecomp: vulkan: device = %s (maxImageDimension2D=%u, max_scale=%dx, scale=%dx)\n",
++            pr.deviceName, (unsigned)pr.limits.maxImageDimension2D, s_max_scale, s_scale);
+     return 1;
+ }
+ 
+@@ -2615,7 +2647,14 @@ static void ensure_cpu(void) {
+  * backend's init calls sw_renderer_init). When Vulkan is active the SW mirror
+  * is just the CPU readback target. */
+ static void vkb_init(uint16_t *vram) { s_vram = vram; s_cpu_dirty = 0; sw_renderer_init(vram); }
+-static void vkb_set_scale(int scale) { if (scale >= 1 && scale <= 4) s_scale = scale; }
++static void vkb_set_scale(int scale) {
++    if (scale < 1) return;
++    if (scale > s_max_scale) {
++        fprintf(stdout, "psxrecomp: vulkan: clamping internal scale %dx -> %dx\n", scale, s_max_scale);
++        scale = s_max_scale;
++    }
++    s_scale = scale;
++}
+ static int  vkb_scale(void) { return s_scale; }
+ static void vkb_set_texture_filter(int b) { s_texfilter = b ? 1 : 0; }
+ static int  vkb_texture_filter(void) { return s_texfilter; }
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+old mode 100644
+new mode 100755
+index 99e1ba25..3ad93364
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -5,6 +5,73 @@
+  * VRAM at each vblank via callback from gpu_vblank_tick().
+  */
+ 
++#ifdef _WIN32
++#include <windows.h>
++#include <dxgi.h>
++#include <thread>
++#include <cstring>
++
++extern "C" {
++__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
++__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
++}
++
++static void psx_autotune_detect_defaults(int *out_width, int *out_render_thread) {
++    unsigned int threads = std::thread::hardware_concurrency();
++    if (threads == 0) threads = 2;
++
++    MEMORYSTATUSEX mem_status = {};
++    mem_status.dwLength = sizeof(mem_status);
++    double ram_gb = 8.0;
++    if (GlobalMemoryStatusEx(&mem_status)) {
++        ram_gb = (double)mem_status.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
++    }
++
++    int max_level = 1; /* 0:1280, 1:1920, 2:2560, 3:3840 */
++    static const int kWidths[4] = { 1280, 1920, 2560, 3840 };
++
++    typedef HRESULT (WINAPI *PFN_CreateDXGIFactory1)(REFIID, void **);
++    HMODULE dxgi_mod = LoadLibraryA("dxgi.dll");
++    if (dxgi_mod) {
++        auto pCreate = reinterpret_cast<PFN_CreateDXGIFactory1>(
++            GetProcAddress(dxgi_mod, "CreateDXGIFactory1"));
++        IDXGIFactory1 *factory = nullptr;
++        if (pCreate && SUCCEEDED(pCreate(__uuidof(IDXGIFactory1), (void **)&factory)) && factory) {
++            double best_vram_gb = 0.0;
++            bool best_integrated = true;
++            IDXGIAdapter1 *adapter = nullptr;
++            for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
++                DXGI_ADAPTER_DESC1 desc = {};
++                if (SUCCEEDED(adapter->GetDesc1(&desc))) {
++                    if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
++                        double vram_gb = (double)desc.DedicatedVideoMemory / (1024.0 * 1024.0 * 1024.0);
++                        bool integrated = (desc.DedicatedVideoMemory < (512ULL * 1024ULL * 1024ULL));
++                        if (vram_gb > best_vram_gb) {
++                            best_vram_gb = vram_gb;
++                            best_integrated = integrated;
++                        }
++                    }
++                }
++                adapter->Release();
++            }
++            factory->Release();
++            if (best_integrated || best_vram_gb < 2.0) max_level = 0;
++            else if (best_vram_gb < 4.0) max_level = 1;
++            else if (best_vram_gb < 8.0) max_level = 2;
++            else max_level = 3;
++        }
++        FreeLibrary(dxgi_mod);
++    }
++
++    if (threads < 4 || ram_gb < 8.0) {
++        if (max_level > 1) max_level = 1;
++    }
++
++    if (out_width) *out_width = kWidths[max_level];
++    if (out_render_thread) *out_render_thread = (threads >= 4) ? 1 : 0;
++}
++#endif
++
+ #include "cpu_state.h"
+ #include "mod_netplay.h"
+ #include "execution_profile.h"
+@@ -59,6 +126,7 @@ extern "C" int g_psx_track_last_store;
+ extern "C" uint32_t g_guest_last_store_addr, g_guest_last_store_val;
+ #include "overlay_backend.h"
+ #include "gpu.h"
++#include "gpu_diagnostic_trace.h"
+ #include "draw_distance.h"
+ #include "mod_immediate.h"
+ #include "display_scanout.h"
+@@ -1449,7 +1517,9 @@ static bool          g_video_scale_applies = true;
+ static bool          g_video_hidpi_window = false;
+ 
+ static int video_scale_ceiling(void) {
+-    return g_video_renderer == 1 ? GL_MAX_INTERNAL_SCALE : SW_MAX_INTERNAL_SCALE;
++    return (g_video_renderer == 1 || g_video_renderer == 2)
++               ? GL_MAX_INTERNAL_SCALE
++               : SW_MAX_INTERNAL_SCALE;
+ }
+ 
+ /* Session priority: environment override, a title mod's request
+@@ -1664,6 +1734,7 @@ static void log_present_cadence(void);
+ 
+ /* FMV auto-skip detection hooks (cdrom.c / mdec.c). */
+ extern "C" int      cdrom_xa_stream_active(void);
++extern "C" int      g_cd_song_start_offset_ms;  /* cdrom.c, settings [song_sync] */
+ extern "C" uint32_t mdec_get_decode_count(void);
+ 
+ /* Debug observability: expose the RESOLVED FMV-skip + config state so the TCP
+@@ -9804,7 +9875,8 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+             /* After savestate load, always restage once even if we blanked
+              * earlier in the session — otherwise the window keeps a stale
+              * pre-load frame while vblanks (and FPS) keep advancing. */
+-            if (!s_disabled_frame_presented || s_force_present_after_load) {
++            if (!s_disabled_frame_presented || s_force_present_after_load ||
++                psx_host_hud_continuous_present()) {
+                 s_disabled_frame_presented = true;
+                 s_force_present_after_load = false;
+                 if (g_gl_active) {
+@@ -17358,6 +17430,20 @@ static void host_pause_service(void) {
+ }
+ 
+ int main(int argc, char** argv) {
++    GpuDiagnosticOptions gpu_diagnostic_options = {};
++    bool gpu_diagnostic_started = false;
++    /* Validate all-or-none diagnostics before startup can write anything. No
++     * persistent settings or environment fallback for this opt-in path. */
++    for (int i = 1; i < argc; i++) {
++        int parsed = gpu_diagnostic_parse_arg(&gpu_diagnostic_options, argv[i],
++                                               i + 1 < argc ? argv[i + 1] : nullptr);
++        if (parsed < 0) { std::fprintf(stderr,"invalid GPU diagnostic argument\n"); return 2; }
++        if (parsed) ++i;
++    }
++    if (!gpu_diagnostic_options_valid(&gpu_diagnostic_options)) {
++        std::fprintf(stderr,"GPU diagnostics require file and all three finite budgets\n");
++        return 2;
++    }
+     g_main_argc = argc;
+     g_main_argv = argv;
+     const int regional_result = PSXRecompV4::regional::startup(argc, argv);
+@@ -17510,6 +17596,8 @@ int main(int argc, char** argv) {
+             bios_path = consume_path_arg(i);
+             bios_from_cli = true;
+             bios_explicit = true;
++        } else if (std::strncmp(argv[i], "--gpu-trace", 11) == 0) {
++            ++i; /* Already strictly parsed before startup; don't reinterpret values. */
+         } else if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
+             game_config_path = consume_path_arg(i);
+         } else if (std::strcmp(argv[i], "--disc") == 0 && i + 1 < argc) {
+@@ -18468,6 +18556,14 @@ int main(int argc, char** argv) {
+             g_lnch_lobby_url = us.netplay_lobby_url;
+ #endif
+         if (us.has_window_width)   g_video_win_w     = us.window_width;
++#ifdef _WIN32
++        else {
++            int auto_w = g_video_win_w;
++            psx_autotune_detect_defaults(&auto_w, nullptr);
++            g_video_win_w = auto_w;
++            std::fprintf(stdout, "psxrecomp: autotune default window_width=%d\n", g_video_win_w);
++        }
++#endif
+         /* Internal resolution (and supersampling, dynamic resolution), screen
+          * model, scanlines, filtering, the high-quality SPU, rewind and the
+          * PGXP corrections are not settings.toml keys any more: the built-in
+@@ -18487,6 +18583,8 @@ int main(int argc, char** argv) {
+                                       "(must be a number > 0 and <= 8)\n", fov_env);
+         }
+         if (us.has_auto_skip_fmv)  g_auto_skip_fmv   = us.auto_skip_fmv ? 1 : 0;
++        if (us.has_song_start_offset_ms) g_cd_song_start_offset_ms = us.song_start_offset_ms;
++        for (const auto& so : us.song_offsets_ms) cdrom_set_song_offset(so.first.c_str(), so.second);
+         /* turbo_loads is deliberately NOT restored from settings.toml. It is a
+          * write-only latch: the launcher stopped drawing a Turbo loads row when
+          * load acceleration moved to the Mods catalog, so a persisted `true`
+@@ -18597,6 +18695,14 @@ int main(int argc, char** argv) {
+         apply_offline_pad_count(game_players, multitap_enabled);
+         if (us.has_low_latency_input) g_low_latency_input = us.low_latency_input ? 1 : 0;
+         if (us.has_render_thread)     g_render_thread     = us.render_thread ? 1 : 0;
++#ifdef _WIN32
++        else {
++            int auto_rt = g_render_thread;
++            psx_autotune_detect_defaults(nullptr, &auto_rt);
++            g_render_thread = auto_rt;
++            std::fprintf(stdout, "psxrecomp: autotune default render_thread=%d\n", g_render_thread);
++        }
++#endif
+         if (us.has_present_thread)    g_present_thread    = us.present_thread ? 1 : 0;
+         if (us.has_frame_generation)  g_frame_generation  = us.frame_generation ? 1 : 0;
+         if (us.has_vsync)             g_video_vsync       = us.vsync;
+@@ -20284,6 +20390,17 @@ session_reboot:
+                      g_headless && g_video_renderer != 0 ? " (headless)" : "");
+     }
+     gpu_init();
++    if (gpu_diagnostic_options.seen && !gpu_diagnostic_started) {
++        gpu_diagnostic_started = true;
++        /* Register BEFORE opening: on registration failure there must be no
++         * early successful footer followed by unobserved gameplay. */
++        if (std::atexit([] { (void)gpu_diagnostic_stop(); }) != 0) {
++            std::fprintf(stderr,"GPU_DIAG_START no shutdown handler; no trace opened\n");
++        } else if (!gpu_diagnostic_start(gpu_diagnostic_options.path, gpu_diagnostic_options.events,
++                                  gpu_diagnostic_options.bytes, gpu_diagnostic_options.frames)) {
++            std::fprintf(stderr,"GPU_DIAG_START failed; diagnostic evidence invalid\n");
++        }
++    }
+     /* This session's internal resolution: the title's baseline and the
+      * Internal Resolution mod's request from start_mod_session's activation
+      * (first boot and rematch alike); the env overrides below still win. */
+@@ -20331,12 +20448,14 @@ session_reboot:
+                           "(native, 720p, 1080p, 1440p, 4k, 5k, 8k, display, or lines)\n", e);
+     }
+     {
+-        /* Per-backend ceiling. OpenGL allocates its hr surface at context init
+-         * and clamps there to the driver's texture limits and a memory budget
+-         * (gl_scale_limits.h), so only its compile-time bound applies here.
+-         * Software keeps a CPU mirror of 1 MiB*S^2 and Vulkan accepts 1..4. */
+-        const int ceiling = (g_video_renderer == 1) ? GL_MAX_INTERNAL_SCALE
+-                                                    : SW_MAX_INTERNAL_SCALE;
++        /* Per-backend ceiling. OpenGL and Vulkan allocate their hr surface at
++         * context init and clamp there to the driver's texture limits
++         * (gl_scale_limits.h / VkPhysicalDeviceLimits.maxImageDimension2D), so
++         * only their compile-time bound applies here. Software keeps a CPU
++         * mirror of 1 MiB*S^2. */
++        const int ceiling = (g_video_renderer == 1 || g_video_renderer == 2)
++                                ? GL_MAX_INTERNAL_SCALE
++                                : SW_MAX_INTERNAL_SCALE;
+         if (g_video_scale > ceiling) {
+             std::fprintf(stdout, "psxrecomp: supersampling %dx clamped to %dx "
+                          "(%s maximum)\n", g_video_scale, ceiling,
