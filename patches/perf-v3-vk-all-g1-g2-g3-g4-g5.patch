@@ -1,0 +1,1172 @@
+diff --git a/runtime/include/gpu_vk_renderer.h b/runtime/include/gpu_vk_renderer.h
+old mode 100644
+new mode 100755
+index 7b09ea66..1e02ee2b
+--- a/runtime/include/gpu_vk_renderer.h
++++ b/runtime/include/gpu_vk_renderer.h
+@@ -54,6 +54,30 @@ void vk_renderer_restage_vram_after_savestate(void);
+ void vk_renderer_set_present_mode(int mode);
+ void vk_renderer_set_display_aspect(int num, int den);
+ 
++/* Host overlay hook (Dear ImGui Vulkan backend, dynamic loader). */
++typedef struct PsxVkOverlayCtx {
++    void     *instance;
++    void     *physical_device;
++    void     *device;
++    unsigned  queue_family;
++    void     *queue;
++    void     *render_pass;
++    void     *descriptor_pool;
++    unsigned  image_count;
++    void     *get_instance_proc_addr;
++} PsxVkOverlayCtx;
++
++typedef void (*PsxVkOverlayDrawFn)(void *cmd_buf, int w, int h, void *ud);
++int  vk_renderer_get_overlay_ctx(PsxVkOverlayCtx *out);
++void vk_renderer_set_overlay_cb(PsxVkOverlayDrawFn cb, void *ud);
++void recomp_ui_psx_menu_draw_vk(void *cmd_buf, int w, int h);
++
++/* Asynchronous render thread (reuses backend-agnostic render_thread.h). */
++int  vk_renderer_render_thread_start(int max_frames);
++void vk_renderer_render_thread_stop(void);
++int  vk_renderer_render_thread_active(void);
++void vk_renderer_render_thread_frame_boundary(void);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/runtime/src/gpu_vk_renderer.c b/runtime/src/gpu_vk_renderer.c
+old mode 100644
+new mode 100755
+index 0faa63c6..78fbf6c8
+--- a/runtime/src/gpu_vk_renderer.c
++++ b/runtime/src/gpu_vk_renderer.c
+@@ -19,6 +19,8 @@
+ 
+ #include "gpu.h"
+ #include "gpu_render.h"
++#include "gpu_hd_textures.h"
++#include "render_thread.h"
+ #include "gpu_vk_renderer.h"
+ #include "video_telemetry.h"
+ #include "gpu_sw_renderer.h"
+@@ -154,6 +156,9 @@ static PFN_vkGetDeviceProcAddr   p_vkGetDeviceProcAddr;
+     X(vkDestroyPipelineLayout) \
+     X(vkCreateGraphicsPipelines) \
+     X(vkCreateComputePipelines) \
++    X(vkCreatePipelineCache) \
++    X(vkDestroyPipelineCache) \
++    X(vkGetPipelineCacheData) \
+     X(vkDestroyPipeline) \
+     X(vkCreateDescriptorSetLayout) \
+     X(vkDestroyDescriptorSetLayout) \
+@@ -257,6 +262,10 @@ static uint32_t         s_frame_idx;
+ 
+ /* GPU-authoritative VRAM image + CPU mirror. */
+ static int        s_scale = 1;
++static int        s_max_scale = 16;
++static int        s_vk_rth_on = 0;
++#define VK_RT_SYNC() do { if (s_vk_rth_on && !rt_on_render_thread() && !rt_held()) rt_acquire("vk_sync"); } while (0)
++#define VK_RT_ENQUEUE_OK() (s_vk_rth_on && !rt_on_render_thread() && !rt_held())
+ static VkImage    s_vram_img;
+ static VkDeviceMemory s_vram_mem;
+ static VkImageLayout s_vram_layout = VK_IMAGE_LAYOUT_UNDEFINED;  /* tracked */
+@@ -372,7 +381,16 @@ static uint32_t perf_elapsed_us(uint64_t start) {
+     return frequency ? (uint32_t)(ticks * 1000000u / frequency) : 0;
+ }
+ 
++static int vk_fast_enabled(void);
+ static void perf_snapshot_present(void) {
++    if (vk_fast_enabled() && (s_present_idx % 300u) == 150u) {
++        fprintf(stdout,
++                "psxrecomp: vk_perf frame=%u oneshots=%u submits=%u syncs=%u wait_us=%u geo=%u tex=%u blits=%u wide=%u\n",
++                s_present_idx, s_perf_cur.oneshots, s_perf_cur.submits, s_perf_cur.syncs,
++                s_perf_cur.wait_us, s_perf_cur.geo_flushes, s_perf_cur.tex_flushes,
++                s_perf_cur.blits, s_perf_cur.wide_passes);
++        fflush(stdout);
++    }
+     s_perf_cur.present_idx = s_present_idx++;
+     s_perf_cur.present_qpc = SDL_GetPerformanceCounter();
+     s_perf_ring[s_perf_head % VK_PERF_RING] = s_perf_cur;
+@@ -383,6 +401,51 @@ static void perf_snapshot_present(void) {
+ /* Pipeline layouts (one per program family). */
+ static VkPipelineLayout s_pl_geo;
+ static VkPipelineLayout s_pl_tex;
++static VkPipelineCache  s_vk_pcache = VK_NULL_HANDLE;
++
++static void vk_pipeline_cache_load(void) {
++    if (!s_dev || !p_vkCreatePipelineCache) return;
++    uint8_t *buf = NULL;
++    size_t sz = 0;
++    FILE *f = fopen("cache/vk_pipeline_cache.bin", "rb");
++    if (f) {
++        if (fseek(f, 0, SEEK_END) == 0) {
++            long n = ftell(f);
++            if (n > 0 && n < 64 * 1024 * 1024) {
++                rewind(f);
++                buf = (uint8_t *)malloc((size_t)n);
++                if (buf && fread(buf, 1, (size_t)n, f) == (size_t)n) sz = (size_t)n;
++                else { free(buf); buf = NULL; }
++            }
++        }
++        fclose(f);
++    }
++    VkPipelineCacheCreateInfo ci = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
++    ci.initialDataSize = sz;
++    ci.pInitialData = buf;
++    if (p_vkCreatePipelineCache(s_dev, &ci, NULL, &s_vk_pcache) != VK_SUCCESS)
++        s_vk_pcache = VK_NULL_HANDLE;
++    else if (sz > 0)
++        fprintf(stdout, "psxrecomp: vulkan: loaded pipeline cache (%zu bytes)\n", sz);
++    free(buf);
++}
++
++static void vk_pipeline_cache_save_and_destroy(void) {
++    if (!s_dev || !s_vk_pcache) return;
++    if (p_vkGetPipelineCacheData) {
++        size_t sz = 0;
++        if (p_vkGetPipelineCacheData(s_dev, s_vk_pcache, &sz, NULL) == VK_SUCCESS && sz > 0 && sz < 64 * 1024 * 1024) {
++            uint8_t *buf = (uint8_t *)malloc(sz);
++            if (buf && p_vkGetPipelineCacheData(s_dev, s_vk_pcache, &sz, buf) == VK_SUCCESS) {
++                FILE *f = fopen("cache/vk_pipeline_cache.bin", "wb");
++                if (f) { fwrite(buf, 1, sz, f); fclose(f); }
++            }
++            free(buf);
++        }
++    }
++    if (p_vkDestroyPipelineCache) p_vkDestroyPipelineCache(s_dev, s_vk_pcache, NULL);
++    s_vk_pcache = VK_NULL_HANDLE;
++}
+ static VkPipelineLayout s_pl_blit;
+ static VkPipelineLayout s_pl_pack;
+ static VkPipeline       s_pipe_pack;      /* compute */
+@@ -442,6 +505,27 @@ static TexVert       *s_tmap;
+ static uint32_t       s_tcount;
+ static uint32_t       s_tbase;            /* first vertex of the open batch */
+ static int            s_tb_semi = -2, s_tb_mask = 0, s_tb_check = 0, s_tb_filter = 0;
++static VkDescriptorSet s_tb_hd_ds = VK_NULL_HANDLE;
++static int            s_tb_hd_mode = 0;
++static float          s_tb_hd_rect[4] = {0.f, 0.f, 0.f, 0.f};
++
++#define HD_VK_CACHE_MAX 128
++typedef struct {
++    uint64_t        key;
++    uint64_t        generation;
++    uint64_t        last_use;
++    VkImage         img;
++    VkDeviceMemory  mem;
++    VkImageView     view;
++    VkDescriptorSet ds;
++    uint32_t        w, h;
++} HdVkTexture;
++static HdVkTexture    s_hd_vk_cache[HD_VK_CACHE_MAX];
++static uint64_t       s_hd_vk_clock = 0;
++static VkSampler      s_hd_samp = VK_NULL_HANDLE;
++static VkImage        s_hd_dummy_img = VK_NULL_HANDLE;
++static VkDeviceMemory s_hd_dummy_mem = VK_NULL_HANDLE;
++static VkImageView    s_hd_dummy_view = VK_NULL_HANDLE;
+ static int            s_tb_twin[4] = {0,0,0,0};
+ 
+ static void flush_geometry(void);         /* commit pending untextured batch */
+@@ -638,6 +722,17 @@ static void defer_staging(VkBuffer buf, VkDeviceMemory mem) {
+ 
+ /* Drain all submitted work, then reclaim the work-CB pool and deferred staging.
+  * The single sync point for the deferred-submit model. */
++static int s_vk_fast = -1;
++static int vk_fast_enabled(void) {
++    if (s_vk_fast < 0) {
++        const char *e = getenv("PSX_VK_FAST");
++        s_vk_fast = (e && e[0] == '1') ? 1 : 0;
++        if (s_vk_fast)
++            fprintf(stdout, "psxrecomp: vulkan fast path enabled (PSX_VK_FAST=1)\n");
++    }
++    return s_vk_fast;
++}
++
+ static void vk_gpu_sync_internal(void) {
+     s_perf_cur.syncs++;
+     flush_work();
+@@ -645,10 +740,9 @@ static void vk_gpu_sync_internal(void) {
+         uint64_t wait_start = SDL_GetPerformanceCounter();
+         p_vkQueueWaitIdle(s_queue);
+         s_perf_cur.wait_us += perf_elapsed_us(wait_start);
+-        /* RELEASE_RESOURCES so the per-op command buffers allocated since the
+-         * last sync are actually freed (a plain reset only recycles them, and
+-         * begin_oneshot always allocates fresh -> unbounded growth). */
+-        p_vkResetCommandPool(s_dev, s_work_pool, VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT);
++        /* Recycle command pool memory in fast mode instead of releasing/reallocating every frame. */
++        p_vkResetCommandPool(s_dev, s_work_pool,
++                             vk_fast_enabled() ? 0 : VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT);
+         s_work_pending = 0;
+     }
+     for (int i = 0; i < s_pending_n; i++) {
+@@ -823,7 +917,19 @@ static int pick_device(void) {
+     s_phys = best; s_qfam = best_fam;
+     p_vkGetPhysicalDeviceMemoryProperties(s_phys, &s_memprops);
+     VkPhysicalDeviceProperties pr; p_vkGetPhysicalDeviceProperties(s_phys, &pr);
+-    fprintf(stdout, "psxrecomp: vulkan: device = %s\n", pr.deviceName);
++    {
++        int max_s = (int)(pr.limits.maxImageDimension2D / VRAM_W);
++        if (max_s < 1) max_s = 1;
++        if (max_s > 16) max_s = 16;
++        s_max_scale = max_s;
++        if (s_scale > s_max_scale) {
++            fprintf(stdout, "psxrecomp: vulkan: clamping internal scale %dx -> %dx (maxImageDimension2D=%u)\n",
++                    s_scale, s_max_scale, (unsigned)pr.limits.maxImageDimension2D);
++            s_scale = s_max_scale;
++        }
++    }
++    fprintf(stdout, "psxrecomp: vulkan: device = %s (maxImageDimension2D=%u, max_scale=%dx, scale=%dx)\n",
++            pr.deviceName, (unsigned)pr.limits.maxImageDimension2D, s_max_scale, s_scale);
+     return 1;
+ }
+ 
+@@ -839,6 +945,7 @@ static int create_device(void) {
+         return vk_die("vkCreateDevice failed");
+     if (!load_device_funcs()) return 0;
+     p_vkGetDeviceQueue(s_dev, s_qfam, 0, &s_queue);
++    vk_pipeline_cache_load();
+     return 1;
+ }
+ 
+@@ -857,6 +964,8 @@ static VkPresentModeKHR choose_present_mode(void) {
+     return VK_PRESENT_MODE_FIFO_KHR;  /* always supported */
+ }
+ 
++static void ovl_create_swapchain(void);
++
+ static int create_swapchain(void) {
+     VkSurfaceCapabilitiesKHR caps;
+     p_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(s_phys, s_surface, &caps);
+@@ -908,13 +1017,89 @@ static int create_swapchain(void) {
+     p_vkGetSwapchainImagesKHR(s_dev, s_swapchain, &s_sc_count, NULL);
+     if (s_sc_count > 8) s_sc_count = 8;
+     p_vkGetSwapchainImagesKHR(s_dev, s_swapchain, &s_sc_count, s_sc_images);
++    ovl_create_swapchain();
+     return 1;
+ }
+ 
+ static void pp_release_swapchain(void);
+ static void pp_destroy_all(void);
+ 
++static VkRenderPass       s_ovl_rp = VK_NULL_HANDLE;
++static VkImageView        s_ovl_views[8];
++static VkFramebuffer      s_ovl_fbs[8];
++static VkDescriptorPool   s_ovl_dpool = VK_NULL_HANDLE;
++static PsxVkOverlayDrawFn s_overlay_cb = NULL;
++static void              *s_overlay_ud = NULL;
++
++static void ovl_destroy_swapchain(void) {
++    for (uint32_t i = 0; i < 8; i++) {
++        if (s_ovl_fbs[i])   { p_vkDestroyFramebuffer(s_dev, s_ovl_fbs[i], NULL);   s_ovl_fbs[i] = VK_NULL_HANDLE; }
++        if (s_ovl_views[i]) { p_vkDestroyImageView(s_dev, s_ovl_views[i], NULL);   s_ovl_views[i] = VK_NULL_HANDLE; }
++    }
++    if (s_ovl_rp) { p_vkDestroyRenderPass(s_dev, s_ovl_rp, NULL); s_ovl_rp = VK_NULL_HANDLE; }
++}
++
++static void ovl_create_swapchain(void) {
++    ovl_destroy_swapchain();
++    if (!s_dev || s_sc_count == 0) return;
++    if (!s_ovl_dpool) {
++        VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64 };
++        VkDescriptorPoolCreateInfo pci = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
++        pci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
++        pci.maxSets = 64; pci.poolSizeCount = 1; pci.pPoolSizes = &ps;
++        p_vkCreateDescriptorPool(s_dev, &pci, NULL, &s_ovl_dpool);
++    }
++    VkAttachmentDescription att = {0};
++    att.format = s_sc_format;
++    att.samples = VK_SAMPLE_COUNT_1_BIT;
++    att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
++    att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
++    att.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
++    att.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
++    att.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++    att.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    VkAttachmentReference cref = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
++    VkSubpassDescription sub = {0};
++    sub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
++    sub.colorAttachmentCount = 1; sub.pColorAttachments = &cref;
++    VkRenderPassCreateInfo rci = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
++    rci.attachmentCount = 1; rci.pAttachments = &att;
++    rci.subpassCount = 1; rci.pSubpasses = &sub;
++    if (p_vkCreateRenderPass(s_dev, &rci, NULL, &s_ovl_rp) != VK_SUCCESS) return;
++    for (uint32_t i = 0; i < s_sc_count; i++) {
++        VkImageViewCreateInfo vci = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
++        vci.image = s_sc_images[i]; vci.viewType = VK_IMAGE_VIEW_TYPE_2D; vci.format = s_sc_format;
++        vci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++        vci.subresourceRange.levelCount = 1; vci.subresourceRange.layerCount = 1;
++        if (p_vkCreateImageView(s_dev, &vci, NULL, &s_ovl_views[i]) != VK_SUCCESS) continue;
++        VkFramebufferCreateInfo fci = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
++        fci.renderPass = s_ovl_rp; fci.attachmentCount = 1; fci.pAttachments = &s_ovl_views[i];
++        fci.width = s_sc_extent.width; fci.height = s_sc_extent.height; fci.layers = 1;
++        p_vkCreateFramebuffer(s_dev, &fci, NULL, &s_ovl_fbs[i]);
++    }
++}
++
++int vk_renderer_get_overlay_ctx(PsxVkOverlayCtx *out) {
++    if (!out || !s_ready || !s_ovl_rp || !s_ovl_dpool) return 0;
++    out->instance = (void *)s_instance;
++    out->physical_device = (void *)s_phys;
++    out->device = (void *)s_dev;
++    out->queue_family = (unsigned)s_qfam;
++    out->queue = (void *)s_queue;
++    out->render_pass = (void *)s_ovl_rp;
++    out->descriptor_pool = (void *)s_ovl_dpool;
++    out->image_count = (unsigned)(s_sc_count < 2 ? 2 : s_sc_count);
++    out->get_instance_proc_addr = (void *)p_vkGetInstanceProcAddr;
++    return 1;
++}
++
++void vk_renderer_set_overlay_cb(PsxVkOverlayDrawFn cb, void *ud) {
++    s_overlay_cb = cb;
++    s_overlay_ud = ud;
++}
++
+ static void destroy_swapchain(void) {
++    ovl_destroy_swapchain();
+     pp_release_swapchain();   /* present-pass views/framebuffers/pipeline */
+     if (s_swapchain) { p_vkDestroySwapchainKHR(s_dev, s_swapchain, NULL); s_swapchain = VK_NULL_HANDLE; }
+ }
+@@ -994,7 +1179,10 @@ typedef struct {
+     int   semipass, maskset, filter; /* 12,16,20 */
+     int   _pad[2];                   /* 24,28 -> ivec4 16-byte align */
+     int   twin[4];                   /* 32..47 */
+-} TexPush;                           /* 48 bytes */
++    int   hd_alpha_mode;             /* 48 */
++    int   _hd_pad[3];                /* 52,56,60 -> vec4 16-byte align */
++    float hd_rect[4];                /* 64..79 */
++} TexPush;                           /* 80 bytes */
+ typedef struct {
+     float shift;        /* 0 */
+     int   stp_pass;     /* 4 */
+@@ -1091,6 +1279,9 @@ static int create_render_targets(void) {
+     if (!make_image(VK_FORMAT_R8G8B8A8_UNORM, VRAM_W, VRAM_H,
+                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                     VK_IMAGE_ASPECT_COLOR_BIT, &s_up_img, &s_up_mem, &s_up_view)) return 0;
++    if (!make_image(VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
++                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
++                    VK_IMAGE_ASPECT_COLOR_BIT, &s_hd_dummy_img, &s_hd_dummy_mem, &s_hd_dummy_view)) return 0;
+ 
+     /* Clear raw mirror to 0 (park sampled) and stencil to 0 (park attachment). */
+     {
+@@ -1100,6 +1291,12 @@ static int create_render_targets(void) {
+         VkImageSubresourceRange crng = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+         p_vkCmdClearColorImage(cb, s_raw_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &crng);
+         img_to(cb, s_raw_img, &s_raw_layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++        {
++            VkImageLayout dl = VK_IMAGE_LAYOUT_UNDEFINED;
++            img_to(cb, s_hd_dummy_img, &dl, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++            p_vkCmdClearColorImage(cb, s_hd_dummy_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &crng);
++            img_to(cb, s_hd_dummy_img, &dl, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++        }
+ 
+         VkImageMemoryBarrier db = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+         db.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; db.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+@@ -1159,14 +1356,20 @@ static int create_render_targets(void) {
+     sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+     sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+     if (p_vkCreateSampler(s_dev, &sci, NULL, &s_samp) != VK_SUCCESS) return vk_die("sampler failed");
++    sci.magFilter = sci.minFilter = VK_FILTER_LINEAR;
++    if (p_vkCreateSampler(s_dev, &sci, NULL, &s_hd_samp) != VK_SUCCESS) return vk_die("hd sampler failed");
+ 
+     /* Descriptor set layouts. */
+     {
++        VkDescriptorSetLayoutBinding tb[2] = {
++            { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
++            { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };
+         VkDescriptorSetLayoutBinding b = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                                            VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
+         VkDescriptorSetLayoutCreateInfo ci = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+-        ci.bindingCount = 1; ci.pBindings = &b;
++        ci.bindingCount = 2; ci.pBindings = tb;
+         if (p_vkCreateDescriptorSetLayout(s_dev, &ci, NULL, &s_dsl_tex) != VK_SUCCESS) return vk_die("dsl tex");
++        ci.bindingCount = 1; ci.pBindings = &b;
+         if (p_vkCreateDescriptorSetLayout(s_dev, &ci, NULL, &s_dsl_blit) != VK_SUCCESS) return vk_die("dsl blit");
+         VkDescriptorSetLayoutBinding pb[2] = {
+             { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL },
+@@ -1175,13 +1378,13 @@ static int create_render_targets(void) {
+         if (p_vkCreateDescriptorSetLayout(s_dev, &ci, NULL, &s_dsl_pack) != VK_SUCCESS) return vk_die("dsl pack");
+     }
+ 
+-    /* Descriptor pool + sets: ds_tex (1) + ds_pack (1) + blit ring (BLIT_DESC_RING). */
++    /* Descriptor pool + sets: ds_tex (1) + ds_pack (1) + blit ring (BLIT_DESC_RING) + HD cache. */
+     {
+         VkDescriptorPoolSize sizes[2] = {
+-            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, BLIT_DESC_RING + 2 },
++            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, BLIT_DESC_RING + 3 + HD_VK_CACHE_MAX * 2 },
+             { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,          1 } };
+         VkDescriptorPoolCreateInfo pci = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+-        pci.maxSets = BLIT_DESC_RING + 2; pci.poolSizeCount = 2; pci.pPoolSizes = sizes;
++        pci.maxSets = BLIT_DESC_RING + 2 + HD_VK_CACHE_MAX; pci.poolSizeCount = 2; pci.pPoolSizes = sizes;
+         if (p_vkCreateDescriptorPool(s_dev, &pci, NULL, &s_dpool) != VK_SUCCESS) return vk_die("desc pool");
+         VkDescriptorSetLayout layouts[2] = { s_dsl_tex, s_dsl_pack };
+         VkDescriptorSet *sets[2] = { &s_ds_tex, &s_ds_pack };
+@@ -1195,18 +1398,21 @@ static int create_render_targets(void) {
+             ai.descriptorPool = s_dpool; ai.descriptorSetCount = 1; ai.pSetLayouts = &s_dsl_blit;
+             if (p_vkAllocateDescriptorSets(s_dev, &ai, &s_ds_blit_ring[i]) != VK_SUCCESS) return vk_die("blit set alloc");
+         }
+-        /* ds_tex: raw mirror sampled. ds_pack: hr sampled + raw storage. */
++        /* ds_tex: raw mirror + dummy HD texture. ds_pack: hr sampled + raw storage. */
+         VkDescriptorImageInfo raw_smp = { s_samp, s_raw_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
++        VkDescriptorImageInfo hd_smp  = { s_hd_samp, s_hd_dummy_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+         VkDescriptorImageInfo hr_smp  = { s_samp, s_vram_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+         VkDescriptorImageInfo raw_st  = { VK_NULL_HANDLE, s_raw_view, VK_IMAGE_LAYOUT_GENERAL };
+-        VkWriteDescriptorSet w[3] = {0};
++        VkWriteDescriptorSet w[4] = {0};
+         w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = s_ds_tex; w[0].dstBinding = 0;
+         w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[0].pImageInfo = &raw_smp;
+-        w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = s_ds_pack; w[1].dstBinding = 0;
+-        w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[1].pImageInfo = &hr_smp;
+-        w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[2].dstSet = s_ds_pack; w[2].dstBinding = 1;
+-        w[2].descriptorCount = 1; w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; w[2].pImageInfo = &raw_st;
+-        p_vkUpdateDescriptorSets(s_dev, 3, w, 0, NULL);
++        w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = s_ds_tex; w[1].dstBinding = 1;
++        w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[1].pImageInfo = &hd_smp;
++        w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[2].dstSet = s_ds_pack; w[2].dstBinding = 0;
++        w[2].descriptorCount = 1; w[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[2].pImageInfo = &hr_smp;
++        w[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[3].dstSet = s_ds_pack; w[3].dstBinding = 1;
++        w[3].descriptorCount = 1; w[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; w[3].pImageInfo = &raw_st;
++        p_vkUpdateDescriptorSets(s_dev, 4, w, 0, NULL);
+     }
+ 
+     /* Pipeline layouts. */
+@@ -1243,7 +1449,7 @@ static int create_render_targets(void) {
+         ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+         ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; ci.stage.module = cm; ci.stage.pName = "main";
+         ci.layout = s_pl_pack;
+-        VkResult r = p_vkCreateComputePipelines(s_dev, VK_NULL_HANDLE, 1, &ci, NULL, &s_pipe_pack);
++        VkResult r = p_vkCreateComputePipelines(s_dev, s_vk_pcache, 1, &ci, NULL, &s_pipe_pack);
+         p_vkDestroyShaderModule(s_dev, cm, NULL);
+         if (r != VK_SUCCESS) return vk_die("pack pipeline failed");
+     }
+@@ -1376,7 +1582,7 @@ static VkPipeline get_pipeline(int prog, int topo, int blend, int stencil, int c
+     pi.pMultisampleState = &ms; pi.pDepthStencilState = &dss; pi.pColorBlendState = &cb;
+     pi.pDynamicState = &dy; pi.layout = layout; pi.renderPass = s_rpass;
+     VkPipeline p = VK_NULL_HANDLE;
+-    if (p_vkCreateGraphicsPipelines(s_dev, VK_NULL_HANDLE, 1, &pi, NULL, &p) != VK_SUCCESS) {
++    if (p_vkCreateGraphicsPipelines(s_dev, s_vk_pcache, 1, &pi, NULL, &p) != VK_SUCCESS) {
+         vk_die("graphics pipeline create failed"); return VK_NULL_HANDLE;
+     }
+     s_pipe_cache[key] = p;
+@@ -1445,6 +1651,7 @@ int vk_renderer_init_context(SDL_Window *win) {
+ static void cpres_cache_free(void);   /* fwd: CPU-present resource cache */
+ static void osd_staging_free(void);
+ void vk_renderer_shutdown(void) {
++    vk_renderer_render_thread_stop();
+     if (!s_dev) return;
+     p_vkDeviceWaitIdle(s_dev);
+     pp_destroy_all();
+@@ -1466,6 +1673,7 @@ void vk_renderer_shutdown(void) {
+     if (s_mod_blit_v)  p_vkDestroyShaderModule(s_dev, s_mod_blit_v, NULL);
+     if (s_mod_blit_f)  p_vkDestroyShaderModule(s_dev, s_mod_blit_f, NULL);
+     if (s_pl_geo)  p_vkDestroyPipelineLayout(s_dev, s_pl_geo, NULL);
++    vk_pipeline_cache_save_and_destroy();
+     if (s_pl_tex)  p_vkDestroyPipelineLayout(s_dev, s_pl_tex, NULL);
+     if (s_pl_blit) p_vkDestroyPipelineLayout(s_dev, s_pl_blit, NULL);
+     if (s_pl_pack) p_vkDestroyPipelineLayout(s_dev, s_pl_pack, NULL);
+@@ -1663,11 +1871,27 @@ static void submit_present(VkCommandBuffer cb, uint32_t img_idx, uint32_t fr);
+ static void finish_present(VkCommandBuffer cb, VkImage sc,
+                            uint32_t img_idx, uint32_t fr) {
+     vk_osd_blit(cb, sc);
+-    img_barrier(cb, sc, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+-                VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+-                VK_ACCESS_TRANSFER_WRITE_BIT, 0,
+-                VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
++    if (s_overlay_cb && s_ovl_rp && img_idx < s_sc_count && s_ovl_fbs[img_idx]) {
++        img_barrier(cb, sc, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
++                    VK_ACCESS_TRANSFER_WRITE_BIT,
++                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++                    VK_PIPELINE_STAGE_TRANSFER_BIT,
++                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
++        VkRenderPassBeginInfo rbi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
++        rbi.renderPass = s_ovl_rp;
++        rbi.framebuffer = s_ovl_fbs[img_idx];
++        rbi.renderArea.extent = s_sc_extent;
++        p_vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
++        s_overlay_cb((void *)cb, (int)s_sc_extent.width, (int)s_sc_extent.height, s_overlay_ud);
++        p_vkCmdEndRenderPass(cb);
++    } else {
++        img_barrier(cb, sc, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
++                    VK_ACCESS_TRANSFER_WRITE_BIT, 0,
++                    VK_PIPELINE_STAGE_TRANSFER_BIT,
++                    VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
++    }
+     submit_present(cb, img_idx, fr);
+ }
+ 
+@@ -1855,7 +2079,7 @@ static int pp_init_swapchain_objects(void) {
+     ci.pViewportState = &vp; ci.pRasterizationState = &rs;
+     ci.pMultisampleState = &ms; ci.pColorBlendState = &cb; ci.pDynamicState = &dy;
+     ci.layout = s_pp_pl; ci.renderPass = s_pp_rp;
+-    return p_vkCreateGraphicsPipelines(s_dev, VK_NULL_HANDLE, 1, &ci, NULL, &s_pp_pipe) == VK_SUCCESS;
++    return p_vkCreateGraphicsPipelines(s_dev, s_vk_pcache, 1, &ci, NULL, &s_pp_pipe) == VK_SUCCESS;
+ }
+ 
+ /* Framebuffer for swapchain image idx, created on first use. */
+@@ -2615,7 +2839,14 @@ static void ensure_cpu(void) {
+  * backend's init calls sw_renderer_init). When Vulkan is active the SW mirror
+  * is just the CPU readback target. */
+ static void vkb_init(uint16_t *vram) { s_vram = vram; s_cpu_dirty = 0; sw_renderer_init(vram); }
+-static void vkb_set_scale(int scale) { if (scale >= 1 && scale <= 4) s_scale = scale; }
++static void vkb_set_scale(int scale) {
++    if (scale < 1) return;
++    if (scale > s_max_scale) {
++        fprintf(stdout, "psxrecomp: vulkan: clamping internal scale %dx -> %dx\n", scale, s_max_scale);
++        scale = s_max_scale;
++    }
++    s_scale = scale;
++}
+ static int  vkb_scale(void) { return s_scale; }
+ static void vkb_set_texture_filter(int b) { s_texfilter = b ? 1 : 0; }
+ static int  vkb_texture_filter(void) { return s_texfilter; }
+@@ -3138,6 +3369,99 @@ static void vkb_draw_shaded_line(int x0,int y0,uint16_t c0,int x1,int y1,uint16_
+  * semi-transparent texels with PS1 blending). Per-prim texture state rode in the
+  * vertex; the batch keys (semi/mask/twin/filter) drive the push constants and
+  * pipeline. The raw mirror was made coherent at append time (flush_pack_if_sampling). */
++static VkDescriptorSet hd_vk_upload_or_get(const GpuHdTextureImage *image) {
++    if (!image || !s_ready || image->width == 0 || image->height == 0) return VK_NULL_HANDLE;
++    int free_slot = -1, oldest = 0;
++    for (int i = 0; i < HD_VK_CACHE_MAX; i++) {
++        if (s_hd_vk_cache[i].img != VK_NULL_HANDLE) {
++            if (s_hd_vk_cache[i].key == image->cache_key &&
++                s_hd_vk_cache[i].generation == image->generation) {
++                s_hd_vk_cache[i].last_use = ++s_hd_vk_clock;
++                return s_hd_vk_cache[i].ds;
++            }
++            if (s_hd_vk_cache[i].last_use < s_hd_vk_cache[oldest].last_use) oldest = i;
++        } else if (free_slot < 0) {
++            free_slot = i;
++        }
++    }
++    if (!image->rgba) return VK_NULL_HANDLE;
++    if (free_slot < 0) {
++        flush_tex_batch(); flush_geometry(); gpu_sync();
++        HdVkTexture *v = &s_hd_vk_cache[oldest];
++        if (v->view) p_vkDestroyImageView(s_dev, v->view, NULL);
++        if (v->img)  p_vkDestroyImage(s_dev, v->img, NULL);
++        if (v->mem)  p_vkFreeMemory(s_dev, v->mem, NULL);
++        v->img = VK_NULL_HANDLE; v->mem = VK_NULL_HANDLE; v->view = VK_NULL_HANDLE;
++        v->key = 0; v->generation = 0;
++        gpu_hd_textures_note_gl_cache(1);
++        free_slot = oldest;
++    }
++    HdVkTexture *e = &s_hd_vk_cache[free_slot];
++    if (!make_image(VK_FORMAT_R8G8B8A8_UNORM, image->width, image->height,
++                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
++                    VK_IMAGE_ASPECT_COLOR_BIT, &e->img, &e->mem, &e->view)) {
++        return VK_NULL_HANDLE;
++    }
++    VkDeviceSize bytes = (VkDeviceSize)image->width * (VkDeviceSize)image->height * 4u;
++    VkBuffer sbuf = VK_NULL_HANDLE; VkDeviceMemory smem = VK_NULL_HANDLE; void *smap = NULL;
++    if (!create_buffer_mapped(bytes, &sbuf, &smem, &smap)) {
++        p_vkDestroyImageView(s_dev, e->view, NULL);
++        p_vkDestroyImage(s_dev, e->img, NULL);
++        p_vkFreeMemory(s_dev, e->mem, NULL);
++        e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->view = VK_NULL_HANDLE;
++        return VK_NULL_HANDLE;
++    }
++    if (image->stride == image->width * 4u || image->stride == 0) {
++        memcpy(smap, image->rgba, (size_t)bytes);
++    } else {
++        for (uint32_t row = 0; row < image->height; row++) {
++            memcpy((uint8_t *)smap + (size_t)row * image->width * 4u,
++                   image->rgba + (size_t)row * image->stride,
++                   (size_t)image->width * 4u);
++        }
++    }
++    flush_tex_batch(); flush_geometry();
++    VkCommandBuffer cb = begin_oneshot();
++    VkImageLayout lay = VK_IMAGE_LAYOUT_UNDEFINED;
++    img_to(cb, e->img, &lay, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++    VkBufferImageCopy reg = {0};
++    reg.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++    reg.imageSubresource.layerCount = 1;
++    reg.imageExtent.width = image->width;
++    reg.imageExtent.height = image->height;
++    reg.imageExtent.depth = 1;
++    p_vkCmdCopyBufferToImage(cb, sbuf, e->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
++    img_to(cb, e->img, &lay, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++    end_oneshot(cb);
++    defer_staging(sbuf, smem);
++
++    if (e->ds == VK_NULL_HANDLE) {
++        VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
++        ai.descriptorPool = s_dpool; ai.descriptorSetCount = 1; ai.pSetLayouts = &s_dsl_tex;
++        if (p_vkAllocateDescriptorSets(s_dev, &ai, &e->ds) != VK_SUCCESS) {
++            p_vkDestroyImageView(s_dev, e->view, NULL);
++            p_vkDestroyImage(s_dev, e->img, NULL);
++            p_vkFreeMemory(s_dev, e->mem, NULL);
++            e->img = VK_NULL_HANDLE; e->mem = VK_NULL_HANDLE; e->view = VK_NULL_HANDLE;
++            return VK_NULL_HANDLE;
++        }
++    }
++    VkDescriptorImageInfo raw_smp = { s_samp, s_raw_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
++    VkDescriptorImageInfo hd_smp  = { s_hd_samp, e->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
++    VkWriteDescriptorSet w[2] = {0};
++    w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = e->ds; w[0].dstBinding = 0;
++    w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[0].pImageInfo = &raw_smp;
++    w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = e->ds; w[1].dstBinding = 1;
++    w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[1].pImageInfo = &hd_smp;
++    p_vkUpdateDescriptorSets(s_dev, 2, w, 0, NULL);
++
++    e->key = image->cache_key; e->generation = image->generation;
++    e->w = image->width; e->h = image->height;
++    e->last_use = ++s_hd_vk_clock;
++    gpu_hd_textures_note_gl_cache(0);
++    return e->ds;
++}
++
+ static void flush_tex_batch(void) {
+     if (s_tcount == 0 || !s_ready) return;
+     s_perf_cur.tex_flushes++;
+@@ -3149,13 +3473,17 @@ static void flush_tex_batch(void) {
+     vram_to(cb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+     begin_geo_pass(cb);
+     set_vp_scissor(cb);
+-    p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s_pl_tex, 0, 1, &s_ds_tex, 0, NULL);
++    VkDescriptorSet ds_bind = s_tb_hd_ds ? s_tb_hd_ds : s_ds_tex;
++    p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s_pl_tex, 0, 1, &ds_bind, 0, NULL);
+     VkDeviceSize off = 0;
+     p_vkCmdBindVertexBuffers(cb, 0, 1, &s_tbuf, &off);
+     TexPush tp = {0};
+     tp.shift = px_shift(); tp.xoff = 0.0f; tp.xhalf = 512.0f;
+     tp.maskset = s_tb_mask; tp.filter = s_tb_filter;
+     tp.twin[0] = s_tb_twin[0]; tp.twin[1] = s_tb_twin[1]; tp.twin[2] = s_tb_twin[2]; tp.twin[3] = s_tb_twin[3];
++    tp.hd_alpha_mode = s_tb_hd_mode;
++    tp.hd_rect[0] = s_tb_hd_rect[0]; tp.hd_rect[1] = s_tb_hd_rect[1];
++    tp.hd_rect[2] = s_tb_hd_rect[2]; tp.hd_rect[3] = s_tb_hd_rect[3];
+     if (semi < 0) {
+         /* OPAQUE batch: the STP bit does not gate COLOUR (every texel is
+          * opaque), so colour draws in ONE ordered pass over all texels —
+@@ -3250,6 +3578,27 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+     flush_pack_if_sampling(base_x, base_y, depth, clut_x, clut_y);
+ 
+     int twx = s_tw_mask_x, twy = s_tw_mask_y, tox = s_tw_off_x, toy = s_tw_off_y;
++    VkDescriptorSet hd_ds = VK_NULL_HANDLE;
++    int hd_mode = 0;
++    float hd_rect[4] = {0.f, 0.f, 0.f, 0.f};
++    if (gpu_hd_textures_replacements_enabled()) {
++        uint32_t twin_packed = (uint32_t)(twx & 31) | ((uint32_t)(twy & 31) << 5) |
++                               ((uint32_t)(tox & 31) << 10) | ((uint32_t)(toy & 31) << 15);
++        GpuHdTextureImage hd_img = {0};
++        if (gpu_hd_textures_acquire_gl_draw(texpage, clut_x, clut_y, lim, twin_packed, semi >= 0, &hd_img)) {
++            VkDescriptorSet ds = hd_vk_upload_or_get(&hd_img);
++            if (ds != VK_NULL_HANDLE && hd_img.source_width > 0 && hd_img.source_height > 0) {
++                hd_ds = ds;
++                hd_mode = hd_img.alpha_mode;
++                hd_rect[0] = (float)hd_img.origin_u;
++                hd_rect[1] = (float)hd_img.origin_v;
++                hd_rect[2] = 1.0f / (float)hd_img.source_width;
++                hd_rect[3] = 1.0f / (float)hd_img.source_height;
++                gpu_hd_textures_note_applied();
++            }
++            gpu_hd_textures_release_image(&hd_img);
++        }
++    }
+     /* A semi-transparent prim must NOT coalesce with its neighbours (its two
+      * STP passes would straddle overlapping prims — painter's-order violation;
+      * see flush_tex_batch). It drains the open batch and draws alone; the next
+@@ -3258,7 +3607,10 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+     if (s_tcount > 0 &&
+         (isolate || semi != s_tb_semi || s_mask_set != s_tb_mask || s_mask_check != s_tb_check ||
+          s_texfilter != s_tb_filter ||
+-         twx != s_tb_twin[0] || twy != s_tb_twin[1] || tox != s_tb_twin[2] || toy != s_tb_twin[3]))
++         twx != s_tb_twin[0] || twy != s_tb_twin[1] || tox != s_tb_twin[2] || toy != s_tb_twin[3] ||
++         hd_ds != s_tb_hd_ds || hd_mode != s_tb_hd_mode ||
++         hd_rect[0] != s_tb_hd_rect[0] || hd_rect[1] != s_tb_hd_rect[1] ||
++         hd_rect[2] != s_tb_hd_rect[2] || hd_rect[3] != s_tb_hd_rect[3]))
+         flush_tex_batch();
+     if (s_tbase + s_tcount + 3 > VK_TBUF_VERTS) {
+         flush_tex_batch();
+@@ -3268,6 +3620,9 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+     if (s_tcount == 0) {
+         s_tb_semi = semi; s_tb_mask = s_mask_set; s_tb_check = s_mask_check; s_tb_filter = s_texfilter;
+         s_tb_twin[0] = twx; s_tb_twin[1] = twy; s_tb_twin[2] = tox; s_tb_twin[3] = toy;
++        s_tb_hd_ds = hd_ds; s_tb_hd_mode = hd_mode;
++        s_tb_hd_rect[0] = hd_rect[0]; s_tb_hd_rect[1] = hd_rect[1];
++        s_tb_hd_rect[2] = hd_rect[2]; s_tb_hd_rect[3] = hd_rect[3];
+     }
+     int bx0 = xs[0], bx1 = xs[0], by0 = ys[0], by1 = ys[0];
+     for (int i = 0; i < 3; i++) {
+@@ -3594,6 +3949,194 @@ static const GpuRenderBackend VK_BACKEND = {
+ /* Returned unconditionally (like gl_backend_get): the table is selected before
+  * the context exists; vk_renderer_init_context creates the device, and on
+  * failure main.cpp switches the facade back to software. */
+-const GpuRenderBackend *vk_backend_get(void) { return &VK_BACKEND; }
++/* ---- Vulkan asynchronous render thread (G3, backend-agnostic render_thread.h) ---- */
++extern void gr_refresh_backend(void);
++
++enum {
++    VKR_SET_TEXFILTER = 1, VKR_SET_SEMI, VKR_SET_MASK, VKR_SET_TWIN, VKR_SET_MOD,
++    VKR_SET_PRECISE, VKR_SET_PERSP, VKR_SET_DA, VKR_SET_DOFF,
++    VKR_FILL, VKR_COPY, VKR_TRI_FLAT, VKR_TRI_GOUR, VKR_TRI_TEX, VKR_TRI_STEX,
++    VKR_RECT_FLAT, VKR_RECT_TEX, VKR_RECT_TEXS, VKR_LINE, VKR_LINE_S,
++    VKR_VRAM_WRITE, VKR_VRAM_IN,
++    VKR_WIDE_CFG, VKR_WIDE_VIEW, VKR_WIDE_TGT, VKR_WIDE_DIS, VKR_WIDE_CLR, VKR_WIDE_CLRM,
++    VKR_PRES_VRAM, VKR_PRES_WIDE, VKR_PRES_BLANK
++};
++
++typedef struct { int a, b, c, d, e, f, g, h, i, j, k, l; uint32_t u0, u1, u2; float f0, f1, f2; } VkRtArgs;
++
++static void vk_rth_ctx(void *u, int cur) { (void)u; (void)cur; }
++
++static void vk_rth_exec(void *u, const RtCmd *cmd, const void *pl) {
++    (void)u;
++    const VkRtArgs *a = (const VkRtArgs *)pl;
++    switch (cmd->op) {
++    case VKR_SET_TEXFILTER: vkb_set_texture_filter(a->a); break;
++    case VKR_SET_SEMI:      vkb_set_semi_transparency(a->a, a->b); break;
++    case VKR_SET_MASK:      vkb_set_mask_bits(a->a, a->b); break;
++    case VKR_SET_TWIN:      vkb_set_texture_window(a->u0); break;
++    case VKR_SET_MOD:       vkb_set_color_modulation(a->a, a->b, a->c, a->d); break;
++    case VKR_SET_PRECISE:   vkb_set_precise_triangle(a->a, a->b, a->c, a->d, a->e, a->f, a->g); break;
++    case VKR_SET_PERSP:     vkb_set_perspective_triangle(a->a, a->f0, a->f1, a->f2); break;
++    case VKR_SET_DA:        vkb_set_draw_area(a->a, a->b, a->c, a->d); break;
++    case VKR_SET_DOFF:      vkb_set_draw_offset(a->a, a->b); break;
++    case VKR_FILL:          vkb_fill_rect(a->a, a->b, a->c, a->d, (uint16_t)a->u0); break;
++    case VKR_COPY:          vkb_copy_rect(a->a, a->b, a->c, a->d, a->e, a->f); break;
++    case VKR_TRI_FLAT:      vkb_draw_flat_triangle(a->a, a->b, a->c, a->d, a->e, a->f, (uint16_t)a->u0); break;
++    case VKR_TRI_GOUR:      vkb_draw_gouraud_triangle(a->a, a->b, (uint16_t)a->u0, a->c, a->d, (uint16_t)a->u1, a->e, a->f, (uint16_t)a->u2); break;
++    case VKR_TRI_TEX:       vkb_draw_textured_triangle(a->a, a->b, a->c, a->d, a->e, a->f, a->g, a->h, a->i, a->j, a->k, a->l, (uint16_t)a->u0, (uint16_t)a->u1, (uint16_t)a->u2); break;
++    case VKR_TRI_STEX:      { const uint32_t *ex = (const uint32_t *)(a + 1); vkb_draw_shaded_textured_triangle(a->a, a->b, a->c, a->d, ex[0], a->e, a->f, a->g, a->h, ex[1], a->i, a->j, a->k, a->l, ex[2], (uint16_t)a->u0, (uint16_t)a->u1, (uint16_t)a->u2, (int)ex[3]); } break;
++    case VKR_RECT_FLAT:     vkb_draw_flat_rect(a->a, a->b, a->c, a->d, (uint16_t)a->u0); break;
++    case VKR_RECT_TEX:      vkb_draw_textured_rect(a->a, a->b, a->c, a->d, a->e, a->f, (uint16_t)a->u0, (uint16_t)a->u1, (uint16_t)a->u2); break;
++    case VKR_RECT_TEXS:     vkb_draw_textured_rect_scaled(a->a, a->b, a->c, a->d, a->e, a->f, a->g, a->h, (uint16_t)a->u0, (uint16_t)a->u1, (uint16_t)a->u2); break;
++    case VKR_LINE:          vkb_draw_line(a->a, a->b, a->c, a->d, (uint16_t)a->u0); break;
++    case VKR_LINE_S:        vkb_draw_shaded_line(a->a, a->b, (uint16_t)a->u0, a->c, a->d, (uint16_t)a->u1); break;
++    case VKR_VRAM_WRITE:    vkb_vram_write(a->a, a->b, (uint16_t)a->u0); break;
++    case VKR_VRAM_IN:       vkb_vram_transfer_in(a->a, a->b, a->c, a->d, (const uint16_t *)(a + 1)); break;
++    case VKR_WIDE_CFG:      vkb_wide_configure(a->a, a->b); break;
++    case VKR_WIDE_VIEW:     vkb_wide_set_view(a->a, a->b, a->c, a->d); break;
++    case VKR_WIDE_TGT:      vkb_wide_set_target(a->a); break;
++    case VKR_WIDE_DIS:      vkb_wide_disable_target(); break;
++    case VKR_WIDE_CLR:      vkb_wide_clear(a->a, a->b, a->c, (uint16_t)a->u0); break;
++    case VKR_WIDE_CLRM:     vkb_wide_clear_margins(a->a, a->b, a->c, (uint16_t)a->u0, a->d); break;
++    case VKR_PRES_VRAM:     vk_renderer_present_vram(a->a, a->b, a->c, a->d, a->e, a->f); break;
++    case VKR_PRES_WIDE:     vk_renderer_present_wide(a->a, a->b, a->c, a->d); break;
++    case VKR_PRES_BLANK:    vk_renderer_present_blank(); break;
++    default: break;
++    }
++}
++
++static void vk_rt_push(uint16_t op, const VkRtArgs *args) {
++    VkRtArgs *p = (VkRtArgs *)rt_cmd_begin(op, 0, sizeof(VkRtArgs));
++    if (p) { *p = *args; rt_cmd_commit(); }
++}
++
++static void vkrt_set_scale(int sc) { VK_RT_SYNC(); vkb_set_scale(sc); }
++static int  vkrt_scale(void) { return vkb_scale(); }
++static void vkrt_set_tf(int b) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_texture_filter(b); return; } VkRtArgs a={b}; vk_rt_push(VKR_SET_TEXFILTER,&a); }
++static int  vkrt_tf(void) { return vkb_texture_filter(); }
++static void vkrt_set_semi(int e, int m) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_semi_transparency(e,m); return; } VkRtArgs a={e,m}; vk_rt_push(VKR_SET_SEMI,&a); }
++static void vkrt_set_mask(int s, int c) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_mask_bits(s,c); return; } VkRtArgs a={s,c}; vk_rt_push(VKR_SET_MASK,&a); }
++static void vkrt_set_twin(uint32_t r) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_texture_window(r); return; } VkRtArgs a={0}; a.u0=r; vk_rt_push(VKR_SET_TWIN,&a); }
++static void vkrt_set_mod(int r,int g,int b,int raw) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_color_modulation(r,g,b,raw); return; } VkRtArgs a={r,g,b,raw}; vk_rt_push(VKR_SET_MOD,&a); }
++static void vkrt_set_prec(int en,int32_t x0,int32_t y0,int32_t x1,int32_t y1,int32_t x2,int32_t y2) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_precise_triangle(en,x0,y0,x1,y1,x2,y2); return; } VkRtArgs a={en,x0,y0,x1,y1,x2,y2}; vk_rt_push(VKR_SET_PRECISE,&a); }
++static void vkrt_set_persp(int en,float q0,float q1,float q2) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_perspective_triangle(en,q0,q1,q2); return; } VkRtArgs a={en}; a.f0=q0; a.f1=q1; a.f2=q2; vk_rt_push(VKR_SET_PERSP,&a); }
++static void vkrt_fill(int x,int y,int w,int h,uint16_t c) { if (!VK_RT_ENQUEUE_OK()) { vkb_fill_rect(x,y,w,h,c); return; } VkRtArgs a={x,y,w,h}; a.u0=c; vk_rt_push(VKR_FILL,&a); }
++static void vkrt_copy(int sx,int sy,int dx,int dy,int w,int h) { if (!VK_RT_ENQUEUE_OK()) { vkb_copy_rect(sx,sy,dx,dy,w,h); return; } VkRtArgs a={sx,sy,dx,dy,w,h}; vk_rt_push(VKR_COPY,&a); }
++static void vkrt_tri_f(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t c) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_flat_triangle(x0,y0,x1,y1,x2,y2,c); return; } VkRtArgs a={x0,y0,x1,y1,x2,y2}; a.u0=c; vk_rt_push(VKR_TRI_FLAT,&a); }
++static void vkrt_tri_g(int x0,int y0,uint16_t c0,int x1,int y1,uint16_t c1,int x2,int y2,uint16_t c2) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_gouraud_triangle(x0,y0,c0,x1,y1,c1,x2,y2,c2); return; } VkRtArgs a={x0,y0,x1,y1,x2,y2}; a.u0=c0; a.u1=c1; a.u2=c2; vk_rt_push(VKR_TRI_GOUR,&a); }
++static void vkrt_tri_t(int x0,int y0,int u0,int v0,int x1,int y1,int u1,int v1,int x2,int y2,int u2,int v2,uint16_t cx,uint16_t cy,uint16_t tp) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_textured_triangle(x0,y0,u0,v0,x1,y1,u1,v1,x2,y2,u2,v2,cx,cy,tp); return; } VkRtArgs a={x0,y0,u0,v0,x1,y1,u1,v1,x2,y2,u2,v2,cx,cy,tp}; vk_rt_push(VKR_TRI_TEX,&a); }
++static void vkrt_tri_st(int x0,int y0,int u0,int v0,uint32_t c0,int x1,int y1,int u1,int v1,uint32_t c1,int x2,int y2,int u2,int v2,uint32_t c2,uint16_t cx,uint16_t cy,uint16_t tp,int raw) {
++    if (!VK_RT_ENQUEUE_OK()) { vkb_draw_shaded_textured_triangle(x0,y0,u0,v0,c0,x1,y1,u1,v1,c1,x2,y2,u2,v2,c2,cx,cy,tp,raw); return; }
++    void *mem = rt_cmd_begin(VKR_TRI_STEX, 0, sizeof(VkRtArgs) + 16);
++    if (!mem) { VK_RT_SYNC(); vkb_draw_shaded_textured_triangle(x0,y0,u0,v0,c0,x1,y1,u1,v1,c1,x2,y2,u2,v2,c2,cx,cy,tp,raw); return; }
++    VkRtArgs a={x0,y0,u0,v0,x1,y1,u1,v1,x2,y2,u2,v2,cx,cy,tp};
++    *(VkRtArgs *)mem = a;
++    uint32_t *ex = (uint32_t *)((VkRtArgs *)mem + 1);
++    ex[0]=c0; ex[1]=c1; ex[2]=c2; ex[3]=(uint32_t)raw;
++    rt_cmd_commit();
++}
++static void vkrt_rect_f(int x,int y,int w,int h,uint16_t c) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_flat_rect(x,y,w,h,c); return; } VkRtArgs a={x,y,w,h}; a.u0=c; vk_rt_push(VKR_RECT_FLAT,&a); }
++static void vkrt_rect_t(int x,int y,int w,int h,int u,int v,uint16_t cx,uint16_t cy,uint16_t tp) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_textured_rect(x,y,w,h,u,v,cx,cy,tp); return; } VkRtArgs a={x,y,w,h,u,v}; a.u0=cx; a.u1=cy; a.u2=tp; vk_rt_push(VKR_RECT_TEX,&a); }
++static void vkrt_rect_ts(int x,int y,int w,int h,int u0,int v0,int u1,int v1,uint16_t cx,uint16_t cy,uint16_t tp) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_textured_rect_scaled(x,y,w,h,u0,v0,u1,v1,cx,cy,tp); return; } VkRtArgs a={x,y,w,h,u0,v0,u1,v1}; a.u0=cx; a.u1=cy; a.u2=tp; vk_rt_push(VKR_RECT_TEXS,&a); }
++static void vkrt_line(int x0,int y0,int x1,int y1,uint16_t c) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_line(x0,y0,x1,y1,c); return; } VkRtArgs a={x0,y0,x1,y1}; a.u0=c; vk_rt_push(VKR_LINE,&a); }
++static void vkrt_line_s(int x0,int y0,uint16_t c0,int x1,int y1,uint16_t c1) { if (!VK_RT_ENQUEUE_OK()) { vkb_draw_shaded_line(x0,y0,c0,x1,y1,c1); return; } VkRtArgs a={x0,y0,x1,y1}; a.u0=c0; a.u1=c1; vk_rt_push(VKR_LINE_S,&a); }
++static int  vkrt_rend_d(uint32_t *o,int p,int dx,int dy,int w,int h) { VK_RT_SYNC(); return vkb_render_display(o,p,dx,dy,w,h); }
++static int  vkrt_rend_dh(uint32_t *o,int p,int dx,int dy,int w,int h) { VK_RT_SYNC(); return vkb_render_display_hires(o,p,dx,dy,w,h); }
++static void vkrt_vram_w(int x,int y,uint16_t px) { if (!VK_RT_ENQUEUE_OK()) { vkb_vram_write(x,y,px); return; } VkRtArgs a={x,y}; a.u0=px; vk_rt_push(VKR_VRAM_WRITE,&a); }
++static uint16_t vkrt_vram_r(int x,int y) { VK_RT_SYNC(); return vkb_vram_read(x,y); }
++static void vkrt_vram_in(int x,int y,int w,int h,const uint16_t *d) {
++    if (!VK_RT_ENQUEUE_OK()) { vkb_vram_transfer_in(x,y,w,h,d); return; }
++    size_t nb = (size_t)w * (size_t)h * sizeof(uint16_t);
++    void *mem = rt_cmd_begin(VKR_VRAM_IN, 0, (uint32_t)(sizeof(VkRtArgs) + nb));
++    if (!mem) { VK_RT_SYNC(); vkb_vram_transfer_in(x,y,w,h,d); return; }
++    VkRtArgs a={x,y,w,h}; *(VkRtArgs *)mem = a;
++    if (nb > 0 && d) memcpy((uint8_t *)mem + sizeof(VkRtArgs), d, nb);
++    rt_cmd_commit();
++}
++static void vkrt_vram_out(int x,int y,int w,int h,uint16_t *d) { VK_RT_SYNC(); vkb_vram_transfer_out(x,y,w,h,d); }
++static void vkrt_set_da(int x1,int y1,int x2,int y2) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_draw_area(x1,y1,x2,y2); return; } VkRtArgs a={x1,y1,x2,y2}; vk_rt_push(VKR_SET_DA,&a); }
++static void vkrt_get_da(int *x1,int *y1,int *x2,int *y2) { VK_RT_SYNC(); vkb_get_draw_area(x1,y1,x2,y2); }
++static void vkrt_set_doff(int ox,int oy) { if (!VK_RT_ENQUEUE_OK()) { vkb_set_draw_offset(ox,oy); return; } VkRtArgs a={ox,oy}; vk_rt_push(VKR_SET_DOFF,&a); }
++static void vkrt_w_cfg(int w,int o) { if (!VK_RT_ENQUEUE_OK()) { vkb_wide_configure(w,o); return; } VkRtArgs a={w,o}; vk_rt_push(VKR_WIDE_CFG,&a); }
++static void vkrt_w_view(int a0,int a1,int a2,int a3) { if (!VK_RT_ENQUEUE_OK()) { vkb_wide_set_view(a0,a1,a2,a3); return; } VkRtArgs a={a0,a1,a2,a3}; vk_rt_push(VKR_WIDE_VIEW,&a); }
++static void vkrt_w_tgt(int bx) { if (!VK_RT_ENQUEUE_OK()) { vkb_wide_set_target(bx); return; } VkRtArgs a={bx}; vk_rt_push(VKR_WIDE_TGT,&a); }
++static void vkrt_w_dis(void) { if (!VK_RT_ENQUEUE_OK()) { vkb_wide_disable_target(); return; } VkRtArgs a={0}; vk_rt_push(VKR_WIDE_DIS,&a); }
++static void vkrt_w_clr(int bx,int y,int h,uint16_t c) { if (!VK_RT_ENQUEUE_OK()) { vkb_wide_clear(bx,y,h,c); return; } VkRtArgs a={bx,y,h}; a.u0=c; vk_rt_push(VKR_WIDE_CLR,&a); }
++static void vkrt_w_clrm(int bx,int y,int h,uint16_t c,int sides) { if (!VK_RT_ENQUEUE_OK()) { vkb_wide_clear_margins(bx,y,h,c,sides); return; } VkRtArgs a={bx,y,h,sides}; a.u0=c; vk_rt_push(VKR_WIDE_CLRM,&a); }
++static int  vkrt_w_rend(uint32_t *o,int p,int bx,int dy,int dh) { VK_RT_SYNC(); return vkb_render_wide_display(o,p,bx,dy,dh); }
++
++static const GpuRenderBackend VK_RT_BACKEND = {
++    .name                          = "vulkan",
++    .init                          = vkb_init,
++    .set_scale                     = vkrt_set_scale,
++    .scale                         = vkrt_scale,
++    .set_texture_filter            = vkrt_set_tf,
++    .texture_filter                = vkrt_tf,
++    .set_semi_transparency         = vkrt_set_semi,
++    .set_mask_bits                 = vkrt_set_mask,
++    .set_texture_window            = vkrt_set_twin,
++    .set_color_modulation          = vkrt_set_mod,
++    .set_precise_triangle          = vkrt_set_prec,
++    .set_perspective_triangle      = vkrt_set_persp,
++    .fill_rect                     = vkrt_fill,
++    .copy_rect                     = vkrt_copy,
++    .draw_flat_triangle            = vkrt_tri_f,
++    .draw_gouraud_triangle         = vkrt_tri_g,
++    .draw_textured_triangle        = vkrt_tri_t,
++    .draw_shaded_textured_triangle = vkrt_tri_st,
++    .draw_flat_rect                = vkrt_rect_f,
++    .draw_textured_rect            = vkrt_rect_t,
++    .draw_textured_rect_scaled     = vkrt_rect_ts,
++    .draw_line                     = vkrt_line,
++    .draw_shaded_line              = vkrt_line_s,
++    .render_display                = vkrt_rend_d,
++    .render_display_hires          = vkrt_rend_dh,
++    .vram_write                    = vkrt_vram_w,
++    .vram_read                     = vkrt_vram_r,
++    .vram_transfer_in              = vkrt_vram_in,
++    .vram_transfer_out             = vkrt_vram_out,
++    .set_draw_area                 = vkrt_set_da,
++    .get_draw_area                 = vkrt_get_da,
++    .set_draw_offset               = vkrt_set_doff,
++    .wide_configure                = vkrt_w_cfg,
++    .wide_set_view                 = vkrt_w_view,
++    .wide_set_target               = vkrt_w_tgt,
++    .wide_disable_target           = vkrt_w_dis,
++    .wide_clear                    = vkrt_w_clr,
++    .wide_clear_margins            = vkrt_w_clrm,
++    .render_wide_display           = vkrt_w_rend,
++};
++
++int vk_renderer_render_thread_start(int max_frames) {
++    if (s_vk_rth_on) return 1;
++    if (!s_ready) return 0;
++    flush_tex_batch(); flush_geometry(); gpu_sync();
++    RtConfig cfg = {0};
++    cfg.ring_bytes = (size_t)32u << 20;
++    cfg.max_frames = max_frames < 1 ? 1 : max_frames > 8 ? 8 : max_frames;
++    cfg.exec = vk_rth_exec;
++    cfg.ctx = vk_rth_ctx;
++    s_vk_rth_on = 1;
++    if (!rt_start(&cfg)) { s_vk_rth_on = 0; return 0; }
++    gr_refresh_backend();
++    return 1;
++}
++
++void vk_renderer_render_thread_stop(void) {
++    if (!s_vk_rth_on) return;
++    rt_stop();
++    s_vk_rth_on = 0;
++    gr_refresh_backend();
++}
++
++int vk_renderer_render_thread_active(void) { return s_vk_rth_on; }
++
++void vk_renderer_render_thread_frame_boundary(void) {
++    if (!s_vk_rth_on) return;
++    if (rt_held()) rt_release();
++    rt_frame_end();
++}
++
++const GpuRenderBackend *vk_backend_get(void) { return s_vk_rth_on ? &VK_RT_BACKEND : &VK_BACKEND; }
+ 
+ #endif /* PSX_HAVE_VULKAN */
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+old mode 100644
+new mode 100755
+index 99e1ba25..fdd01d1a
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -5,6 +5,73 @@
+  * VRAM at each vblank via callback from gpu_vblank_tick().
+  */
+ 
++#ifdef _WIN32
++#include <windows.h>
++#include <dxgi.h>
++#include <thread>
++#include <cstring>
++
++extern "C" {
++__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
++__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
++}
++
++static void psx_autotune_detect_defaults(int *out_width, int *out_render_thread) {
++    unsigned int threads = std::thread::hardware_concurrency();
++    if (threads == 0) threads = 2;
++
++    MEMORYSTATUSEX mem_status = {};
++    mem_status.dwLength = sizeof(mem_status);
++    double ram_gb = 8.0;
++    if (GlobalMemoryStatusEx(&mem_status)) {
++        ram_gb = (double)mem_status.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
++    }
++
++    int max_level = 1; /* 0:1280, 1:1920, 2:2560, 3:3840 */
++    static const int kWidths[4] = { 1280, 1920, 2560, 3840 };
++
++    typedef HRESULT (WINAPI *PFN_CreateDXGIFactory1)(REFIID, void **);
++    HMODULE dxgi_mod = LoadLibraryA("dxgi.dll");
++    if (dxgi_mod) {
++        auto pCreate = reinterpret_cast<PFN_CreateDXGIFactory1>(
++            GetProcAddress(dxgi_mod, "CreateDXGIFactory1"));
++        IDXGIFactory1 *factory = nullptr;
++        if (pCreate && SUCCEEDED(pCreate(__uuidof(IDXGIFactory1), (void **)&factory)) && factory) {
++            double best_vram_gb = 0.0;
++            bool best_integrated = true;
++            IDXGIAdapter1 *adapter = nullptr;
++            for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
++                DXGI_ADAPTER_DESC1 desc = {};
++                if (SUCCEEDED(adapter->GetDesc1(&desc))) {
++                    if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
++                        double vram_gb = (double)desc.DedicatedVideoMemory / (1024.0 * 1024.0 * 1024.0);
++                        bool integrated = (desc.DedicatedVideoMemory < (512ULL * 1024ULL * 1024ULL));
++                        if (vram_gb > best_vram_gb) {
++                            best_vram_gb = vram_gb;
++                            best_integrated = integrated;
++                        }
++                    }
++                }
++                adapter->Release();
++            }
++            factory->Release();
++            if (best_integrated || best_vram_gb < 2.0) max_level = 0;
++            else if (best_vram_gb < 4.0) max_level = 1;
++            else if (best_vram_gb < 8.0) max_level = 2;
++            else max_level = 3;
++        }
++        FreeLibrary(dxgi_mod);
++    }
++
++    if (threads < 4 || ram_gb < 8.0) {
++        if (max_level > 1) max_level = 1;
++    }
++
++    if (out_width) *out_width = kWidths[max_level];
++    if (out_render_thread) *out_render_thread = (threads >= 4) ? 1 : 0;
++}
++#endif
++
+ #include "cpu_state.h"
+ #include "mod_netplay.h"
+ #include "execution_profile.h"
+@@ -59,6 +126,7 @@ extern "C" int g_psx_track_last_store;
+ extern "C" uint32_t g_guest_last_store_addr, g_guest_last_store_val;
+ #include "overlay_backend.h"
+ #include "gpu.h"
++#include "gpu_diagnostic_trace.h"
+ #include "draw_distance.h"
+ #include "mod_immediate.h"
+ #include "display_scanout.h"
+@@ -1449,7 +1517,9 @@ static bool          g_video_scale_applies = true;
+ static bool          g_video_hidpi_window = false;
+ 
+ static int video_scale_ceiling(void) {
+-    return g_video_renderer == 1 ? GL_MAX_INTERNAL_SCALE : SW_MAX_INTERNAL_SCALE;
++    return (g_video_renderer == 1 || g_video_renderer == 2)
++               ? GL_MAX_INTERNAL_SCALE
++               : SW_MAX_INTERNAL_SCALE;
+ }
+ 
+ /* Session priority: environment override, a title mod's request
+@@ -1664,6 +1734,7 @@ static void log_present_cadence(void);
+ 
+ /* FMV auto-skip detection hooks (cdrom.c / mdec.c). */
+ extern "C" int      cdrom_xa_stream_active(void);
++extern "C" int      g_cd_song_start_offset_ms;  /* cdrom.c, settings [song_sync] */
+ extern "C" uint32_t mdec_get_decode_count(void);
+ 
+ /* Debug observability: expose the RESOLVED FMV-skip + config state so the TCP
+@@ -9804,7 +9875,8 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+             /* After savestate load, always restage once even if we blanked
+              * earlier in the session — otherwise the window keeps a stale
+              * pre-load frame while vblanks (and FPS) keep advancing. */
+-            if (!s_disabled_frame_presented || s_force_present_after_load) {
++            if (!s_disabled_frame_presented || s_force_present_after_load ||
++                psx_host_hud_continuous_present()) {
+                 s_disabled_frame_presented = true;
+                 s_force_present_after_load = false;
+                 if (g_gl_active) {
+@@ -10279,9 +10351,13 @@ static void render_thread_vblank(void) {
+                 std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) on (render thread, "
+                              "from surplus only)\n");
+             }
++        } else if (g_vk_active && gr_backend() == GR_BACKEND_VULKAN &&
++                   vk_renderer_render_thread_start(g_render_thread_frames)) {
++            std::fprintf(stdout, "psxrecomp: render thread on (Vulkan, %d frame(s) in flight)\n",
++                         g_render_thread_frames);
+         } else {
+             std::fprintf(stdout, "psxrecomp: render thread requested but not started "
+-                         "(needs the OpenGL backend without netplay, frame interpolation "
++                         "(needs the OpenGL or Vulkan backend without netplay, frame interpolation "
+                          "or a 24-bit display)\n");
+             if (g_frame_generation)
+                 std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) needs the render thread; off\n");
+@@ -10293,7 +10369,10 @@ static void render_thread_vblank(void) {
+                                             ? g_host_refresh_max_hz : g_host_refresh_hz,
+                                         g_guest_frame_period_ms > 0.0
+                                             ? 1000.0 / g_guest_frame_period_ms : 0.0);
+-    gl_renderer_render_thread_frame_boundary();
++    if (g_vk_active)
++        vk_renderer_render_thread_frame_boundary();
++    else
++        gl_renderer_render_thread_frame_boundary();
+ #endif
+ }
+ 
+@@ -17162,7 +17241,7 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+         g_menu_host.default_selection = 1;
+     }
+ #endif
+-    if (!p || g_ovl_on || !g_gl_active || g_headless || (e && *e == '0')) return;
++    if (!p || g_ovl_on || (!g_gl_active && !g_vk_active) || g_headless || (e && *e == '0')) return;
+     const std::filesystem::path dir = exe_dir_from_argv(argv0);
+     g_ovl_name = title;
+     g_ovl_argv0 = argv0 ? argv0 : "";
+@@ -17171,10 +17250,18 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+     g_ovl_assets = (dir / "assets").string();
+     g_menu_host.assets_dir = g_ovl_assets.c_str();
+     mh_refresh_snapshot();
+-    if (!p->attach || !p->attach(p->ctx, sdl_window, SDL_GL_GetCurrentContext(), &g_menu_host)) return;
++    if (!p->attach || !p->attach(p->ctx, sdl_window, g_gl_active ? SDL_GL_GetCurrentContext() : nullptr, &g_menu_host)) return;
+     g_ovl = p;
+     psx_host_set_input_sink(ovl_sink, nullptr);
+-    psx_host_overlay_set_draw_cb(ovl_draw, nullptr);
++    if (g_vk_active) {
++#if defined(RECOMP_UI_HAS_VULKAN)
++        vk_renderer_set_overlay_cb([](void *cb, int w, int h, void *) {
++            recomp_ui_psx_menu_draw_vk(cb, w, h);
++        }, nullptr);
++#endif
++    } else {
++        psx_host_overlay_set_draw_cb(ovl_draw, nullptr);
++    }
+     g_ovl_on = true;
+     psx_runtime_menu_set_fallback_enabled(0);
+     std::fprintf(stdout, "psxrecomp: in-game menu ready (%s)\n", p->name ? p->name : "provider");
+@@ -17358,6 +17445,20 @@ static void host_pause_service(void) {
+ }
+ 
+ int main(int argc, char** argv) {
++    GpuDiagnosticOptions gpu_diagnostic_options = {};
++    bool gpu_diagnostic_started = false;
++    /* Validate all-or-none diagnostics before startup can write anything. No
++     * persistent settings or environment fallback for this opt-in path. */
++    for (int i = 1; i < argc; i++) {
++        int parsed = gpu_diagnostic_parse_arg(&gpu_diagnostic_options, argv[i],
++                                               i + 1 < argc ? argv[i + 1] : nullptr);
++        if (parsed < 0) { std::fprintf(stderr,"invalid GPU diagnostic argument\n"); return 2; }
++        if (parsed) ++i;
++    }
++    if (!gpu_diagnostic_options_valid(&gpu_diagnostic_options)) {
++        std::fprintf(stderr,"GPU diagnostics require file and all three finite budgets\n");
++        return 2;
++    }
+     g_main_argc = argc;
+     g_main_argv = argv;
+     const int regional_result = PSXRecompV4::regional::startup(argc, argv);
+@@ -17510,6 +17611,8 @@ int main(int argc, char** argv) {
+             bios_path = consume_path_arg(i);
+             bios_from_cli = true;
+             bios_explicit = true;
++        } else if (std::strncmp(argv[i], "--gpu-trace", 11) == 0) {
++            ++i; /* Already strictly parsed before startup; don't reinterpret values. */
+         } else if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
+             game_config_path = consume_path_arg(i);
+         } else if (std::strcmp(argv[i], "--disc") == 0 && i + 1 < argc) {
+@@ -18468,6 +18571,14 @@ int main(int argc, char** argv) {
+             g_lnch_lobby_url = us.netplay_lobby_url;
+ #endif
+         if (us.has_window_width)   g_video_win_w     = us.window_width;
++#ifdef _WIN32
++        else {
++            int auto_w = g_video_win_w;
++            psx_autotune_detect_defaults(&auto_w, nullptr);
++            g_video_win_w = auto_w;
++            std::fprintf(stdout, "psxrecomp: autotune default window_width=%d\n", g_video_win_w);
++        }
++#endif
+         /* Internal resolution (and supersampling, dynamic resolution), screen
+          * model, scanlines, filtering, the high-quality SPU, rewind and the
+          * PGXP corrections are not settings.toml keys any more: the built-in
+@@ -18487,6 +18598,8 @@ int main(int argc, char** argv) {
+                                       "(must be a number > 0 and <= 8)\n", fov_env);
+         }
+         if (us.has_auto_skip_fmv)  g_auto_skip_fmv   = us.auto_skip_fmv ? 1 : 0;
++        if (us.has_song_start_offset_ms) g_cd_song_start_offset_ms = us.song_start_offset_ms;
++        for (const auto& so : us.song_offsets_ms) cdrom_set_song_offset(so.first.c_str(), so.second);
+         /* turbo_loads is deliberately NOT restored from settings.toml. It is a
+          * write-only latch: the launcher stopped drawing a Turbo loads row when
+          * load acceleration moved to the Mods catalog, so a persisted `true`
+@@ -18597,6 +18710,14 @@ int main(int argc, char** argv) {
+         apply_offline_pad_count(game_players, multitap_enabled);
+         if (us.has_low_latency_input) g_low_latency_input = us.low_latency_input ? 1 : 0;
+         if (us.has_render_thread)     g_render_thread     = us.render_thread ? 1 : 0;
++#ifdef _WIN32
++        else {
++            int auto_rt = g_render_thread;
++            psx_autotune_detect_defaults(nullptr, &auto_rt);
++            g_render_thread = auto_rt;
++            std::fprintf(stdout, "psxrecomp: autotune default render_thread=%d\n", g_render_thread);
++        }
++#endif
+         if (us.has_present_thread)    g_present_thread    = us.present_thread ? 1 : 0;
+         if (us.has_frame_generation)  g_frame_generation  = us.frame_generation ? 1 : 0;
+         if (us.has_vsync)             g_video_vsync       = us.vsync;
+@@ -20284,6 +20405,17 @@ session_reboot:
+                      g_headless && g_video_renderer != 0 ? " (headless)" : "");
+     }
+     gpu_init();
++    if (gpu_diagnostic_options.seen && !gpu_diagnostic_started) {
++        gpu_diagnostic_started = true;
++        /* Register BEFORE opening: on registration failure there must be no
++         * early successful footer followed by unobserved gameplay. */
++        if (std::atexit([] { (void)gpu_diagnostic_stop(); }) != 0) {
++            std::fprintf(stderr,"GPU_DIAG_START no shutdown handler; no trace opened\n");
++        } else if (!gpu_diagnostic_start(gpu_diagnostic_options.path, gpu_diagnostic_options.events,
++                                  gpu_diagnostic_options.bytes, gpu_diagnostic_options.frames)) {
++            std::fprintf(stderr,"GPU_DIAG_START failed; diagnostic evidence invalid\n");
++        }
++    }
+     /* This session's internal resolution: the title's baseline and the
+      * Internal Resolution mod's request from start_mod_session's activation
+      * (first boot and rematch alike); the env overrides below still win. */
+@@ -20331,12 +20463,14 @@ session_reboot:
+                           "(native, 720p, 1080p, 1440p, 4k, 5k, 8k, display, or lines)\n", e);
+     }
+     {
+-        /* Per-backend ceiling. OpenGL allocates its hr surface at context init
+-         * and clamps there to the driver's texture limits and a memory budget
+-         * (gl_scale_limits.h), so only its compile-time bound applies here.
+-         * Software keeps a CPU mirror of 1 MiB*S^2 and Vulkan accepts 1..4. */
+-        const int ceiling = (g_video_renderer == 1) ? GL_MAX_INTERNAL_SCALE
+-                                                    : SW_MAX_INTERNAL_SCALE;
++        /* Per-backend ceiling. OpenGL and Vulkan allocate their hr surface at
++         * context init and clamp there to the driver's texture limits
++         * (gl_scale_limits.h / VkPhysicalDeviceLimits.maxImageDimension2D), so
++         * only their compile-time bound applies here. Software keeps a CPU
++         * mirror of 1 MiB*S^2. */
++        const int ceiling = (g_video_renderer == 1 || g_video_renderer == 2)
++                                ? GL_MAX_INTERNAL_SCALE
++                                : SW_MAX_INTERNAL_SCALE;
+         if (g_video_scale > ceiling) {
+             std::fprintf(stdout, "psxrecomp: supersampling %dx clamped to %dx "
+                          "(%s maximum)\n", g_video_scale, ceiling,
