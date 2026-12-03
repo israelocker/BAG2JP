@@ -1,0 +1,80 @@
+diff --git a/runtime/src/frame_pacing.c b/runtime/src/frame_pacing.c
+index be30e5af..eb4d15b7 100644
+--- a/runtime/src/frame_pacing.c
++++ b/runtime/src/frame_pacing.c
+@@ -9,6 +9,14 @@
+ #ifndef FRAME_PACING_PURE_ONLY
+ #include "psx_sdl.h"
+ #include "host_time.h"
++#include <stdio.h>
++#include <stdlib.h>
++#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
++#include <immintrin.h>
++#define PSX_CPU_RELAX() _mm_pause()
++#else
++#define PSX_CPU_RELAX() ((void)0)
++#endif
+ #endif
+ 
+ uint32_t frame_pacing_sleep_ms(uint64_t now, uint64_t deadline,
+@@ -62,15 +70,52 @@ void frame_pacer_wait(FramePacer *p, double period_ms) {
+         return;
+     }
+ 
+-    for (;;) {
+-        now = SDL_GetPerformanceCounter();     /* ONE read per iteration */
+-        uint32_t ms = frame_pacing_sleep_ms(now, p->next_deadline, freq, period);
+-        if (ms == 0) break;
+-        /* Waitable timer on Win32; usleep on Unix — not coarse Sleep/SDL_Delay. */
+-        psx_host_sleep_ms(ms);
++    static int s_adaptive = -1;
++    static uint32_t s_spin_margin_us = 600u;
++    if (s_adaptive < 0) {
++        const char *e = getenv("PSX_PACER_ADAPTIVE");
++        s_adaptive = (e && e[0] == '1') ? 1 : 0;
++        if (s_adaptive)
++            fprintf(stdout, "psxrecomp: adaptive frame pacer enabled (PSX_PACER_ADAPTIVE=1)\n");
+     }
+-    while (SDL_GetPerformanceCounter() < p->next_deadline) {
+-        /* final sub-ms spin */
++
++    if (s_adaptive) {
++        for (;;) {
++            now = SDL_GetPerformanceCounter();
++            if (now >= p->next_deadline) break;
++            uint64_t rem = p->next_deadline - now;
++            if (rem > period) rem = period;
++            uint64_t rem_us = (freq > 0) ? ((rem * 1000000u) / freq) : 0u;
++            if (rem_us <= (uint64_t)s_spin_margin_us + 200u) break;
++            uint32_t sleep_us = (uint32_t)(rem_us - s_spin_margin_us);
++            if (sleep_us > 15000u) sleep_us = 15000u;
++            uint64_t t0 = now;
++            psx_host_sleep_micros(sleep_us);
++            uint64_t t1 = SDL_GetPerformanceCounter();
++            uint64_t actual_us = (freq > 0 && t1 > t0) ? (((t1 - t0) * 1000000u) / freq) : sleep_us;
++            uint32_t overshoot = (actual_us > sleep_us) ? (uint32_t)(actual_us - sleep_us) : 0u;
++            uint32_t target_margin = overshoot + 150u;
++            if (target_margin < 250u) target_margin = 250u;
++            if (target_margin > 1200u) target_margin = 1200u;
++            if (target_margin > s_spin_margin_us)
++                s_spin_margin_us = target_margin;
++            else
++                s_spin_margin_us = (s_spin_margin_us * 31u + target_margin) / 32u;
++        }
++        while (SDL_GetPerformanceCounter() < p->next_deadline) {
++            for (int k = 0; k < 8; k++) PSX_CPU_RELAX();
++        }
++    } else {
++        for (;;) {
++            now = SDL_GetPerformanceCounter();     /* ONE read per iteration */
++            uint32_t ms = frame_pacing_sleep_ms(now, p->next_deadline, freq, period);
++            if (ms == 0) break;
++            /* Waitable timer on Win32; usleep on Unix — not coarse Sleep/SDL_Delay. */
++            psx_host_sleep_ms(ms);
++        }
++        while (SDL_GetPerformanceCounter() < p->next_deadline) {
++            /* final sub-ms spin */
++        }
+     }
+     p->next_deadline += period;
+ }

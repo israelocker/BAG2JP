@@ -1,0 +1,483 @@
+diff --git a/runtime/src/gpu_gl_renderer.c b/runtime/src/gpu_gl_renderer.c
+index 44223c83..ef0f96b6 100644
+--- a/runtime/src/gpu_gl_renderer.c
++++ b/runtime/src/gpu_gl_renderer.c
+@@ -329,10 +329,24 @@ static PFN_glBindFramebuffer p_glBindFramebuffer_raw;
+ static int    s_pt_on = 0;               /* redirect active (present thread running) */
+ static volatile int s_pt_interval_gen = 0; /* bumped per swap-interval change */
+ static GLuint pt_target_fbo(void);
++static int s_fbc_on = -1;
++static __thread GLuint s_fbc_draw = 0xFFFFFFFFu, s_fbc_read = 0xFFFFFFFFu;
++static void fbc_reset(void) { s_fbc_draw = s_fbc_read = 0xFFFFFFFFu; }
+ static void APIENTRY gl_bind_fb_redirect(GLenum target, GLuint fb) {
+     if (fb == 0 && s_pt_on) fb = pt_target_fbo();
++    if (s_fbc_on > 0) {
++        if (target == 0x8CA9) { if (s_fbc_draw == fb) return; s_fbc_draw = fb; }
++        else if (target == 0x8CA8) { if (s_fbc_read == fb) return; s_fbc_read = fb; }
++        else { if (s_fbc_draw == fb && s_fbc_read == fb) return; s_fbc_draw = s_fbc_read = fb; }
++    }
+     p_glBindFramebuffer_raw(target, fb);
+ }
++static PFN_glDeleteFramebuffers p_glDeleteFramebuffers_raw;
++static void APIENTRY gl_delete_fb_redirect(GLsizei n, const GLuint *fbs) {
++    fbc_reset();
++    p_glDeleteFramebuffers_raw(n, fbs);
++}
++static int fbc_make_current(SDL_Window *w, SDL_GLContext c) { fbc_reset(); return SDL_GL_MakeCurrent(w, c); }
+ 
+ static int load_modern_gl(void) {
+     int ok = 1;
+@@ -392,6 +406,12 @@ static int load_modern_gl(void) {
+         p_glBindFramebuffer_raw = p_glBindFramebuffer;
+         p_glBindFramebuffer = gl_bind_fb_redirect;
+     }
++    if (s_fbc_on < 0) { const char *e = getenv("PSX_FB_CACHE"); s_fbc_on = (!e || e[0] != '0'); }
++    if (s_fbc_on > 0 && p_glDeleteFramebuffers && p_glDeleteFramebuffers != gl_delete_fb_redirect) {
++        p_glDeleteFramebuffers_raw = p_glDeleteFramebuffers;
++        p_glDeleteFramebuffers = gl_delete_fb_redirect;
++        fprintf(stderr, "[fb-cache] on\n");
++    }
+ #undef LOAD
+     return ok;
+ }
+@@ -615,6 +635,12 @@ static GLuint        s_present_tex = 0;    /* CPU-readout present path (24bpp) *
+ static int           s_present_w = 0, s_present_h = 0;
+ static GLuint        s_osd_tex = 0;
+ static int           s_osd_tw = 0, s_osd_th = 0;
++/* Host movie layer (gl_renderer_draw_host_movie): its own texture so a
++ * full-size movie frame never fights the OSD texture's size. */
++static GLuint        s_movie_tex = 0;
++static GLuint        s_overlay_tex = 0;   /* BAG2JP host overlay layer */
++static int           s_overlay_tw = 0, s_overlay_th = 0;
++static int           s_movie_tw = 0, s_movie_th = 0;
+ static GLuint        s_present_prog = 0, s_present_vao = 0;
+ static GLuint        s_xr_color_prog = 0, s_xr_native_tex = 0;
+ static GLuint s_xr_surface_program,s_xr_surface_vao,s_xr_surface_vbo,s_xr_surface_tex[2];
+@@ -1441,6 +1467,7 @@ static void pres_record(int path, int dx, int dy, int w, int h,
+      * we pass in are already bottom-origin GL window coords). */
+     uint8_t px[3] = { 0, 0, 0 };
+     if (probe_pixels && lw > 0 && lh > 0) {
++        if (s_fbc_on > 0) p_glBindFramebuffer(PSXGL_READ_FRAMEBUFFER, 0);
+         glReadBuffer(s_pt_on ? PSXGL_COLOR_ATTACHMENT0 : GL_BACK);
+         glPixelStorei(GL_PACK_ALIGNMENT, 1);
+         glReadPixels(lx + lw / 2, ly + lh / 2, 1, 1, GL_RGB, GL_UNSIGNED_BYTE, px);
+@@ -2411,6 +2438,22 @@ static void hr_begin(int clip_to_draw_area) {
+                   sw * s_hr_scale, sh * s_hr_scale);
+     }
+ }
++static int s_gl_state_cache = -1;
++static int s_glsc_samplers_set = 0;
++static GLuint s_glsc_tex[3] = {0u, 0u, 0u};
++static int gl_state_cache_enabled(void) {
++    if (s_gl_state_cache < 0) {
++        const char *e = getenv("PSX_GL_STATE_CACHE");
++        s_gl_state_cache = (e && e[0] == '1') ? 1 : 0;
++        if (s_gl_state_cache)
++            fprintf(stdout, "psxrecomp: GL state cache enabled (PSX_GL_STATE_CACHE=1)\n");
++    }
++    return s_gl_state_cache;
++}
++static void gl_state_cache_invalidate_tex(void) {
++    s_glsc_tex[0] = s_glsc_tex[1] = s_glsc_tex[2] = 0u;
++    s_glsc_samplers_set = 0;
++}
+ static void hr_end(void) {
+     glDisable(GL_BLEND);
+     /* apply_psx_blend mode 2 leaves REVERSE_SUBTRACT armed; reset so later
+@@ -2419,9 +2462,11 @@ static void hr_end(void) {
+         p_glBlendEquationSeparate(PSXGL_FUNC_ADD, PSXGL_FUNC_ADD);
+     glDisable(GL_STENCIL_TEST);
+     glDisable(GL_SCISSOR_TEST);
+-    p_glBindVertexArray(0);
+-    p_glUseProgram(0);
+-    p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
++    if (!gl_state_cache_enabled()) {
++        p_glBindVertexArray(0);
++        p_glUseProgram(0);
++    }
++    if (s_fbc_on <= 0) p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
+ }
+ 
+ /* PGXP depth state for one draw (G1.14). 0: no depth (the default GL state
+@@ -3302,8 +3347,8 @@ static void mark_prim_dirty(const int *xs, const int *ys, int n, int textured) {
+  * shifted copy. wide_target_begin binds the wide FBO + viewport + scissor and
+  * sets the projection uniforms; wide_target_end restores u_xoff=0/u_xhalf=512
+  * on the active program so the next canonical pass is bit-identical. The
+- * caller stays inside hr_begin/hr_end; hr_end unbinds and the next hr_begin
+- * resets the viewport, so no viewport restore is needed mid-function.
++ * caller stays inside hr_begin/hr_end; the next hr_begin selects the HR FBO
++ * and resets the viewport, so no viewport restore is needed mid-function.
+  *
+  * The scissor X is the FULL wide surface (NOT the draw area): the SW reference
+  * (rt_wide()) deliberately lets the shifted geometry fill the revealed 16:9
+@@ -3642,22 +3687,17 @@ static GLuint hd_gl_texture(const GpuHdTextureImage* image) {
+     glGenTextures(1, &texture->texture);
+     p_glActiveTexture(PSXGL_TEXTURE0 + 2);
+     glBindTexture(GL_TEXTURE_2D, texture->texture);
+-    /* Mip chain + linear filters: the shader samples them only when a texture
+-     * filter is selected (hd_texel_filtered); nearest keeps texelFetch. */
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
++    /* Linear filter without runtime glGenerateMipmap/glGetError sync stalls:
++     * avoids CPU-GPU pipeline stalls when rapidly streaming 2D HD portraits. */
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+-    if (s_tex_aniso > 1)
+-        glTexParameterf(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, (float)s_tex_aniso);
+     glPixelStorei(PSXGL_UNPACK_ROW_LENGTH, 0);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image->width, image->height, 0,
+                  GL_RGBA, GL_UNSIGNED_BYTE, image->rgba);
+-    if (p_glGenerateMipmap) p_glGenerateMipmap(GL_TEXTURE_2D);
++    s_glsc_tex[2] = texture->texture;
+     p_glActiveTexture(PSXGL_TEXTURE0);
+-    if (glGetError() != GL_NO_ERROR) {
+-        glDeleteTextures(1, &texture->texture); texture->texture = 0; return 0;
+-    }
+     texture->key = image->cache_key; texture->generation = image->generation;
+     texture->last_use = ++s_hd_gl_cache_clock;
+     s_hd_gl_hint[hd_gl_hint_of(texture->key, texture->generation)] = (int16_t)(free_slot + 1);
+@@ -3668,12 +3708,37 @@ static GLuint hd_gl_texture(const GpuHdTextureImage* image) {
+ }
+ 
+ static void bind_textured_resources(GLuint source, GLuint palette, GLuint hd) {
++    const GLuint hd_tex = hd ? hd : s_up_tex;
++    if (gl_state_cache_enabled()) {
++        if (!s_glsc_samplers_set) {
++            p_glUniform1i(s_uVram, 0);
++            p_glUniform1i(s_uPalette, 1);
++            p_glUniform1i(s_uHdTexture, 2);
++            s_glsc_samplers_set = 1;
++        }
++        if (s_glsc_tex[0] != source) {
++            p_glActiveTexture(PSXGL_TEXTURE0);
++            glBindTexture(GL_TEXTURE_2D, source);
++            s_glsc_tex[0] = source;
++        }
++        if (s_glsc_tex[1] != palette) {
++            p_glActiveTexture(PSXGL_TEXTURE0 + 1);
++            glBindTexture(GL_TEXTURE_2D, palette);
++            s_glsc_tex[1] = palette;
++        }
++        if (s_glsc_tex[2] != hd_tex) {
++            p_glActiveTexture(PSXGL_TEXTURE0 + 2);
++            glBindTexture(GL_TEXTURE_2D, hd_tex);
++            s_glsc_tex[2] = hd_tex;
++        }
++        return;
++    }
+     p_glActiveTexture(PSXGL_TEXTURE0);
+     glBindTexture(GL_TEXTURE_2D, source); p_glUniform1i(s_uVram, 0);
+     p_glActiveTexture(PSXGL_TEXTURE0 + 1);
+     glBindTexture(GL_TEXTURE_2D, palette); p_glUniform1i(s_uPalette, 1);
+     p_glActiveTexture(PSXGL_TEXTURE0 + 2);
+-    glBindTexture(GL_TEXTURE_2D, hd ? hd : s_up_tex); p_glUniform1i(s_uHdTexture, 2);
++    glBindTexture(GL_TEXTURE_2D, hd_tex); p_glUniform1i(s_uHdTexture, 2);
+     p_glActiveTexture(PSXGL_TEXTURE0);
+ }
+ static int   s_tb_twin[4] = {0, 0, 0, 0};
+@@ -3868,6 +3933,7 @@ static void tex_batch_draw_passes(int nverts, int semi) {
+  * CPU-bound wide frame (emu_cpu >> scene_gpu) can be attributed without a
+  * sampling profiler. Reset at present enter; reported by frame_perf. */
+ static double cw_ms(void) {
++    if (gl_state_cache_enabled()) return 0.0;
+     static double freq = 0.0;
+     if (freq == 0.0) {
+         uint64_t f = SDL_GetPerformanceFrequency();
+@@ -5415,6 +5481,16 @@ static void glb_set_draw_offset(int x,int y) { flush_flat_batch(); flush_tex_bat
+  * players can clear with tiles between movies without leaving depth24; those
+  * clears must reach the CPU mirror the RGB888 presenter reads. */
+ static void depth24_upload_policy(void);
++static int s_hd_skip_sw_raster = -1;
++static int hd_skip_sw_raster_enabled(void) {
++    if (s_hd_skip_sw_raster < 0) {
++        const char *e = getenv("PSX_HD_SKIP_SW_RASTER");
++        s_hd_skip_sw_raster = (e && e[0] == '1') ? 1 : 0;
++        if (s_hd_skip_sw_raster)
++            fprintf(stdout, "psxrecomp: HD skip software raster enabled (PSX_HD_SKIP_SW_RASTER=1)\n");
++    }
++    return s_hd_skip_sw_raster;
++}
+ static int cpu_raster_required(void) {
+     depth24_upload_policy();
+     /* A render pass admitted under dual-raster netplay (title opt-in,
+@@ -5423,8 +5499,9 @@ static int cpu_raster_required(void) {
+      * frame, so the pass never rasterizes into it. depth24 scanout still
+      * presents from the CPU mirror and keeps its write-through. */
+     /* A generated (in-between) frame is presentation only, like a pass. */
++    const int hd_auth = s_hd_native_authority && !hd_skip_sw_raster_enabled();
+     return !s_raster_ok || s_depth24_skip_up ||
+-           ((s_cpu_auth_dual || s_hd_native_authority) && !s_pass_active && !s_fg_drawing);
++           ((s_cpu_auth_dual || hd_auth) && !s_pass_active && !s_fg_drawing);
+ }
+ /* Bracket each authoritative draw so a later netplay/session policy change
+  * cannot accidentally disable the faithful floor for HD replacement mode. */
+@@ -6548,7 +6625,7 @@ int gl_renderer_init_context(SDL_Window *win) {
+     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+     s_ctx = SDL_GL_CreateContext(win);
+     if (!s_ctx) { fprintf(stdout, "psxrecomp: GL context creation failed (%s)\n", SDL_GetError()); return 0; }
+-    if (SDL_GL_MakeCurrent(win, s_ctx) != 0) { fprintf(stdout, "psxrecomp: MakeCurrent failed (%s)\n", SDL_GetError()); SDL_GL_DeleteContext(s_ctx); s_ctx=NULL; return 0; }
++    if (fbc_make_current(win, s_ctx) != 0) { fprintf(stdout, "psxrecomp: MakeCurrent failed (%s)\n", SDL_GetError()); SDL_GL_DeleteContext(s_ctx); s_ctx=NULL; return 0; }
+     /* Swap interval: 1=vsync (tear-free, default), 0=immediate (lowest display
+      * latency, may tear; our wall-clock pacer still holds 59.94Hz), -1=adaptive.
+      * Adaptive falls back to vsync if the driver rejects it. */
+@@ -6702,6 +6779,12 @@ void gl_renderer_shutdown(void) {
+     s_osd_tex = 0;
+     s_osd_tw = 0;
+     s_osd_th = 0;
++    s_movie_tex = 0;
++    s_movie_tw = 0;
++    s_movie_th = 0;
++    s_overlay_tex = 0;
++    s_overlay_tw = 0;
++    s_overlay_th = 0;
+     s_depth24_skip_up = 0;
+     rect_clear(&s_d24_skip_fb);
+     hold_invalidate();
+@@ -6724,6 +6807,7 @@ void gl_renderer_present(const uint32_t *pixels, int src_w, int src_h, int linea
+     GL_RT_SYNC("present");
+     if (!s_ctx) return;
+     interp_reset_history();
++    if (s_fbc_on > 0) p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, 0);
+     int ww = 0, wh = 0; SDL_GL_GetDrawableSize(s_win, &ww, &wh);
+     glDisable(GL_SCISSOR_TEST);
+     glViewport(0, 0, ww, wh);
+@@ -6826,6 +6910,7 @@ void gl_renderer_present_blank(void) {
+     GL_RT_SYNC("present_blank");
+     if (!s_ctx) return;
+     interp_reset_history();
++    if (s_fbc_on > 0) p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, 0);
+     int ww = 0, wh = 0; SDL_GL_GetDrawableSize(s_win, &ww, &wh);
+     glDisable(GL_SCISSOR_TEST);
+     glViewport(0, 0, ww, wh); glClearColor(0.f,0.f,0.f,1.f); glClear(GL_COLOR_BUFFER_BIT);
+@@ -9634,6 +9719,106 @@ static void gl_draw_osd_image(const uint32_t *px, int ow, int oh,
+     p_glUseProgram(0);
+ }
+ 
++/* Host movie layer (BAG2JP local addition): clear the window to black and
++ * draw a BGRA frame (row 0 = top) fitted to the window with its own aspect,
++ * linear filtered. `upload` = 0 redraws the texture already uploaded. Meant
++ * for title HUD callbacks (psx_host_set_hud_draw_cb): same thread and GL
++ * context as the present. Leaves blending/scissor disabled like the OSD. */
++void gl_renderer_draw_host_movie(const uint32_t *bgra, int w, int h,
++                                 int upload, int ww, int wh) {
++    if (!s_present_prog || ww <= 0 || wh <= 0) return;
++    p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, 0);
++    glDisable(GL_SCISSOR_TEST);
++    glDisable(GL_STENCIL_TEST);
++    glDisable(GL_DEPTH_TEST);
++    glDisable(GL_BLEND);
++    if (p_glBlendEquationSeparate)
++        p_glBlendEquationSeparate(PSXGL_FUNC_ADD, PSXGL_FUNC_ADD);
++    glViewport(0, 0, ww, wh);
++    glClearColor(0.f, 0.f, 0.f, 1.f);
++    glClear(GL_COLOR_BUFFER_BIT);
++    if (!bgra || w <= 0 || h <= 0) return;
++    if (!s_movie_tex) glGenTextures(1, &s_movie_tex);
++    p_glActiveTexture(PSXGL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, s_movie_tex);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    if (s_movie_tw != w || s_movie_th != h) {
++        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0,
++                     GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++        s_movie_tw = w;
++        s_movie_th = h;
++    } else if (upload) {
++        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h,
++                        GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++    }
++    int dw = ww, dh = (int)((long long)ww * h / w);
++    if (dh > wh) { dh = wh; dw = (int)((long long)wh * w / h); }
++    const int vx = (ww - dw) / 2, vy = (wh - dh) / 2;
++    glViewport(vx, wh - vy - dh, dw, dh);
++    p_glUseProgram(s_present_prog);
++    p_glUniform1i(s_present_uTex, 0);
++    present_set_gamma(s_present_uGamma, 0);
++    present_set_sharp(0, 0, 0, 0, 0);
++    PRESENT_SCANLINE(0, 0, 0);
++    p_glUniform4f(s_present_uUvRect, 0.f, 0.f, 1.f, 1.f);
++    p_glBindVertexArray(s_present_vao);
++    glDrawArrays(GL_TRIANGLES, 0, 3);
++    p_glBindVertexArray(0);
++    p_glUseProgram(0);
++    glViewport(0, 0, ww, wh);
++}
++
++/* Host overlay layer (BAG2JP local addition): like the movie layer but drawn
++ * over the frame already in the window, alpha blended, into the centred 4:3
++ * area (where 4:3 game screens such as menus are shown). */
++void gl_renderer_draw_host_overlay(const uint32_t *bgra, int w, int h,
++                                   int upload, int ww, int wh) {
++    if (!s_present_prog || ww <= 0 || wh <= 0 || !bgra || w <= 0 || h <= 0) return;
++    p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, 0);
++    glDisable(GL_SCISSOR_TEST);
++    glDisable(GL_STENCIL_TEST);
++    glDisable(GL_DEPTH_TEST);
++    if (!s_overlay_tex) glGenTextures(1, &s_overlay_tex);
++    p_glActiveTexture(PSXGL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, s_overlay_tex);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    if (s_overlay_tw != w || s_overlay_th != h) {
++        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0,
++                     GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++        s_overlay_tw = w;
++        s_overlay_th = h;
++    } else if (upload) {
++        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h,
++                        GL_BGRA, GL_UNSIGNED_BYTE, bgra);
++    }
++    int dw = ww, dh = (int)((long long)ww * 3 / 4);
++    if (dh > wh) { dh = wh; dw = (int)((long long)wh * 4 / 3); }
++    const int vx = (ww - dw) / 2, vy = (wh - dh) / 2;
++    glEnable(GL_BLEND);
++    if (p_glBlendEquationSeparate)
++        p_glBlendEquationSeparate(PSXGL_FUNC_ADD, PSXGL_FUNC_ADD);
++    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
++    glViewport(vx, wh - vy - dh, dw, dh);
++    p_glUseProgram(s_present_prog);
++    p_glUniform1i(s_present_uTex, 0);
++    present_set_gamma(s_present_uGamma, 0);
++    present_set_sharp(0, 0, 0, 0, 0);
++    PRESENT_SCANLINE(0, 0, 0);
++    p_glUniform4f(s_present_uUvRect, 0.f, 0.f, 1.f, 1.f);
++    p_glBindVertexArray(s_present_vao);
++    glDrawArrays(GL_TRIANGLES, 0, 3);
++    p_glBindVertexArray(0);
++    p_glUseProgram(0);
++    glDisable(GL_BLEND);
++    glViewport(0, 0, ww, wh);
++}
++
+ /* Composite host toast + volume bar into the default framebuffer, then swap. */
+ /* ---- presented-image ring feed (debug tools) ------------------------------
+  * Every present, before the host OSD is drawn: blit the composed default
+@@ -9816,7 +10001,7 @@ static GLuint pt_target_fbo(void) {
+     p_glBindRenderbuffer(PSXGL_RENDERBUFFER, s_pts_rb[i]);
+     p_glRenderbufferStorage(PSXGL_RENDERBUFFER, PSXGL_DEPTH24_STENCIL8, ww, wh);
+     p_glGenFramebuffers(1, &s_pts_fbo[i]);
+-    p_glBindFramebuffer_raw(PSXGL_FRAMEBUFFER, s_pts_fbo[i]);
++    p_glBindFramebuffer_raw(PSXGL_FRAMEBUFFER, s_pts_fbo[i]); fbc_reset();
+     p_glFramebufferTexture2D(PSXGL_FRAMEBUFFER, PSXGL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_pts_tex[i], 0);
+     p_glFramebufferRenderbuffer(PSXGL_FRAMEBUFFER, PSXGL_DEPTH_STENCIL_ATTACHMENT,
+                                 PSXGL_RENDERBUFFER, s_pts_rb[i]);
+@@ -9832,7 +10017,7 @@ static GLuint pt_target_fbo(void) {
+ static int pt_cb_ctx(void *user, int current) {
+     (void)user;
+     if (current) {
+-        if (SDL_GL_MakeCurrent(s_win, s_pt_ctx) != 0) return 0;
++        if (fbc_make_current(s_win, s_pt_ctx) != 0) return 0;
+         s_ptp_interval_gen = -1;
+         return 1;
+     }
+@@ -9842,7 +10027,7 @@ static int pt_cb_ctx(void *user, int current) {
+         s_ptp_gen[i] = 0;
+     }
+     glFinish();
+-    SDL_GL_MakeCurrent(s_win, NULL);
++    fbc_make_current(s_win, NULL);
+     return 1;
+ }
+ 
+@@ -9891,7 +10076,7 @@ static void *pt_cb_present(void *user, int slot, void *ready) {
+     if (ready) { p_glWaitSync(ready, 0, PT_TIMEOUT_IGNORED); p_glDeleteSync(ready); }
+     if (!s_ptp_fbo[slot] || s_ptp_gen[slot] != s_pts_gen[slot]) {
+         if (!s_ptp_fbo[slot]) p_glGenFramebuffers(1, &s_ptp_fbo[slot]);
+-        p_glBindFramebuffer_raw(PSXGL_READ_FRAMEBUFFER, s_ptp_fbo[slot]);
++        p_glBindFramebuffer_raw(PSXGL_READ_FRAMEBUFFER, s_ptp_fbo[slot]); fbc_reset();
+         p_glFramebufferTexture2D(PSXGL_READ_FRAMEBUFFER, PSXGL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                                  s_pts_tex[slot], 0);
+         s_ptp_gen[slot] = s_pts_gen[slot];
+@@ -9899,8 +10084,8 @@ static void *pt_cb_present(void *user, int slot, void *ready) {
+     const int sw = s_pts_w[slot], sh = s_pts_h[slot];
+     int ww = 0, wh = 0;
+     SDL_GL_GetDrawableSize(s_win, &ww, &wh);
+-    p_glBindFramebuffer_raw(PSXGL_READ_FRAMEBUFFER, s_ptp_fbo[slot]);
+-    p_glBindFramebuffer_raw(PSXGL_DRAW_FRAMEBUFFER, 0);
++    p_glBindFramebuffer_raw(PSXGL_READ_FRAMEBUFFER, s_ptp_fbo[slot]); fbc_reset();
++    p_glBindFramebuffer_raw(PSXGL_DRAW_FRAMEBUFFER, 0); fbc_reset();
+     glDisable(GL_SCISSOR_TEST);
+     if (ww == sw && wh == sh) {
+         p_glBlitFramebuffer(0, 0, sw, sh, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+@@ -9937,7 +10122,7 @@ static int pt_begin(void) {
+         GLint a = 8;
+         typedef void (APIENTRY *PFN_gfap)(GLenum, GLenum, GLenum, GLint *);
+         PFN_gfap gfap = (PFN_gfap)SDL_GL_GetProcAddress("glGetFramebufferAttachmentParameteriv");
+-        p_glBindFramebuffer_raw(PSXGL_FRAMEBUFFER, 0);
++        p_glBindFramebuffer_raw(PSXGL_FRAMEBUFFER, 0); fbc_reset();
+         while (glGetError() != GL_NO_ERROR) {}
+         if (gfap) gfap(PSXGL_FRAMEBUFFER, GL_BACK_LEFT, 0x8215 /* ALPHA_SIZE */, &a);
+         if (glGetError() != GL_NO_ERROR) a = 8;
+@@ -9949,11 +10134,11 @@ static int pt_begin(void) {
+     if (!s_pt_ctx) {
+         fprintf(stdout, "psxrecomp: present thread: shared context failed (%s); swaps stay on "
+                 "the render thread\n", SDL_GetError());
+-        SDL_GL_MakeCurrent(s_win, s_ctx);
++        fbc_make_current(s_win, s_ctx);
+         return 0;
+     }
+-    SDL_GL_MakeCurrent(s_win, NULL);   /* creation made it current here */
+-    SDL_GL_MakeCurrent(s_win, s_ctx);
++    fbc_make_current(s_win, NULL);   /* creation made it current here */
++    fbc_make_current(s_win, s_ctx);
+     memset(s_pts_fbo, 0, sizeof s_pts_fbo);
+     memset(s_ptp_fbo, 0, sizeof s_ptp_fbo);
+     PtConfig c = { s_pt_slots, pt_cb_ctx, pt_cb_present, pt_cb_dispose, NULL };
+@@ -9961,7 +10146,7 @@ static int pt_begin(void) {
+         fprintf(stdout, "psxrecomp: present thread: start failed; swaps stay on the render thread\n");
+         SDL_GL_DeleteContext(s_pt_ctx);
+         s_pt_ctx = NULL;
+-        SDL_GL_MakeCurrent(s_win, s_ctx);
++        fbc_make_current(s_win, s_ctx);
+         return 0;
+     }
+     s_pt_on = 1;
+@@ -9986,7 +10171,7 @@ static void pt_end(void) {
+     }
+     SDL_GL_DeleteContext(s_pt_ctx);
+     s_pt_ctx = NULL;
+-    SDL_GL_MakeCurrent(s_win, s_ctx);
++    fbc_make_current(s_win, s_ctx);
+     p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
+ }
+ 
+@@ -10067,6 +10252,8 @@ static void gl_swap_with_osd(void) {
+              * registered. */
+             psx_host_hud_draw(ww, wh);
+             psx_host_overlay_draw(ww, wh);
++            fbc_reset();
++            gl_state_cache_invalidate_tex();
+         }
+     }
+     if (!rth_replaying()) host_osd_present_done();   /* replay: done at record */
+@@ -10351,6 +10538,7 @@ int gl_renderer_present_hold_last(void) {
+     SDL_GL_GetDrawableSize(s_win, &ww, &wh);
+     if (ww < 1 || wh < 1)
+         return 0;
++    if (s_fbc_on > 0) p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, 0);
+     glDisable(GL_SCISSOR_TEST);
+     glViewport(0, 0, ww, wh);
+     glClearColor(0.f, 0.f, 0.f, 1.f);
+@@ -14638,7 +14826,7 @@ static void gl_rth_exec(void *user, const RtCmd *c, const void *payload) {
+ static void gl_rth_ctx(void *user, int current) {
+     (void)user;
+     if (current) {
+-        SDL_GL_MakeCurrent(s_win, s_ctx);
++        fbc_make_current(s_win, s_ctx);
+     } else {
+         if (rt_on_render_thread() && s_fg_on) {
+             /* The emulation thread takes over (and may draw frames the lists
+@@ -14648,7 +14836,7 @@ static void gl_rth_ctx(void *user, int current) {
+             s_fg_broken = 1;
+         }
+         glFlush();
+-        SDL_GL_MakeCurrent(s_win, NULL);
++        fbc_make_current(s_win, NULL);
+         if (rt_on_render_thread() && s_rthf_open) s_rthf_taint = 1;
+     }
+ }

@@ -1,0 +1,62 @@
+diff --git a/runtime/include/pgxp_hooks.h b/runtime/include/pgxp_hooks.h
+index 37a3c5a8..01841fa6 100644
+--- a/runtime/include/pgxp_hooks.h
++++ b/runtime/include/pgxp_hooks.h
+@@ -73,7 +73,24 @@ typedef struct PGXPHooks {
+     void (*cop2)  (struct CPUState *cpu, uint32_t instr, uint32_t value, uint32_t addr);
+ } PGXPHooks;
+ 
+-#if defined(PSX_PGXP) && PSX_PGXP
++extern int g_pgxp_active;
++#if defined(__GNUC__) || defined(__clang__)
++#define PGXP_ACTIVE_LIKELY() __builtin_expect(g_pgxp_active != 0, 0)
++#else
++#define PGXP_ACTIVE_LIKELY() (g_pgxp_active != 0)
++#endif
++
++#if defined(PSX_PGXP) && PSX_PGXP && !defined(PSX_OVERLAY_DLL_BUILD)
++#define PGXP_LOAD(instr, addr, val)              do { if (PGXP_ACTIVE_LIKELY()) psx_pgxp_load(cpu, (instr), (addr), (val)); } while (0)
++#define PGXP_STORE(instr, addr, val)             do { if (PGXP_ACTIVE_LIKELY()) psx_pgxp_store(cpu, (instr), (addr), (val)); } while (0)
++#if defined(PSX_PGXP_MEMORY_ONLY) && PSX_PGXP_MEMORY_ONLY
++#define PGXP_ALU(instr, res, s1, s2)             ((void)0)
++#else
++#define PGXP_ALU(instr, res, s1, s2)             do { if (PGXP_ACTIVE_LIKELY()) psx_pgxp_alu(cpu, (instr), (res), (s1), (s2)); } while (0)
++#endif
++#define PGXP_MULDIV(instr, hi, lo, s1, s2)       do { if (PGXP_ACTIVE_LIKELY()) psx_pgxp_muldiv(cpu, (instr), (hi), (lo), (s1), (s2)); } while (0)
++#define PGXP_COP2(instr, val, addr)              do { if (PGXP_ACTIVE_LIKELY()) psx_pgxp_cop2(cpu, (instr), (val), (addr)); } while (0)
++#elif defined(PSX_PGXP) && PSX_PGXP
+ #define PGXP_LOAD(instr, addr, val)              psx_pgxp_load(cpu, (instr), (addr), (val))
+ #define PGXP_STORE(instr, addr, val)             psx_pgxp_store(cpu, (instr), (addr), (val))
+ #define PGXP_ALU(instr, res, s1, s2)             psx_pgxp_alu(cpu, (instr), (res), (s1), (s2))
+diff --git a/runtime/src/pgxp.cpp b/runtime/src/pgxp.cpp
+index 6eb0abeb..a7530b1d 100644
+--- a/runtime/src/pgxp.cpp
++++ b/runtime/src/pgxp.cpp
+@@ -128,7 +128,7 @@ static uint32_t s_suppress = 0;
+ static int      s_deferred_invalidate = 0;
+ 
+ /* Single hot-path gate for every hook. */
+-static int g_pgxp_active = 0;
++extern "C" int g_pgxp_active = 0;
+ static inline void recompute_active(void) {
+     g_pgxp_active = (s_enabled && s_suppress == 0) ? 1 : 0;
+ }
+@@ -1194,6 +1194,10 @@ static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2
+ 
+ extern "C" void psx_pgxp_alu(struct CPUState *cpu, uint32_t instr,
+                              uint32_t result, uint32_t s1, uint32_t s2) {
++#if defined(PSX_PGXP_MEMORY_ONLY) && PSX_PGXP_MEMORY_ONLY
++    (void)cpu; (void)instr; (void)result; (void)s1; (void)s2;
++    return;
++#else
+     (void)cpu;
+     if (!g_pgxp_active) return;
+     int dst = -1;
+@@ -1204,6 +1208,7 @@ extern "C" void psx_pgxp_alu(struct CPUState *cpu, uint32_t instr,
+         if (has) sc_set(&s_gpr_s[dst], v, result);
+         else     sc_kill(&s_gpr_s[dst]);
+     }
++#endif
+ }
+ 
+ static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2) {

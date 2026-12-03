@@ -1,0 +1,115 @@
+diff --git a/runtime/include/psx_cyc.h b/runtime/include/psx_cyc.h
+index f44380fc..38511384 100644
+--- a/runtime/include/psx_cyc.h
++++ b/runtime/include/psx_cyc.h
+@@ -59,7 +59,21 @@ static inline void psx_cyc_bb_defer_end(void) {
+     if (g_psx_cyc_bb_defer > 0) g_psx_cyc_bb_defer--;
+     if (g_psx_cyc_bb_defer == 0) psx_cyc_batch_flush();
+ }
+-static inline void psx_cyc_bb_defer_flush(void) { psx_cyc_batch_flush(); }
++static inline void psx_cyc_bb_defer_flush(void) {
++#if defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING
++#if defined(__GNUC__) || defined(__clang__)
++    if (__builtin_expect(!psx_in_device_service &&
++                         (psx_next_service_cycle == 0u || psx_cycle_count >= psx_next_service_cycle), 0)) {
++#else
++    if (!psx_in_device_service &&
++        (psx_next_service_cycle == 0u || psx_cycle_count >= psx_next_service_cycle)) {
++#endif
++        psx_devices_service_to_now();
++    }
++#else
++    psx_cyc_batch_flush();
++#endif
++}
+ 
+ /* Install a function-local charge sink (MotK VLC leaves). Soft-cap publish
+  * at 1<<28 so uint32 cannot wrap; IRQ/MMIO still go through batch_flush. */
+@@ -250,9 +264,14 @@ static inline void psx_cyc_lds(CPUState* cpu) {
+  * reg_mask from psx_cyc_dep_res_mask(). MUST be emitted BEFORE the instruction
+  * body so §1 precedes any muldiv/GTE deadline stall in the body (Beetle order). */
+ static inline void psx_cyc_step(CPUState* cpu, uint32_t reg_mask) {
++#if defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING
++    (void)cpu; (void)reg_mask;
++    psx_cycle_count += 2u;
++#else
+     psx_cyc_base(cpu);
+     psx_cyc_deps(cpu, reg_mask);
+     psx_cyc_lds(cpu);
++#endif
+ }
+ 
+ /* The GPR dep+res bitmask used by psx_cyc_step lives in psx_instr_cost.h
+@@ -285,6 +304,7 @@ static inline uint32_t psx_cyc_load_word(CPUState* cpu, uint32_t addr,
+ #ifdef PSX_ENABLE_BLOCK_CYCLES
+     uint32_t phys = addr & 0x1FFFFFFFu;
+     if (g_ls_mode == 0 && !g_ds_recording && phys < 0x00800000u) {
++#if !(defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING)
+         if (g_psx_load_delay < 0) (void)psx_load_delay_enabled();
+         if (g_psx_load_delay) {
+             psx_cyc_base(cpu);
+@@ -298,6 +318,10 @@ static inline uint32_t psx_cyc_load_word(CPUState* cpu, uint32_t addr,
+             psx_cyc_charge(fudge + 5u);
+             cpu->ld_which_t = (uint8_t)rt;
+         }
++#else
++        (void)cpu; (void)rt; (void)reg_mask;
++        psx_cycle_count += 4u;
++#endif
+         uint32_t value;
+         memcpy(&value, g_psx_ram + (phys & g_psx_ram_mask), sizeof(value));
+         return value;
+@@ -315,6 +339,7 @@ static inline uint16_t psx_cyc_load_half(CPUState* cpu, uint32_t addr,
+ #ifdef PSX_ENABLE_BLOCK_CYCLES
+     uint32_t phys = addr & 0x1FFFFFFFu;
+     if (g_ls_mode == 0 && !g_ds_recording && phys < 0x00800000u) {
++#if !(defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING)
+         if (g_psx_load_delay < 0) (void)psx_load_delay_enabled();
+         if (g_psx_load_delay) {
+             psx_cyc_base(cpu);
+@@ -328,6 +353,10 @@ static inline uint16_t psx_cyc_load_half(CPUState* cpu, uint32_t addr,
+             psx_cyc_charge(fudge + 5u);
+             cpu->ld_which_t = (uint8_t)rt;
+         }
++#else
++        (void)cpu; (void)rt; (void)reg_mask;
++        psx_cycle_count += 4u;
++#endif
+         uint16_t value;
+         memcpy(&value, g_psx_ram + (phys & g_psx_ram_mask), sizeof(value));
+         return value;
+diff --git a/runtime/include/psx_icache.h b/runtime/include/psx_icache.h
+index 96692f95..c7986550 100644
+--- a/runtime/include/psx_icache.h
++++ b/runtime/include/psx_icache.h
+@@ -33,7 +33,7 @@ void psx_icache_isc_store(uint32_t biu, uint32_t addr, uint32_t value);
+ /* Keep the interpreter's steady-state tag hit inside its translation unit.
+  * Misses use the shared slow path, preserving exact cache evolution/timing. */
+ static inline void psx_icache_fetch_interp(CPUState *cpu, uint32_t addr) {
+-#ifdef PSX_ENABLE_BLOCK_CYCLES
++#if defined(PSX_ENABLE_BLOCK_CYCLES) && !(defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING)
+     if (g_ls_replay_active) return;
+     if (g_psx_icache_active < 0) {
+         psx_icache_fetch(cpu, addr);
+@@ -48,6 +48,9 @@ static inline void psx_icache_fetch_interp(CPUState *cpu, uint32_t addr) {
+     (void)addr;
+ #endif
+ }
++#if defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING && !defined(PSX_ICACHE_IMPL)
++#define psx_icache_fetch(cpu, addr) ((void)(cpu), (void)(addr))
++#endif
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/runtime/src/psx_icache.c b/runtime/src/psx_icache.c
+index 1aa40992..0ff1dc32 100644
+--- a/runtime/src/psx_icache.c
++++ b/runtime/src/psx_icache.c
+@@ -5,6 +5,7 @@
+  *
+  * HIT path is inlined in psx_icache.h; this file owns reset + MISS refill.
+  */
++#define PSX_ICACHE_IMPL 1
+ #include "psx_icache.h"
+ #include "cpu_state.h"
+ #include "psx_cycles.h"
