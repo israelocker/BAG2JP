@@ -1,5 +1,5 @@
 diff --git a/runtime/src/gpu_vk_renderer.c b/runtime/src/gpu_vk_renderer.c
-index 0faa63c6..207d6c3e 100644
+index 0faa63c6..42404b4f 100644
 --- a/runtime/src/gpu_vk_renderer.c
 +++ b/runtime/src/gpu_vk_renderer.c
 @@ -19,20 +19,25 @@
@@ -998,7 +998,7 @@ index 0faa63c6..207d6c3e 100644
  
  /* ---- present ----------------------------------------------------------- */
  /* Acquire a swapchain image, run `record` (which leaves it in
-@@ -1660,18 +2265,692 @@ static void vk_osd_blit(VkCommandBuffer cb, VkImage sc) {
+@@ -1660,18 +2265,696 @@ static void vk_osd_blit(VkCommandBuffer cb, VkImage sc) {
  
  static void submit_present(VkCommandBuffer cb, uint32_t img_idx, uint32_t fr);
  
@@ -1467,6 +1467,10 @@ index 0faa63c6..207d6c3e 100644
 +    double dt = last ? (double)(now - last) / freq : 0.0;
 +    last = now;
 +    if (dt <= 0.0 || dt > 0.1) return 0;   /* first frame or a stall */
++    /* The measured interval includes our own FIFO present waits; clamping to
++     * the nominal NTSC period stops a feedback loop where extra generated
++     * presents slow the game, which then asks for even more. */
++    if (dt > 1.0 / 59.94) dt = 1.0 / 59.94;
 +    interval_s = interval_s > 0.0 ? interval_s * 0.9 + dt * 0.1 : dt;
 +    double hz = lsfg_refresh_hz();
 +    uint32_t cap = s_lsfg_multiplier > 1 ? (uint32_t)(s_lsfg_multiplier - 1) : 0u;
@@ -1696,7 +1700,7 @@ index 0faa63c6..207d6c3e 100644
      p_vkEndCommandBuffer(cb);
      /* Present command buffers write the acquired swapchain image with
       * transfer barriers, clears, and blits. Waiting only at color attachment
-@@ -1683,7 +2962,24 @@ static void submit_present(VkCommandBuffer cb, uint32_t img_idx, uint32_t fr) {
+@@ -1683,7 +2966,24 @@ static void submit_present(VkCommandBuffer cb, uint32_t img_idx, uint32_t fr) {
      si.waitSemaphoreCount = 1; si.pWaitSemaphores = &s_sem_acquire[fr];
      si.pWaitDstStageMask = &wait_stage;
      si.commandBufferCount = 1; si.pCommandBuffers = &cb;
@@ -1722,7 +1726,7 @@ index 0faa63c6..207d6c3e 100644
      p_vkQueueSubmit(s_queue, 1, &si, s_fence[fr]);
  
      VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
-@@ -1697,8 +2993,45 @@ static void submit_present(VkCommandBuffer cb, uint32_t img_idx, uint32_t fr) {
+@@ -1697,8 +2997,45 @@ static void submit_present(VkCommandBuffer cb, uint32_t img_idx, uint32_t fr) {
      psx_video_telemetry_present(present_result == VK_SUCCESS || present_result == VK_SUBOPTIMAL_KHR);
      s_perf_cur.present_us += perf_elapsed_us(present_start);
      s_frame_idx++;
@@ -1768,7 +1772,7 @@ index 0faa63c6..207d6c3e 100644
  /* Compute a letterbox rect for the swapchain given a source aspect. */
  static void letterbox(int sw, int sh, int aw, int ah, VkOffset3D off[2]) {
      /* center-fit aw:ah inside sw x sh */
-@@ -1855,7 +3188,7 @@ static int pp_init_swapchain_objects(void) {
+@@ -1855,7 +3192,7 @@ static int pp_init_swapchain_objects(void) {
      ci.pViewportState = &vp; ci.pRasterizationState = &rs;
      ci.pMultisampleState = &ms; ci.pColorBlendState = &cb; ci.pDynamicState = &dy;
      ci.layout = s_pp_pl; ci.renderPass = s_pp_rp;
@@ -1777,7 +1781,7 @@ index 0faa63c6..207d6c3e 100644
  }
  
  /* Framebuffer for swapchain image idx, created on first use. */
-@@ -2163,13 +3496,13 @@ int vk_perf_json(char *out, int cap, int count) {
+@@ -2163,13 +3500,13 @@ int vk_perf_json(char *out, int cap, int count) {
          uint32_t k = total - n + i;          /* frame index, oldest..newest */
          VkPerf *p = &s_perf_ring[k % VK_PERF_RING];
          o += snprintf(out + o, cap - o,
@@ -1793,7 +1797,7 @@ index 0faa63c6..207d6c3e 100644
              p->allocs, p->alloc_kb, p->oneshots, p->submits,
              p->syncs, p->pack_flushes, p->blits, p->upload_blocks, p->copy_rects,
              p->geo_flushes, p->tex_flushes, p->wide_passes, p->wide_clears);
-@@ -2219,6 +3552,7 @@ static void color_self_barrier(VkCommandBuffer cb, VkImage img) {
+@@ -2219,6 +3556,7 @@ static void color_self_barrier(VkCommandBuffer cb, VkImage img) {
  }
  
  static void begin_geo_pass(VkCommandBuffer cb) {
@@ -1801,7 +1805,7 @@ index 0faa63c6..207d6c3e 100644
      /* Explicit stencil ordering across one-shot submits: this pass both TESTS
       * and WRITES the stencil (PSX mask bits) that a PRIOR submit's pass wrote.
       * Cross-submit ordering previously rode on the COLOR image barriers'
-@@ -2248,6 +3582,7 @@ static void begin_geo_pass(VkCommandBuffer cb) {
+@@ -2248,6 +3586,7 @@ static void begin_geo_pass(VkCommandBuffer cb) {
      rp.renderArea.extent.width = VRAM_W * s_scale;
      rp.renderArea.extent.height = VRAM_H * s_scale;
      p_vkCmdBeginRenderPass(cb, &rp, VK_SUBPASS_CONTENTS_INLINE);
@@ -1809,7 +1813,7 @@ index 0faa63c6..207d6c3e 100644
  }
  /* Bind a graphics pipeline implementing GL's mask_stencil: check==0 -> SET
   * (always+replace, ref=write_val); check!=0 -> test stored==0 and write 1 via
-@@ -2398,7 +3733,7 @@ static void blit_region(int x, int y, int w, int h, VkImageView src_view,
+@@ -2398,7 +3737,7 @@ static void blit_region(int x, int y, int w, int h, VkImageView src_view,
      bp.stp_pass = 2;
      p_vkCmdPushConstants(cb, s_pl_blit, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof bp, &bp);
      p_vkCmdDraw(cb, 6, 1, 0, 0);
@@ -1818,7 +1822,7 @@ index 0faa63c6..207d6c3e 100644
      vram_to(cb, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
      end_oneshot(cb);
      if (mark_pack) rect_add(&s_pack_dirty, x, y, x + w - 1, y + h - 1);
-@@ -2415,35 +3750,41 @@ static void vram_upload_block(int x, int y, int w, int h, const uint16_t *data)
+@@ -2415,35 +3754,41 @@ static void vram_upload_block(int x, int y, int w, int h, const uint16_t *data)
      flush_tex_batch(); flush_geometry();
  
      /* 1) raw mirror: native 1555, exact. */
@@ -1866,7 +1870,7 @@ index 0faa63c6..207d6c3e 100644
          /* 3) blit upload image -> hr (native src: src_div=S, off 0). */
          blit_region(x, y, w, h, s_up_view, s_up_img, &s_up_layout, s_scale, 0, 0, 1, 0);
      }
-@@ -2480,11 +3821,15 @@ static void flush_cpu_upload(void) {
+@@ -2480,11 +3825,15 @@ static void flush_cpu_upload(void) {
              (size_t)(rects[i].y1 - rects[i].y0 + 1));
      if (total == 0) return;
  
@@ -1887,7 +1891,7 @@ index 0faa63c6..207d6c3e 100644
          return;
      }
  
-@@ -2504,14 +3849,14 @@ static void flush_cpu_upload(void) {
+@@ -2504,14 +3853,14 @@ static void flush_cpu_upload(void) {
              for (int col = 0; col < w; col++)
                  rgb555_to_rgba8(src[col], m + (size_t)col * 4);
          }
@@ -1904,7 +1908,7 @@ index 0faa63c6..207d6c3e 100644
          /* Padding prevents an odd-sized R16 rect from leaving all following
           * VkBufferImageCopy offsets at two modulo four bytes. */
          texoff += vk_upload_aligned_texels((size_t)w * h);
-@@ -2529,8 +3874,8 @@ static void flush_cpu_upload(void) {
+@@ -2529,8 +3878,8 @@ static void flush_cpu_upload(void) {
                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                               (uint32_t)nrects, ucopies);
      end_oneshot(cb);
@@ -1915,7 +1919,7 @@ index 0faa63c6..207d6c3e 100644
  
      /* Submit 2: one render pass, N scissored 2-draw blits upload-image -> hr
       * (plain blit semantics, matching vram_upload_block's blit_region call:
-@@ -2567,7 +3912,7 @@ static void flush_cpu_upload(void) {
+@@ -2567,7 +3916,7 @@ static void flush_cpu_upload(void) {
          p_vkCmdPushConstants(cb, s_pl_blit, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof bp, &bp);
          p_vkCmdDraw(cb, 6, 1, 0, 0);
      }
@@ -1924,7 +1928,7 @@ index 0faa63c6..207d6c3e 100644
      vram_to(cb, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
      end_oneshot(cb);
      s_gpu_dirty = 1;
-@@ -2615,9 +3960,16 @@ static void ensure_cpu(void) {
+@@ -2615,9 +3964,16 @@ static void ensure_cpu(void) {
   * backend's init calls sw_renderer_init). When Vulkan is active the SW mirror
   * is just the CPU readback target. */
  static void vkb_init(uint16_t *vram) { s_vram = vram; s_cpu_dirty = 0; sw_renderer_init(vram); }
@@ -1943,7 +1947,7 @@ index 0faa63c6..207d6c3e 100644
  static int  vkb_texture_filter(void) { return s_texfilter; }
  
  static void vkb_set_draw_area(int x1, int y1, int x2, int y2) {
-@@ -2743,6 +4095,10 @@ void vk_renderer_restage_vram_after_savestate(void) {
+@@ -2743,6 +4099,10 @@ void vk_renderer_restage_vram_after_savestate(void) {
          s_depth24_skip_up = 1;
          depth24_mark_scanout_band();
      }
@@ -1954,7 +1958,7 @@ index 0faa63c6..207d6c3e 100644
  }
  static void vkb_vram_transfer_out(int x, int y, int w, int h, uint16_t *data) {
      ensure_cpu();   /* sync GPU-rendered content down to the CPU mirror first */
-@@ -2934,8 +4290,8 @@ static void flush_geometry(void) {
+@@ -2934,8 +4294,8 @@ static void flush_geometry(void) {
      VkDeviceSize off = 0;
      p_vkCmdBindVertexBuffers(cb, 0, 1, &s_vbuf, &off);
      p_vkCmdDraw(cb, n, 1, base, 0);
@@ -1964,7 +1968,7 @@ index 0faa63c6..207d6c3e 100644
          wide_pass_begin(cb);
          bind_masked(cb, 0, 0, blend, s_geo_check, s_geo_mask);
          GeoPush wgp = { px_shift(), (float)wide_dx(), (float)s_wide_w / 2.0f };
-@@ -2944,7 +4300,6 @@ static void flush_geometry(void) {
+@@ -2944,7 +4304,6 @@ static void flush_geometry(void) {
          p_vkCmdEndRenderPass(cb);
      }
      s_geo_mirror_suppress = 0;
@@ -1972,7 +1976,7 @@ index 0faa63c6..207d6c3e 100644
      end_oneshot(cb);
      if (s_geo_bbox.set) {
          int x0 = s_geo_bbox.x0 < s_da_x1 ? s_da_x1 : s_geo_bbox.x0;
-@@ -3086,7 +4441,7 @@ static void wide_overlay_rect(int y, int h, uint16_t c, int semi) {
+@@ -3086,7 +4445,7 @@ static void wide_overlay_rect(int y, int h, uint16_t c, int semi) {
      VkDeviceSize off = 0;
      p_vkCmdBindVertexBuffers(cb, 0, 1, &s_vbuf, &off);
      p_vkCmdDraw(cb, 6, 1, base, 0);
@@ -1981,7 +1985,7 @@ index 0faa63c6..207d6c3e 100644
      end_oneshot(cb);
  }
  
-@@ -3138,6 +4493,118 @@ static void vkb_draw_shaded_line(int x0,int y0,uint16_t c0,int x1,int y1,uint16_
+@@ -3138,6 +4497,118 @@ static void vkb_draw_shaded_line(int x0,int y0,uint16_t c0,int x1,int y1,uint16_
   * semi-transparent texels with PS1 blending). Per-prim texture state rode in the
   * vertex; the batch keys (semi/mask/twin/filter) drive the push constants and
   * pipeline. The raw mirror was made coherent at append time (flush_pack_if_sampling). */
@@ -2100,7 +2104,7 @@ index 0faa63c6..207d6c3e 100644
  static void flush_tex_batch(void) {
      if (s_tcount == 0 || !s_ready) return;
      s_perf_cur.tex_flushes++;
-@@ -3149,13 +4616,17 @@ static void flush_tex_batch(void) {
+@@ -3149,13 +4620,17 @@ static void flush_tex_batch(void) {
      vram_to(cb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
      begin_geo_pass(cb);
      set_vp_scissor(cb);
@@ -2119,7 +2123,7 @@ index 0faa63c6..207d6c3e 100644
      if (semi < 0) {
          /* OPAQUE batch: the STP bit does not gate COLOUR (every texel is
           * opaque), so colour draws in ONE ordered pass over all texels —
-@@ -3187,8 +4658,8 @@ static void flush_tex_batch(void) {
+@@ -3187,8 +4662,8 @@ static void flush_tex_batch(void) {
          p_vkCmdPushConstants(cb, s_pl_tex, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof tp, &tp);
          p_vkCmdDraw(cb, n, 1, base, 0);
      }
@@ -2129,7 +2133,7 @@ index 0faa63c6..207d6c3e 100644
          wide_pass_begin(cb);
          tp.xoff = (float)wide_dx(); tp.xhalf = (float)s_wide_w / 2.0f;
          if (semi < 0) {
-@@ -3212,7 +4683,6 @@ static void flush_tex_batch(void) {
+@@ -3212,7 +4687,6 @@ static void flush_tex_batch(void) {
          }
          p_vkCmdEndRenderPass(cb);
      }
@@ -2137,7 +2141,7 @@ index 0faa63c6..207d6c3e 100644
      end_oneshot(cb);
      s_gpu_dirty = 1;
  }
-@@ -3250,6 +4720,27 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+@@ -3250,6 +4724,27 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
      flush_pack_if_sampling(base_x, base_y, depth, clut_x, clut_y);
  
      int twx = s_tw_mask_x, twy = s_tw_mask_y, tox = s_tw_off_x, toy = s_tw_off_y;
@@ -2165,7 +2169,7 @@ index 0faa63c6..207d6c3e 100644
      /* A semi-transparent prim must NOT coalesce with its neighbours (its two
       * STP passes would straddle overlapping prims — painter's-order violation;
       * see flush_tex_batch). It drains the open batch and draws alone; the next
-@@ -3258,7 +4749,10 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+@@ -3258,7 +4753,10 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
      if (s_tcount > 0 &&
          (isolate || semi != s_tb_semi || s_mask_set != s_tb_mask || s_mask_check != s_tb_check ||
           s_texfilter != s_tb_filter ||
@@ -2177,7 +2181,7 @@ index 0faa63c6..207d6c3e 100644
          flush_tex_batch();
      if (s_tbase + s_tcount + 3 > VK_TBUF_VERTS) {
          flush_tex_batch();
-@@ -3268,6 +4762,9 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
+@@ -3268,6 +4766,9 @@ static void gpu_textured_triangle(const int *xs, const int *ys, const int *us, c
      if (s_tcount == 0) {
          s_tb_semi = semi; s_tb_mask = s_mask_set; s_tb_check = s_mask_check; s_tb_filter = s_texfilter;
          s_tb_twin[0] = twx; s_tb_twin[1] = twy; s_tb_twin[2] = tox; s_tb_twin[3] = toy;
@@ -2187,7 +2191,7 @@ index 0faa63c6..207d6c3e 100644
      }
      int bx0 = xs[0], bx1 = xs[0], by0 = ys[0], by1 = ys[0];
      for (int i = 0; i < 3; i++) {
-@@ -3594,6 +5091,265 @@ static const GpuRenderBackend VK_BACKEND = {
+@@ -3594,6 +5095,265 @@ static const GpuRenderBackend VK_BACKEND = {
  /* Returned unconditionally (like gl_backend_get): the table is selected before
   * the context exists; vk_renderer_init_context creates the device, and on
   * failure main.cpp switches the facade back to software. */
