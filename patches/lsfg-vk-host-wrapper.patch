@@ -1,0 +1,90 @@
+diff --git a/runtime/src/lsfg_host.h b/runtime/src/lsfg_host.h
+new file mode 100644
+index 00000000..b9d86f14
+--- /dev/null
++++ b/runtime/src/lsfg_host.h
+@@ -0,0 +1,84 @@
++/* C wrapper around the vendored lsfg-vk frame generation engine.
++ *
++ * The engine talks Vulkan through Win32 opaque handles: it owns its own
++ * instance/device and exports the shared images and timeline semaphore. The
++ * renderer imports those handles on its own device and blits frames in and
++ * out of them.
++ *
++ * SPDX-License-Identifier: CC-BY-NC-ND-4.0 (engine), wrapper follows project
++ * licence.
++ */
++#ifndef PSXRECOMP_LSFG_HOST_H
++#define PSXRECOMP_LSFG_HOST_H
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* Opaque engine handle. NULL means "unavailable", and the renderer must fall
++ * back to normal presentation. */
++typedef struct LsfgHost LsfgHost;
++
++/* Native Vulkan resources exported by the engine. */
++typedef struct LsfgHostHandles {
++    /* Memory handle of the RGBA8 source image array (frame history). */
++    void *source_handle;
++    /* Memory handle of the RGBA8 destination image (generated frame). */
++    void *dest_handle;
++    /* Handle of the OPAQUE_WIN32 timeline semaphore. */
++    void *semaphore_handle;
++    /* Source image layout. */
++    uint32_t width;
++    uint32_t height;
++    uint32_t source_layers;
++    uint32_t dest_layers;
++    /* VkFormat of both images (VK_FORMAT_R8G8B8A8_UNORM). */
++    uint32_t format;
++} LsfgHostHandles;
++
++/* Create the engine for one swapchain extent.
++ *
++ * dll_path is the location of lsfg-vk.dll; it is loaded immediately, so a
++ * failed create means no frame generation (not a fatal error).
++ * device_name identifies the GPU the engine should use; it must match the
++ * device the renderer picked, otherwise handle sharing fails.
++ * Returns NULL on failure; lsfg_host_last_error() describes the reason. */
++LsfgHost *lsfg_host_create(uint32_t width, uint32_t height,
++                           const char *device_name, const char *dll_path);
++
++/* Destroy the engine and release its handles. Safe with NULL. */
++void lsfg_host_destroy(LsfgHost *host);
++
++/* Handles exported for the renderer to import. Valid until destroy. */
++int lsfg_host_handles(const LsfgHost *host, LsfgHostHandles *out);
++
++/* Schedule one generated frame.
++ *
++ * The caller must have already signalled the timeline semaphore with the
++ * value returned by lsfg_host_next_value(), after uploading the new frame to
++ * layer (value - 1) % 2 of the source image. When this returns, the engine has
++ * been told to compute; the destination image is ready once the timeline
++ * reaches value + 1. */
++int lsfg_host_generate(LsfgHost *host, uint64_t *out_signal_value);
++
++/* Schedule `total` generated frames for the frame signalled at `value`
++ * (evenly spaced at 1/(total+1) steps). Generated frame i is ready at
++ * value + 1 + 2*i; before frame i > 0 the caller must signal value + 2*i
++ * (after reading frame i - 1) and then call lsfg_host_acquire_next().
++ * The next real frame must signal value + 2*total. Returns 1 on success. */
++int lsfg_host_dispatch(LsfgHost *host, uint32_t total);
++int lsfg_host_acquire_next(LsfgHost *host);
++
++/* Wait for the engine to go idle (all queued work finished). */
++void lsfg_host_idle(LsfgHost *host);
++
++/* Last error message, or an empty string. */
++const char *lsfg_host_last_error(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif /* PSXRECOMP_LSFG_HOST_H */

@@ -1,0 +1,194 @@
+diff --git a/runtime/src/lsfg_host.cpp b/runtime/src/lsfg_host.cpp
+new file mode 100644
+index 00000000..701f490f
+--- /dev/null
++++ b/runtime/src/lsfg_host.cpp
+@@ -0,0 +1,188 @@
++/* C wrapper around the vendored lsfg-vk frame generation engine.
++ *
++ * The engine is C++20; the runtime is C. This file is the only C++ consumer
++ * besides the vendored engine itself.
++ */
++
++#include "lsfg_host.h"
++
++#include <lsfg-vk/lsfgvk.hpp>
++
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <memory>
++#include <string>
++#include <mutex>
++
++struct LsfgHost {
++    std::unique_ptr<lsfgvk::Instance> instance;
++    std::unique_ptr<lsfgvk::Context> context;
++    lsfgvk::Context::ExternalImageLayout source_layout{};
++    lsfgvk::Context::ExternalImageLayout dest_layout{};
++    LsfgHostHandles handles{};
++    /* Timeline value the next upload must signal. Each generated frame
++     * advances the semaphore by two (one for the upload, one for the
++     * engine's completion). */
++    uint64_t next_value = 1;
++    std::string dll_path;
++};
++
++namespace {
++
++    std::mutex g_error_mutex;
++    std::string g_last_error;
++
++    void set_error(const char* message) {
++        std::lock_guard<std::mutex> lock{g_error_mutex};
++        g_last_error = message ? message : "";
++        std::fprintf(stderr, "psxrecomp: lsfg: %s\n", g_last_error.c_str());
++    }
++
++    void clear_error() {
++        std::lock_guard<std::mutex> lock{g_error_mutex};
++        g_last_error.clear();
++    }
++
++}
++
++extern "C" LsfgHost* lsfg_host_create(
++    uint32_t width, uint32_t height, const char* device_name,
++    const char* dll_path
++) {
++    clear_error();
++    if (width == 0 || height == 0 || !device_name || !dll_path)
++        return nullptr;
++
++    try {
++        auto host{std::make_unique<LsfgHost>()};
++        host->dll_path = dll_path;
++        host->instance = std::make_unique<lsfgvk::Instance>(
++            std::string{device_name},
++            std::filesystem::path{dll_path},
++            /* allowFP16 */ true,
++            /* leakInstance */ false,
++            [](const std::string& message) {
++                std::fprintf(stderr, "psxrecomp: lsfg: %s\n", message.c_str());
++            }
++        );
++        host->context = std::make_unique<lsfgvk::Context>(
++            *host->instance, width, height,
++            /* flowScale */ 1.0F,
++            /* performanceMode */ false
++        );
++
++        host->source_layout = host->context->getSourceLayout();
++        host->dest_layout = host->context->getDestinationLayout();
++
++        const auto fds{host->context->exportFds()};
++        if (!fds.sourceFd || !fds.destinationFd || !fds.syncFd) {
++            set_error("engine returned null handles");
++            return nullptr;
++        }
++
++        host->handles.source_handle = fds.sourceFd;
++        host->handles.dest_handle = fds.destinationFd;
++        host->handles.semaphore_handle = fds.syncFd;
++        host->handles.width = host->source_layout.width;
++        host->handles.height = host->source_layout.height;
++        host->handles.source_layers = host->source_layout.layers;
++        host->handles.dest_layers = host->dest_layout.layers;
++        host->handles.format = host->source_layout.format;
++        host->next_value = 1;
++
++        std::fprintf(stderr,
++            "psxrecomp: lsfg: engine ready %ux%u source_layers=%u "
++            "dest_layers=%u format=%u\n",
++            host->handles.width, host->handles.height,
++            host->handles.source_layers, host->handles.dest_layers,
++            host->handles.format);
++        return host.release();
++    } catch (const std::exception& err) {
++        set_error(err.what());
++        return nullptr;
++    } catch (...) {
++        set_error("unknown error creating the engine");
++        return nullptr;
++    }
++}
++
++extern "C" void lsfg_host_destroy(LsfgHost* host) {
++    if (!host)
++        return;
++    try {
++        if (host->context) {
++            host->context->idle();
++            host->context.reset();
++        }
++        host->instance.reset();
++    } catch (const std::exception& err) {
++        set_error(err.what());
++    }
++    delete host;
++}
++
++extern "C" int lsfg_host_handles(const LsfgHost* host, LsfgHostHandles* out) {
++    if (!host || !out)
++        return 0;
++    *out = host->handles;
++    return 1;
++}
++
++extern "C" int lsfg_host_generate(LsfgHost* host, uint64_t* out_signal_value) {
++    if (!host || !host->context)
++        return 0;
++    try {
++        const uint64_t value{host->next_value};
++        host->context->dispatch(1, false);
++        host->context->acquire(false);
++        host->next_value += 2;
++        if (out_signal_value)
++            *out_signal_value = value;
++        return 1;
++    } catch (const std::exception& err) {
++        set_error(err.what());
++        return 0;
++    }
++}
++
++extern "C" int lsfg_host_dispatch(LsfgHost* host, uint32_t total) {
++    if (!host || !host->context || total == 0)
++        return 0;
++    try {
++        host->context->dispatch(total, false);
++        host->context->acquire(false);
++        host->next_value += 2ULL * total;
++        return 1;
++    } catch (const std::exception& err) {
++        set_error(err.what());
++        return 0;
++    }
++}
++
++extern "C" int lsfg_host_acquire_next(LsfgHost* host) {
++    if (!host || !host->context)
++        return 0;
++    try {
++        host->context->acquire(false);
++        return 1;
++    } catch (const std::exception& err) {
++        set_error(err.what());
++        return 0;
++    }
++}
++
++extern "C" void lsfg_host_idle(LsfgHost* host) {
++    if (!host || !host->context)
++        return;
++    try {
++        host->context->idle();
++    } catch (const std::exception& err) {
++        set_error(err.what());
++    }
++}
++
++extern "C" const char* lsfg_host_last_error(void) {
++    std::lock_guard<std::mutex> lock{g_error_mutex};
++    return g_last_error.c_str();
++}
