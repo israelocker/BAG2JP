@@ -238,3 +238,25 @@ instalador NSIS (no hay `makensis` disponible y no se instalaron paquetes sin pe
 Validación visual del owner en `BAG2JP-exp-8mb` (artefactos de interpolación y fluidez a
 144 Hz son juicio humano), pulsar PLAY desde el lanzador y la cold review de lo que cambie
 después.
+
+### Instalador NSIS para testers (2026-12-06; corrige la línea anterior)
+La comprobación previa no encontró `makensis` por la ruta: **NSIS 3.13 ya está instalado** en
+`C:\Program Files (x86)\NSIS`. Instalador completo generado:
+
+- Payload `releases/v10-installer/payload/BAG2JP-online` (1,29 GB, git-ignorado): base del
+  instalador v8 + mods sincronizados de `BAG2JP-exp-8mb` (sin los `bag2jp.test.*` ni sus
+  bloques en `state.toml`), `BAG2JP.exe` actual, `lsfg-vk.dll`, `BAG2JP_Config.exe`,
+  `settings.toml` del instalador con `[song_sync]`, `game.toml` actual con
+  `offer_vulkan = true` (sin la ruta de disco de esta máquina) y `mods/state.toml` con
+  `expanded-ram` activo.
+- `releases/v10-installer/BAG2-BETA_Installer_0.2.0.exe` (743,3 MB).
+- Flujo: el HUD `BAG2JP_Config.exe` se abre solo tras instalar si no había `settings.toml`
+  previo (`Exec` en la sección; omitido en modo silencioso), queda instalado en la carpeta y
+  con acceso directo "BAG2JP - Configuración" (antes apuntaba al lanzador). La página final
+  ya no lanza el juego: el tester pulsa "Guardar y Jugar" en el HUD.
+- Verificado: instalación silenciosa en carpeta temporal (HUD, dll, `song_sync`, 8 MB RAM,
+  exe `117C52CF…`), reinstalación conserva `settings.toml` y `state.toml` (SHA-256), el HUD
+  arranca desde la carpeta instalada (`_work/graphics-configurator/installer-hud.png`) y el
+  juego arranca desde esa instalación con `renderer = vulkan`, `lsfg: engine ready
+  1920x1080 ... (shared device)` y `8mb-ram activated implicitly`. No automatizable: el clic
+  siguiente→siguiente real y la apertura automática del HUD; los confirma el owner.

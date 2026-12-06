@@ -17,7 +17,7 @@ Var ReleaseHadSettings
   File "${PAYLOAD}\mods\state.toml"
   SetOutPath "$INSTDIR\saves"
   File "${PAYLOAD}\saves\card1.mcd"
-  File "${PAYLOAD}\saves\card2.mcd"
+  File /nonfatal "${PAYLOAD}\saves\card2.mcd"
   SetOverwrite on
   SetOutPath "$INSTDIR"
 !macroend

@@ -8,7 +8,7 @@ RequestExecutionLevel user
 !define APPNAME   "Bust A Groove 2"
 !define APPKEY    "BAG2JP"
 !ifndef VERSION
-  !define VERSION "0.1.1"
+  !define VERSION "0.2.0"
 !endif
 !ifndef PAYLOAD
   !error "pass -DPAYLOAD=<folder with the release files>"
@@ -27,7 +27,7 @@ VIAddVersionKey /LANG=1034 "FileDescription" "${APPNAME} Beta installer"
 VIAddVersionKey /LANG=1034 "LegalCopyright" "BAG2JP"
 InstallDir "$LOCALAPPDATA\Programs\${APPNAME}"
 BrandingText "BAG2JP"
-ShowInstDetails show
+ShowInstDetails hide
 
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
@@ -39,15 +39,12 @@ ShowInstDetails show
 !define MUI_UNICON "${NSISDIR}\Contrib\Graphics\Icons\modern-uninstall.ico"
 
 !define MUI_WELCOMEPAGE_TITLE "Bust A Groove 2"
-!define MUI_WELCOMEPAGE_TEXT "Este asistente instala Bust A Groove 2 Dance Tengoku Mix Beta ${VERSION} para PC.$\r$\n$\r$\nIncluye el juego, el disco, recursos, BIOS y configuración inicial.$\r$\n$\r$\nAl actualizar se conservan las partidas y los ajustes existentes."
+!define MUI_WELCOMEPAGE_TEXT "Este asistente instala Bust A Groove 2 Dance Tengoku Mix Beta ${VERSION} para PC.$\r$\n$\r$\nIncluye el juego, recursos, BIOS, mods y configuración inicial.$\r$\n$\r$\nAl actualizar se conservan las partidas y los ajustes existentes."
 !insertmacro MUI_PAGE_WELCOME
 Page custom FolderPage FolderLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "Listo para jugar"
-!define MUI_FINISHPAGE_TEXT "Bust A Groove 2 quedó instalado.$\r$\n$\r$\nPara jugar, haz doble clic en el acceso directo «Bust A Groove 2»."
-!define MUI_FINISHPAGE_RUN "$INSTDIR\BAG2JP.exe"
-!define MUI_FINISHPAGE_RUN_PARAMETERS "--no-launcher"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir el juego ahora"
+!define MUI_FINISHPAGE_TEXT "Bust A Groove 2 quedó instalado.$\r$\n$\r$\nLa configuración gráfica se abre sola la primera vez: elige tu calidad y pulsa «Guardar y Jugar».$\r$\n$\r$\nPuedes volver a abrirla cuando quieras desde el acceso directo «BAG2JP - Configuración» o con BAG2JP_Config.exe dentro de la carpeta del juego."
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -79,7 +76,7 @@ Function FolderPage
   ${NSD_CreateBrowseButton} 77% 29u 23% 15u "Examinar..."
   Pop $0
   ${NSD_OnClick} $0 FolderBrowse
-  ${NSD_CreateLabel} 0 52u 100% 12u "Espacio necesario: unos 1.4 GB."
+  ${NSD_CreateLabel} 0 52u 100% 12u "Espacio necesario: unos 1.3 GB."
   Pop $0
   ${NSD_CreateCheckbox} 0 76u 100% 12u "Crear un acceso directo en el escritorio"
   Pop $ChkDesktop
@@ -107,23 +104,30 @@ Function FolderLeave
 FunctionEnd
 
 ; ------------------------------------------------------------------ install
+Function LaunchConfigurator
+  IfFileExists "$INSTDIR\BAG2JP_Config.exe" 0 done
+  IfSilent done
+  DetailPrint "Abriendo la configuración gráfica..."
+  Exec '"$INSTDIR\BAG2JP_Config.exe"'
+  done:
+FunctionEnd
+
 Section "Juego" SecGame
   SectionIn RO
   SetOutPath "$INSTDIR"
   DetailPrint "Copiando el juego..."
   !insertmacro InstallReleasePayload
 
-  ; Existing settings also suppress tuning when no previous marker exists.
+  ; Primera instalación (sin settings.toml previo): se abre el HUD de optimización.
+  ; En actualizaciones no se molesta; queda disponible por el acceso directo.
   ${If} $ReleaseHadSettings == 0
-    IfFileExists "$INSTDIR\autotune_state.json" +3 0
-      DetailPrint "Optimizando ajustes de video para esta PC..."
-      nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\psx_autotune.ps1" -SoloConfigurar'
+    Call LaunchConfigurator
   ${EndIf}
 
   DetailPrint "Creando accesos directos..."
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\BAG2JP.exe" "--no-launcher" "$INSTDIR\BAG2JP.exe" 0
-  CreateShortcut "$SMPROGRAMS\${APPNAME}\BAG2JP - Configuración.lnk" "$INSTDIR\BAG2JP.exe" "" "$INSTDIR\BAG2JP.exe" 0
+  CreateShortcut "$SMPROGRAMS\${APPNAME}\BAG2JP - Configuración.lnk" "$INSTDIR\BAG2JP_Config.exe" "" "$INSTDIR\BAG2JP_Config.exe" 0
 
   ${If} $WantDesktop == ${BST_CHECKED}
     CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\BAG2JP.exe" "--no-launcher" "$INSTDIR\BAG2JP.exe" 0

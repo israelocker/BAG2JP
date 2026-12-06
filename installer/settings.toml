@@ -2,7 +2,7 @@
 # Overrides the bundled game.toml; the command line overrides this file.
 
 [video]
-renderer          = "opengl"
+renderer          = "vulkan"
 window_width      = 1920
 fast_boot         = false
 bios_hle          = true
