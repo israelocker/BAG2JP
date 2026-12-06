@@ -1,0 +1,262 @@
+---
+id: bag2jp-lsfg-vk
+title: "lsfg-vk: autorización, origen del DLL y estado de la integración"
+tags: ["framegen", "vulkan", "lsfg-vk", "lossless-scaling", "licencia"]
+summary: "Autorización del autor por Discord (2026-12-04) y verificación del lsfg-vk.dll: no está en el repositorio de lsfg-vk; lo aporta la rama beta 'lsfg-vk' de Lossless Scaling en Steam, que sustituye la instalación por 3 archivos. DLL verificado: PE64, 101 recursos RCDATA con los RID esperados y 99 blobs SPIR-V."
+related: ["plans/pending/lsfg-vk-frame-generation-plan.md", "notes/project.md", "notes/assets.md"]
+created: "2026-12-05"
+updated: "2026-12-05"
+edited: "2026-12-05"
+doc_kind: topic
+---
+
+# lsfg-vk en BAG2JP
+
+## Autorización (2026-12-04)
+
+El owner habló con el autor (PancakeTAS) por Discord y obtuvo permiso para tomar el
+archivo DLL de su programa e integrarlo en el port. Fecha y canal según el owner;
+texto exacto de la conversación y captura: pendientes de adjuntar.
+
+Límites que siguen vigentes:
+
+- La autorización cubre **integrar** el motor. No convierte `Lossless.dll` ni
+  `lsfg-vk.dll` en redistribuibles: nunca entran en git, en el instalador ni en el
+  snapshot. Cada usuario aporta los suyos.
+- BAG2JP es un port gratuito no comercial, así que la cláusula NC de
+  CC BY-NC-ND 4.0 no es el problema; la ND se cubre con este permiso explícito.
+
+## De dónde sale `lsfg-vk.dll`
+
+No está en el repositorio de lsfg-vk (`git.lsfg-vk.dev/lsfg-vk`, tag 2.0.0) ni en
+`lsfg-vk-archive`: solo hay fuentes y binarios de Linux. El proyecto lo espera dentro de
+la carpeta de Lossless Scaling (`lsfg-vk-config/src/config.cpp`, `findDll()`); la guía de
+instalación pide cambiar Lossless Scaling a la rama beta **`lsfg-vk`** en Steam.
+
+Verificado el 2026-12-05 con la rama seleccionada: Steam renombra la entrada a
+«Lossless Scaling [lsfg-vk]» y **reemplaza la instalación por 3 archivos**:
+
+| Archivo | Bytes | SHA-256 |
+|---|---|---|
+| `lsfg-vk.dll` | 2.143.232 | `D22B2D3F77B31FB7926A08DEC2A118C6E83BA6E772FE0F16476ABF986C865804` |
+| `Lossless.dll` | 7.521.280 | `626B196D799606CD4250B7B29E04228692AB70CF56A5D1BBB56D748C8219F0EB` |
+| `README.txt` | 20 | (solo `https://lsfg-vk.dev/`) |
+
+Consecuencias:
+
+- El programa Lossless Scaling **no arranca** en esa rama (`LosslessScaling.exe`
+  eliminado). Es un paquete de «archivos requeridos», no una beta del programa.
+- Al volver a la rama estable, Steam borra `lsfg-vk.dll`. Copia local de trabajo:
+  `_work/lsfg-vk-dll/` (ignorado por git).
+
+## Verificación del DLL (paso 1.1)
+
+- PE32+ x86-64; `.text` 0xED8, `.rdata` 0xD8E y `.rsrc` 0x208AE8: es un contenedor de
+  shaders, no una librería con lógica.
+- 101 recursos RCDATA (tipo 10), IDs 1–98, 2147488584 y tipos 16/24
+  (versión/manifiesto). Coincide con el esquema de `parseDll()`: RID 1 = generate,
+  2147488584 = mipmaps (corregido: 0x80001348, no 0x80000208), 3–26 y variantes FP16.
+- 99 firmas SPIR-V (`03 02 23 07`) dentro de los recursos: la v2 ya entrega SPIR-V, no
+  DXBC, así que no hace falta la conversión DXBC→SPIR-V descrita en el blog de la v1.
+  Verificado: `parseDll()` sin modificar lee el DLL del owner (99 recursos, 0 ausentes,
+  96 shaders con magic SPIR-V).
+
+Script de inspección: `%TEMP%/pe_rsrc.py` (parseo de recursos PE); repetible con
+`py -3.13 pe_rsrc.py <dll>`.
+
+## Resultado de la fase 1 (2026-12-05)
+
+- Fuente vendorizada: `_work/lsfg-vk-src` (clone tag 2.0.0, ignorado por git).
+  Compila en Windows con `x86_64-w64-mingw32-clang++ -std=c++20` (WSL/llvm-mingw).
+- Puente Win32: `ExternalHandle = void*`, memoria/semáforo `OPAQUE_WIN32`, export vía
+  `getMemoryWin32HandleKHR`/`getSemaphoreWin32HandleKHR`, import vía
+  `importSemaphoreWin32HandleKHR`. Tipos de handle centralizados en
+  `vkhelper::OPAQUE_MEMORY_HANDLE`/`OPAQUE_SEMAPHORE_HANDLE` (los usa también
+  `pipeline.cpp`).
+- Dos fallos de portabilidad encontrados y corregidos: heap BAR para buffers
+  host-visibles (`VK_ERROR_OUT_OF_DEVICE_MEMORY`) y export con `OPAQUE_FD` en
+  `pipeline.cpp`.
+- Harness `_work/lsfg-vk-build/harness.cpp`: importa los handles exportados, sube dos
+  frames, ejecuta `dispatch(1)`/`acquire()`/`idle()` y escribe `generated.ppm`.
+  Resultado con el DLL real: `1280x720 layers=2 format=37` (A2B10G10R10),
+  `nonBlack=921599/921600`, `OK`.
+- **Implicación para la fase 2:** el motor entrega `A2B10G10R10` (format 37), no BGRA8;
+  el renderer tendrá que pedir/hacer la conversión o elegir el color space que devuelva
+  RGBA8. Los buffers host-visibles deben ir a memoria de sistema, no al heap BAR.
+
+## Distribución a testers (decisión del owner, 2026-12-05)
+
+Owner: "no te pido que lo subas a git, es para los tester, y ellos tienen tambien lossless
+ademas ya tengo la autorización del autor para usarlo como esta documentado".
+
+- `lsfg-vk.dll` se **incluye en el instalador de testers** (junto al exe), para que solo
+  tengan que instalar, autoconfigurar en el HUD y jugar.
+- Sigue **fuera de git** y de cualquier publicación pública; la copia de origen es
+  `_work/lsfg-vk-dll/` (hashes arriba).
+- Los testers también tienen Lossless Scaling; el runtime buscará primero el DLL junto
+  al exe y, si falta, en la instalación de Steam.
+
+## Siguiente paso
+
+Fase 2 del plan (`plans/pending/lsfg-vk-frame-generation-plan.md`): integrar el motor en
+`gpu_vk_renderer.c` (ciclo de vida, copia del swapchain, inserción de frames, FIFO +1
+imagen, interacción con el pacer).
+
+## Fase 5: validación en juego (2026-12-05)
+- Cuelgue arreglado (semáforo timeline importado mal, falta de señal timeline, espera sin límite, segundo present sin recursos propios). Toma `lsfg5` aceptada sin cuelgue.
+- Ritmo a la frecuencia del monitor: `lsfg_host_dispatch(total)` + `lsfg_host_acquire_next`; generados por fotograma real según slots de refresco (tope multiplicador-1). Exe 1E4910378FDAA015 en BAG2JP-exp-8mb, `external_frame_gen_multiplier = 3`.
+- Toma `lsfg6` aceptada (389 latidos, 59.94 fps reales, Responding=True). Log runtime `lsfg_rate presents_per_s` estable 143.9-144.1 (84 generados/s) a 143 Hz. La grabación WGC está limitada a 60 fps: no prueba los 144 visualmente.
+- Pendiente: conformidad visual del owner (artefactos de interpolación es juicio humano); el lanzador borra `external_frame_gen`/renderer al pulsar PLAY (se usa skip_launcher); game.toml necesita `offer_vulkan = true`. Backups `*.bak-lsfg-test` en G.
+- Nota: el diseño de "Fase 5" de arriba (dispositivo separado + import OPAQUE_WIN32) quedó **sustituido** por el de la sección siguiente.
+- Lanzador (2026-12-05): la semilla de primera ejecución se reconstruía desde globales y perdía `external_frame_gen*`; ahora se copian de settings.toml y el interruptor del lanzador se guarda. `offer_vulkan = true` añadido al game.toml del proyecto. Exe EC72C00716AE58BA desplegado, `skip_launcher = false`. Verificado: tras salir del lanzador settings.toml conserva vulkan/external_frame_gen/multiplicador 3. No verificado: pulsar PLAY (el escritorio estaba en uso por el owner). Revisión en frío pendiente.
+
+## Dispositivo compartido y arreglos de estabilidad (2026-12-05, EXPERIMENTAL)
+
+Estado: **experimental, sin conformidad del owner**. Exe en `BAG2JP-exp-8mb` desde
+`BAG2JP-perf-next-build/.../build-win-perf-next/BAG2JP.exe`.
+
+### Diseño
+- El motor ya no crea un `VkDevice` propio: `lsfg_host_create_ex` (en `lsfg_host.cpp`)
+  construye `lsfgvk::Instance`/`Context` sobre el `VkInstance/VkPhysicalDevice/VkDevice/
+  VkQueue` del renderer (`s_dev`, `s_queue`). Las imágenes (`src` 2 capas, `dst`) y el
+  semáforo timeline son `VkImage`/`VkSemaphore` del propio dispositivo: no hay export/import
+  Win32, ni transferencia de propiedad de cola, ni `vkDeviceWaitIdle` por frame.
+- Orden renderer↔motor solo por timeline: el host señala V al subir el frame; el generado i
+  está listo en V+1+2i; `lsfg_present_generated` espera ese valor **dentro del submit**
+  (espera GPU) y señala V+2(i+1) cuando termina de leerlo. Espera CPU únicamente en el
+  camino de rescate (no se pudo presentar), con tope de 200 ms.
+- Acquire/present de los frames generados con semáforos **binarios**: un `acq_sem` y un
+  `rend_sem` por imagen del swapchain (creados/destruidos con él). El timeline del motor
+  nunca se usa como semáforo de acquire/present.
+- Swapchain FIFO con imagen extra cuando FG está activo; `create_swapchain` registra
+  `swapchain present mode=FIFO images=4 (requested min 4) fg=1`.
+- Fallo del motor en caliente: `lsfg_fail_disable()` sube el timeline por encima de todo
+  valor pendiente, hace `vkDeviceWaitIdle`, destruye el host y desactiva FG (el teardown
+  no se cuelga). Sin `VK_KHR_synchronization2` el motor no se crea (se registra el motivo).
+
+### Causas encontradas (en orden)
+1. **Motor no creado:** el swapchain se creaba antes de que el launcher activara FG y no
+   había creación diferida.
+2. **`dld->init(instance, device)` sin `dld->init()` previo:** desreferenciaba un
+   `vkGetInstanceProcAddr` nulo.
+3. **Crash `rip=0` en `Pipeline::Pipeline`:** `vkCmdPipelineBarrier2KHR` era NULL porque
+   `s_dev` (Vulkan 1.2) no habilitaba `VK_KHR_synchronization2`. Arreglo: extensión +
+   `VkPhysicalDeviceSynchronization2Features` en `create_device`, si el dispositivo la ofrece.
+4. **Semáforos:** el timeline del motor se usaba como semáforo binario de acquire/present
+   (inválido; el contador se quedaba en 4 y `vkWaitSemaphores` vencía). Además se señalaba
+   el timeline con valor 0.
+5. **Esperas serializadas:** `vkDeviceWaitIdle` del motor + `context->idle()` + espera CPU
+   de 200 ms por frame generado limitaban a ~64 presents/s. Sustituidas por dependencias GPU.
+
+### Evidencia
+- Prueba de 60 s, `long_test.ps1`, sin crash (`psx_last_run_report.json` no actualizado):
+  `lsfg_rate presents_per_s` sube de 64.1 a **141.5-142.2** estable (generated ≈ 81.5/s,
+  ~60 fps reales, FIFO a 144 Hz, `external_frame_gen_multiplier = 3`).
+- Probe opt-in (`BAG2JP_LSFG_PROBE=1`, píxel central del dst): valores `000000FF` → `AAAAAAFF`
+  → `FFFFFFFF`; el motor genera contenido, no negro.
+- Grabación WGC aceptada: `_work/recordings/lsfg-fg-20261205-233442` (`manifest.json`
+  `"accepted": true`, 289 latidos, 59.929 fps, jitter p99 10.9 ms, 0 stalls). `blackframe`
+  (amount=98, threshold=32): 218 de 1375 frames negros, en 6 bloques contiguos y **ninguno
+  aislado** (0.00-0.33, 3.22-3.83, 5.77-6.65, 8.98-9.40, 12.27-13.05, 27.13-28.88 s). Se
+  atribuyen a los fundidos ENIX/METRO y a la intro (identificación aportada por el owner;
+  no comprobada fotograma a fotograma por el agente).
+
+### Revisión en frío (2 rondas, runtime `gpu_vk_renderer.c`)
+- Ronda 1: **DEFECTOS** (sync2 sin comprobar, `rend_sem` único, resultados de acquire/submit
+  sin comprobar, barrera release obsoleta, caminos que desactivan FG sin destruir el host,
+  present mode con creación diferida, comentarios/fence). Todos corregidos.
+- Ronda 2: **APROBADO** con 2 arreglos recomendados (suelo del timeline en
+  `lsfg_fail_disable`; `vkCreateSemaphore` de `rend_sem` y recreación del swapchain tras un
+  acquire sin presentar), aplicados. Desviación: no se añadió `vkQueueWaitIdle` antes de
+  señalar en `lsfg_fail_disable`, porque podría bloquear justo con un submit del motor
+  esperando el valor que se va a señalar; el suelo `next_value + 2*3 + 16` basta.
+
+### Deuda conocida
+- Creación doble del motor si FG se activa tarde (se crea, se reconstruye el swapchain y se
+  crea de nuevo). Funciona pero es redundante.
+- Exige `VK_KHR_synchronization2` como extensión KHR (no usa el core 1.3 de Vulkan).
+- El probe `BAG2JP_LSFG_PROBE` queda en el código, apagado por defecto.
+- **No ejercitados:** los caminos de error (fallo de acquire/submit/present, `lsfg_fail_disable`,
+  recreación por imagen varada, ausencia de sync2) y la activación de FG con el juego ya
+  abierto.
+
+### Patches (regenerados 2026-12-05)
+`patches/lsfg-vk-gpu_vk_renderer.patch`, `lsfg-vk-host-cpp.patch`, `lsfg-vk-host-wrapper.patch`
+(diff contra `HEAD` de `psxrecomp`), y nuevo `lsfg-vk-third-party-shared-device.patch`
+(`runtime/third_party/lsfg-vk/{lsfg-vk-helper,lsfg-vk-pipeline}` frente a upstream 2.0.0).
+`lsfg-vk-main-cpp.patch` no cambia; `lsfg-vk-runtime-cmake.patch` sin cambios funcionales.
+Como `gpu_vk_renderer.c` y `main.cpp` ya llevaban otros cambios del árbol de rendimiento, los
+patches contienen también esos cambios (igual que los anteriores).
+
+### Opción en el menú MODS (2026-12-06)
+Fila nueva `FRAME GEN` en el menú MODS en juego (paquete
+`bag2jp.enhancement.frame-gen`, feature `frame-gen`, opción `multiplier`, valores
+`off` / `60` / `120` / `144`, por defecto `144`). Es host-only y se aplica en caliente:
+`psx_mod_set_external_frame_gen(multiplier)` (nueva API en `mod_plugins.h`, implementada en
+`main.cpp`) fija el multiplicador de lsfg-vk y activa/desactiva el motor. `off` deja que mande
+el ritmo configurado por el lanzador; `60` mantiene el motor activo con multiplicador 1 (0
+frames generados) porque es la única ruta que presenta por un swapchain FIFO: 60 estables y sin
+desgarro; `120` = x2; `144` = x3, que un panel de 144 Hz recorta por FIFO.
+El plugin (`mods-src/bag2jp.enhancement.frame-gen/bag2jp_frame_gen.c`) aplica el valor guardado
+en la activación y registra `psx_mod_register_option_changed_plugin` para el cambio en vivo;
+la elección se persiste en `mods/state.toml`.
+
+Evidencia (prueba de 60 s, `exp-8mb`): `mod selected external frame generation x3`,
+`engine ready ... (shared device)` y `lsfg_rate presents_per_s=141.7`. Con la opción `60`
+(probada fijando `multiplier = "60"` en `state.toml`): `mod selected stable 60 FPS synced to the
+display (no interpolation)`, `swapchain present mode=FIFO ... fg=1` y
+`lsfg_rate presents_per_s=59.9 generated_per_s=0.0`. El paquete entra en el plan de mods y el
+menú arranca sin errores (`bag2jp_mods_menu.log`).
+**No verificado:** navegación real del menú y el cambio en vivo desde la fila (el build de
+rendimiento no expone el servidor de debug para inyectar pad); se ve al abrirlo el owner.
+`lsfg-vk-main-cpp.patch` regenerado y nuevo `lsfg-vk-mod-plugins.patch`.
+
+**Coste medido en baile real (2026-12-06, A/B/A 150 s, 4K + PGXP + HD, Vulkan, autoplay,**
+`_work/lsfg-fg-bench/fg_aba_results.json`): control `off` **36,93 %** y **36,32 %** de un núcleo
+(media 36,63; hilo 1 25,8/26,4, GPU 3D 7,24/6,62, RAM 932/1014 MB); con `144` **42,47 %**
+(hilo 1 27,72, hilo 2 11,08, GPU 3D 9,18, RAM 926 MB) y `lsfg_rate presents_per_s=141,3`
+(`generated_per_s=81,3`). Sobrecoste del generador: **+5,8 a +6,2 puntos de CPU de un núcleo**
+(+16-17 %), **+2,3 puntos de GPU 3D**, RAM sin cambio. Medición de la intro para comparar
+(no vinculante): `off` 2,1 % GPU / `144` 8,8 % GPU y +10 W. La subida es del mismo orden en
+ambas escenas; el motor no escala con la carga gráfica.
+
+### Aprobación y paquete para testers (2026-12-06)
+El owner **aprobó la actualización** el 2026-12-06 y pidió un ejecutable para testers y el push
+del repositorio. Alcance de la aprobación: el build de rendimiento v5 con la opción FRAME GEN y
+el coste medido arriba; la navegación real del menú y el cambio en vivo siguen sin verificar por
+el agente (el build no expone el servidor de debug), así que los confirma el tester.
+
+Paquete de actualización `releases/v9-frame-gen-tester/` y
+`releases/BAG2JP-FG-tester-20261206.zip` (14,3 MB, git-ignorado): `BAG2JP.exe`
+(SHA-256 `117C52CF…6D19EC`, idéntico a la salida de build), `lsfg-vk.dll`
+(`D22B2D3F…A49742A8`), los dos paquetes de mods (`bag2jp.enhancement.frame-gen` y
+`bag2jp.feature.mods-menu` con `menu_assets`), `LEEME.txt` con instrucciones y
+`SHA256SUMS.txt`. Es un delta sobre una instalación existente: no incluye datos del juego ni
+instalador NSIS (no hay `makensis` disponible y no se instalaron paquetes sin permiso).
+
+### Pendiente
+Validación visual del owner en `BAG2JP-exp-8mb` (artefactos de interpolación y fluidez a
+144 Hz son juicio humano), pulsar PLAY desde el lanzador y la cold review de lo que cambie
+después.
+
+### Instalador NSIS para testers (2026-12-06; corrige la línea anterior)
+La comprobación previa no encontró `makensis` por la ruta: **NSIS 3.13 ya está instalado** en
+`C:\Program Files (x86)\NSIS`. Instalador completo generado:
+
+- Payload `releases/v10-installer/payload/BAG2JP-online` (1,29 GB, git-ignorado): base del
+  instalador v8 + mods sincronizados de `BAG2JP-exp-8mb` (sin los `bag2jp.test.*` ni sus
+  bloques en `state.toml`), `BAG2JP.exe` actual, `lsfg-vk.dll`, `BAG2JP_Config.exe`,
+  `settings.toml` del instalador con `[song_sync]`, `game.toml` actual con
+  `offer_vulkan = true` (sin la ruta de disco de esta máquina) y `mods/state.toml` con
+  `expanded-ram` activo.
+- `releases/v10-installer/BAG2-BETA_Installer_0.2.0.exe` (743,3 MB).
+- Flujo: el HUD `BAG2JP_Config.exe` se abre solo tras instalar si no había `settings.toml`
+  previo (`Exec` en la sección; omitido en modo silencioso), queda instalado en la carpeta y
+  con acceso directo "BAG2JP - Configuración" (antes apuntaba al lanzador). La página final
+  ya no lanza el juego: el tester pulsa "Guardar y Jugar" en el HUD.
+- Verificado: instalación silenciosa en carpeta temporal (HUD, dll, `song_sync`, 8 MB RAM,
+  exe `117C52CF…`), reinstalación conserva `settings.toml` y `state.toml` (SHA-256), el HUD
+  arranca desde la carpeta instalada (`_work/graphics-configurator/installer-hud.png`) y el
+  juego arranca desde esa instalación con `renderer = vulkan`, `lsfg: engine ready
+  1920x1080 ... (shared device)` y `8mb-ram activated implicitly`. No automatizable: el clic
+  siguiente→siguiente real y la apertura automática del HUD; los confirma el owner.
