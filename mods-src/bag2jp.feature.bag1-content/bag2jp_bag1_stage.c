@@ -166,14 +166,21 @@ static const B1MusicProfile b1m_profiles[] = {
 };
 #define B1M_PROFILE_COUNT (sizeof b1m_profiles / sizeof b1m_profiles[0])
 static const B1MusicProfile* b1m_loaded;
+/* OPTIONS > SOUNDTRACKS preview (mods-menu): while set, the menu plays a dance song and
+ * the namer/filter treat it as that song (BAG1 profile or native BAG2 when NULL). */
+static int b1m_preview_on;
+static const B1MusicProfile* b1m_preview;
 
 static const B1MusicProfile* b1m_stage_profile(void) {
+    if (b1m_preview_on) return b1m_preview;
     const uint32_t root = psx_mod_read_word(0x8005D3D4u);
     /* Dance View uses root 0x19 (mode 4) and Practice root 0x17 (mode 3), not the
-     * match root 0x13. Retain all imported-stage guards so native music is not replaced. */
+     * match root 0x13. The attract demonstration runs its match under root 0x0B with
+     * mode 0 (observed 2026-12-06 with BAG2JP_WATCH: stage loaded, 0x80089240 = stage id).
+     * Retain all imported-stage guards so native music is not replaced. */
     const uint32_t mode = psx_mod_read_word(0x8005D2C4u);
     if (root != B1S_ROOT_GAMEPLAY && !(root == 0x19u && mode == 4u) &&
-        !(root == 0x17u && mode == 3u)) return NULL;
+        !(root == 0x17u && mode == 3u) && !(root == 0x0Bu && mode == 0u)) return NULL;
 
     const uint32_t stage = psx_mod_read_word(0x80089200u);
     if (stage < 0x80000000u || stage >= 0x80800000u) return NULL;
@@ -326,13 +333,19 @@ static const char* const b1n_bag2[] = {
     "heat", "strike", "comet", "tsutomu", "kelly", "shorty", "pander", "kitty_n",
     "hiro", "bi_o", "capoeira", "robo_z", "columbo", "sushi_boy", "chichi_sally", "michael_doi",
 };
-/* Offsets apply only to dance songs: match (0x13), Practice (0x17, mode 3) and Dance View
- * (0x19, mode 4). Menu/demo music shares XA slots (columbo, sushi_boy) and gets no name. */
+/* Offsets apply only to dance songs: match (0x13), Practice (0x17, mode 3), Dance View
+ * (0x19, mode 4) and the attract demonstration match (0x0B, mode 0). Menu music shares
+ * XA slots (columbo, sushi_boy) and gets no name. */
+static const char* b1n_bag1_name(const B1MusicProfile* profile) {
+    return profile->stage == 0 ? "bag1_heat" : profile->stage == 1 ? "bag1_strike" :
+           profile->stage == B1S_FRIDA_STAGE_ID ? "bag1_frida" : "bag1_gaso";
+}
 static int b1n_in_dance(void) {
+    if (b1m_preview_on) return 1;
     const uint32_t root = psx_mod_read_word(0x8005D3D4u);
     const uint32_t mode = psx_mod_read_word(0x8005D2C4u);
     return root == B1S_ROOT_GAMEPLAY || (root == 0x19u && mode == 4u) ||
-           (root == 0x17u && mode == 3u);
+           (root == 0x17u && mode == 3u) || (root == 0x0Bu && mode == 0u);
 }
 static const char* b1n_song(int lba, int file, int channel) {
     (void)file;
@@ -342,11 +355,42 @@ static const char* b1n_song(int lba, int file, int channel) {
         const unsigned song = i * B1M_XA_CHANNELS + (unsigned)channel;
         const B1MusicProfile* profile = b1m_stage_profile();
         if (profile && profile->stage / B1M_XA_CHANNELS == i && profile->channel == (unsigned)channel)
-            return profile->stage == 0 ? "bag1_heat" : profile->stage == 1 ? "bag1_strike" :
-                   profile->stage == B1S_FRIDA_STAGE_ID ? "bag1_frida" : "bag1_gaso";
+            return b1n_bag1_name(profile);
         return song < sizeof b1n_bag2 / sizeof b1n_bag2[0] ? b1n_bag2[song] : NULL;
     }
     return NULL;
+}
+
+/* Dance-song list for OPTIONS > SOUNDTRACKS: the 16 BAG2 XA songs, then the BAG1
+ * profiles. Names are the [song_sync] keys produced by b1n_song. */
+#define B1N_SONG_COUNT (sizeof b1n_bag2 / sizeof b1n_bag2[0] + B1M_PROFILE_COUNT)
+int bag2jp_bag1_song_count(void) { return (int)B1N_SONG_COUNT; }
+int bag2jp_bag1_song_info(int index, const char** name, int* xa_song, int* is_bag1) {
+    const unsigned bag2 = sizeof b1n_bag2 / sizeof b1n_bag2[0];
+    if (index < 0 || (unsigned)index >= B1N_SONG_COUNT) return 0;
+    if ((unsigned)index < bag2) {
+        if (name) *name = b1n_bag2[index];
+        if (xa_song) *xa_song = index;
+        if (is_bag1) *is_bag1 = 0;
+        return 1;
+    }
+    const B1MusicProfile* profile = &b1m_profiles[(unsigned)index - bag2];
+    if (name) *name = b1n_bag1_name(profile);
+    if (xa_song) *xa_song = (int)profile->stage;
+    if (is_bag1) *is_bag1 = 1;
+    return 1;
+}
+/* index >= 0: the next XA seek is that dance song; -1 ends the preview. Clear it before
+ * the menu music restarts so columbo/sushi_boy menu loops get no offset. */
+void bag2jp_bag1_music_preview(int index) {
+    const unsigned bag2 = sizeof b1n_bag2 / sizeof b1n_bag2[0];
+    if (index < 0 || (unsigned)index >= B1N_SONG_COUNT) {
+        if (b1m_preview_on) b1m_log("preview off");
+        b1m_preview_on = 0; b1m_preview = NULL; return;
+    }
+    b1m_preview = (unsigned)index < bag2 ? NULL : &b1m_profiles[(unsigned)index - bag2];
+    b1m_preview_on = 1;
+    b1m_log("preview %d", index);
 }
 
 static void b1s_vblank_all(void) {
