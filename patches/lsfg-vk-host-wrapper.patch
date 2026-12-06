@@ -1,15 +1,19 @@
 diff --git a/runtime/src/lsfg_host.h b/runtime/src/lsfg_host.h
 new file mode 100644
-index 00000000..b9d86f14
+index 00000000..e4c6aa59
 --- /dev/null
 +++ b/runtime/src/lsfg_host.h
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,115 @@
 +/* C wrapper around the vendored lsfg-vk frame generation engine.
 + *
-+ * The engine talks Vulkan through Win32 opaque handles: it owns its own
-+ * instance/device and exports the shared images and timeline semaphore. The
-+ * renderer imports those handles on its own device and blits frames in and
-+ * out of them.
++ * The engine runs on the renderer's own VkInstance/VkDevice/VkQueue
++ * (lsfg_host_create_ex): it creates the source/destination images and the
++ * timeline semaphore on that device and the renderer uses the VkImage and
++ * VkSemaphore handles directly, so no cross-device import, ownership transfer
++ * or device-wide idle is needed. Ordering between renderer and engine is
++ * carried by the timeline semaphore. The handle-based API below
++ * (lsfg_host_create, LsfgHostHandles, lsfg_host_handles, lsfg_host_generate)
++ * is the legacy separate-device path and is not used by the renderer.
 + *
 + * SPDX-License-Identifier: CC-BY-NC-ND-4.0 (engine), wrapper follows project
 + * licence.
@@ -18,6 +22,7 @@ index 00000000..b9d86f14
 +#define PSXRECOMP_LSFG_HOST_H
 +
 +#include <stdint.h>
++#include <vulkan/vulkan.h>
 +
 +#ifdef __cplusplus
 +extern "C" {
@@ -27,7 +32,8 @@ index 00000000..b9d86f14
 + * back to normal presentation. */
 +typedef struct LsfgHost LsfgHost;
 +
-+/* Native Vulkan resources exported by the engine. */
++/* Native Vulkan resources exported by the engine (legacy separate-device
++ * path only; unused with lsfg_host_create_ex). */
 +typedef struct LsfgHostHandles {
 +    /* Memory handle of the RGBA8 source image array (frame history). */
 +    void *source_handle;
@@ -54,6 +60,27 @@ index 00000000..b9d86f14
 +LsfgHost *lsfg_host_create(uint32_t width, uint32_t height,
 +                           const char *device_name, const char *dll_path);
 +
++#ifdef LSFGVK_EXPOSE_VULKAN
++/* Create the engine using an externally owned Vulkan device. The engine will
++ * create its images on the same VkDevice as the renderer, eliminating
++ * cross-device memory visibility issues.
++ *
++ * physdev / device / queue / qfi are the renderer's Vulkan objects; the engine
++ * does not create or destroy them. dll_path identifies lsfg-vk.dll.
++ * Returns NULL on failure; lsfg_host_last_error() describes the reason. */
++LsfgHost *lsfg_host_create_ex(uint32_t width, uint32_t height,
++                              VkInstance instance,
++                              VkPhysicalDevice physdev, VkDevice device,
++                              VkQueue queue, uint32_t qfi,
++                              const char *dll_path);
++
++/* Query the Vulkan image handles created by the engine on the shared device.
++ * src_img is the 2-layer frame history array; dst_img is the single-layer
++ * generated frame output. Both remain valid until lsfg_host_destroy(). */
++int lsfg_host_images(const LsfgHost *host, VkImage *src_img, VkImage *dst_img,
++                     VkSemaphore *sync_sem);
++#endif // LSFGVK_EXPOSE_VULKAN
++
 +/* Destroy the engine and release its handles. Safe with NULL. */
 +void lsfg_host_destroy(LsfgHost *host);
 +
@@ -79,6 +106,10 @@ index 00000000..b9d86f14
 +
 +/* Wait for the engine to go idle (all queued work finished). */
 +void lsfg_host_idle(LsfgHost *host);
++
++/* Return the engine's VkDevice (NULL if unavailable). With create_ex this is
++ * the renderer's own device, so it needs no separate idle or synchronization. */
++VkDevice lsfg_host_device(LsfgHost *host);
 +
 +/* Last error message, or an empty string. */
 +const char *lsfg_host_last_error(void);

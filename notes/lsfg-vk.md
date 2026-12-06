@@ -107,4 +107,88 @@ imagen, interacción con el pacer).
 - Ritmo a la frecuencia del monitor: `lsfg_host_dispatch(total)` + `lsfg_host_acquire_next`; generados por fotograma real según slots de refresco (tope multiplicador-1). Exe 1E4910378FDAA015 en BAG2JP-exp-8mb, `external_frame_gen_multiplier = 3`.
 - Toma `lsfg6` aceptada (389 latidos, 59.94 fps reales, Responding=True). Log runtime `lsfg_rate presents_per_s` estable 143.9-144.1 (84 generados/s) a 143 Hz. La grabación WGC está limitada a 60 fps: no prueba los 144 visualmente.
 - Pendiente: conformidad visual del owner (artefactos de interpolación es juicio humano); el lanzador borra `external_frame_gen`/renderer al pulsar PLAY (se usa skip_launcher); game.toml necesita `offer_vulkan = true`. Backups `*.bak-lsfg-test` en G.
+- Nota: el diseño de "Fase 5" de arriba (dispositivo separado + import OPAQUE_WIN32) quedó **sustituido** por el de la sección siguiente.
 - Lanzador (2026-12-05): la semilla de primera ejecución se reconstruía desde globales y perdía `external_frame_gen*`; ahora se copian de settings.toml y el interruptor del lanzador se guarda. `offer_vulkan = true` añadido al game.toml del proyecto. Exe EC72C00716AE58BA desplegado, `skip_launcher = false`. Verificado: tras salir del lanzador settings.toml conserva vulkan/external_frame_gen/multiplicador 3. No verificado: pulsar PLAY (el escritorio estaba en uso por el owner). Revisión en frío pendiente.
+
+## Dispositivo compartido y arreglos de estabilidad (2026-12-05, EXPERIMENTAL)
+
+Estado: **experimental, sin conformidad del owner**. Exe en `BAG2JP-exp-8mb` desde
+`BAG2JP-perf-next-build/.../build-win-perf-next/BAG2JP.exe`.
+
+### Diseño
+- El motor ya no crea un `VkDevice` propio: `lsfg_host_create_ex` (en `lsfg_host.cpp`)
+  construye `lsfgvk::Instance`/`Context` sobre el `VkInstance/VkPhysicalDevice/VkDevice/
+  VkQueue` del renderer (`s_dev`, `s_queue`). Las imágenes (`src` 2 capas, `dst`) y el
+  semáforo timeline son `VkImage`/`VkSemaphore` del propio dispositivo: no hay export/import
+  Win32, ni transferencia de propiedad de cola, ni `vkDeviceWaitIdle` por frame.
+- Orden renderer↔motor solo por timeline: el host señala V al subir el frame; el generado i
+  está listo en V+1+2i; `lsfg_present_generated` espera ese valor **dentro del submit**
+  (espera GPU) y señala V+2(i+1) cuando termina de leerlo. Espera CPU únicamente en el
+  camino de rescate (no se pudo presentar), con tope de 200 ms.
+- Acquire/present de los frames generados con semáforos **binarios**: un `acq_sem` y un
+  `rend_sem` por imagen del swapchain (creados/destruidos con él). El timeline del motor
+  nunca se usa como semáforo de acquire/present.
+- Swapchain FIFO con imagen extra cuando FG está activo; `create_swapchain` registra
+  `swapchain present mode=FIFO images=4 (requested min 4) fg=1`.
+- Fallo del motor en caliente: `lsfg_fail_disable()` sube el timeline por encima de todo
+  valor pendiente, hace `vkDeviceWaitIdle`, destruye el host y desactiva FG (el teardown
+  no se cuelga). Sin `VK_KHR_synchronization2` el motor no se crea (se registra el motivo).
+
+### Causas encontradas (en orden)
+1. **Motor no creado:** el swapchain se creaba antes de que el launcher activara FG y no
+   había creación diferida.
+2. **`dld->init(instance, device)` sin `dld->init()` previo:** desreferenciaba un
+   `vkGetInstanceProcAddr` nulo.
+3. **Crash `rip=0` en `Pipeline::Pipeline`:** `vkCmdPipelineBarrier2KHR` era NULL porque
+   `s_dev` (Vulkan 1.2) no habilitaba `VK_KHR_synchronization2`. Arreglo: extensión +
+   `VkPhysicalDeviceSynchronization2Features` en `create_device`, si el dispositivo la ofrece.
+4. **Semáforos:** el timeline del motor se usaba como semáforo binario de acquire/present
+   (inválido; el contador se quedaba en 4 y `vkWaitSemaphores` vencía). Además se señalaba
+   el timeline con valor 0.
+5. **Esperas serializadas:** `vkDeviceWaitIdle` del motor + `context->idle()` + espera CPU
+   de 200 ms por frame generado limitaban a ~64 presents/s. Sustituidas por dependencias GPU.
+
+### Evidencia
+- Prueba de 60 s, `long_test.ps1`, sin crash (`psx_last_run_report.json` no actualizado):
+  `lsfg_rate presents_per_s` sube de 64.1 a **141.5-142.2** estable (generated ≈ 81.5/s,
+  ~60 fps reales, FIFO a 144 Hz, `external_frame_gen_multiplier = 3`).
+- Probe opt-in (`BAG2JP_LSFG_PROBE=1`, píxel central del dst): valores `000000FF` → `AAAAAAFF`
+  → `FFFFFFFF`; el motor genera contenido, no negro.
+- Grabación WGC aceptada: `_work/recordings/lsfg-fg-20261205-233442` (`manifest.json`
+  `"accepted": true`, 289 latidos, 59.929 fps, jitter p99 10.9 ms, 0 stalls). `blackframe`
+  (amount=98, threshold=32): 218 de 1375 frames negros, en 6 bloques contiguos y **ninguno
+  aislado** (0.00-0.33, 3.22-3.83, 5.77-6.65, 8.98-9.40, 12.27-13.05, 27.13-28.88 s). Se
+  atribuyen a los fundidos ENIX/METRO y a la intro (identificación aportada por el owner;
+  no comprobada fotograma a fotograma por el agente).
+
+### Revisión en frío (2 rondas, runtime `gpu_vk_renderer.c`)
+- Ronda 1: **DEFECTOS** (sync2 sin comprobar, `rend_sem` único, resultados de acquire/submit
+  sin comprobar, barrera release obsoleta, caminos que desactivan FG sin destruir el host,
+  present mode con creación diferida, comentarios/fence). Todos corregidos.
+- Ronda 2: **APROBADO** con 2 arreglos recomendados (suelo del timeline en
+  `lsfg_fail_disable`; `vkCreateSemaphore` de `rend_sem` y recreación del swapchain tras un
+  acquire sin presentar), aplicados. Desviación: no se añadió `vkQueueWaitIdle` antes de
+  señalar en `lsfg_fail_disable`, porque podría bloquear justo con un submit del motor
+  esperando el valor que se va a señalar; el suelo `next_value + 2*3 + 16` basta.
+
+### Deuda conocida
+- Creación doble del motor si FG se activa tarde (se crea, se reconstruye el swapchain y se
+  crea de nuevo). Funciona pero es redundante.
+- Exige `VK_KHR_synchronization2` como extensión KHR (no usa el core 1.3 de Vulkan).
+- El probe `BAG2JP_LSFG_PROBE` queda en el código, apagado por defecto.
+- **No ejercitados:** los caminos de error (fallo de acquire/submit/present, `lsfg_fail_disable`,
+  recreación por imagen varada, ausencia de sync2) y la activación de FG con el juego ya
+  abierto.
+
+### Patches (regenerados 2026-12-05)
+`patches/lsfg-vk-gpu_vk_renderer.patch`, `lsfg-vk-host-cpp.patch`, `lsfg-vk-host-wrapper.patch`
+(diff contra `HEAD` de `psxrecomp`), y nuevo `lsfg-vk-third-party-shared-device.patch`
+(`runtime/third_party/lsfg-vk/{lsfg-vk-helper,lsfg-vk-pipeline}` frente a upstream 2.0.0).
+`lsfg-vk-main-cpp.patch` no cambia; `lsfg-vk-runtime-cmake.patch` sin cambios funcionales.
+Como `gpu_vk_renderer.c` y `main.cpp` ya llevaban otros cambios del árbol de rendimiento, los
+patches contienen también esos cambios (igual que los anteriores).
+
+### Pendiente
+Validación visual del owner en `BAG2JP-exp-8mb` (artefactos de interpolación y fluidez a
+144 Hz son juicio humano), pulsar PLAY desde el lanzador y la cold review de lo que cambie
+después.

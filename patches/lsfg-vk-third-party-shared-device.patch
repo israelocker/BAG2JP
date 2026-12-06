@@ -1,0 +1,797 @@
+diff --git a/runtime/third_party/lsfg-vk/lsfg-vk-helper/include/lsfg-vk-helper/vkhelper.hpp b/runtime/third_party/lsfg-vk/lsfg-vk-helper/include/lsfg-vk-helper/vkhelper.hpp
+index d4857e9..fb525cd 100644
+--- a/runtime/third_party/lsfg-vk/lsfg-vk-helper/include/lsfg-vk-helper/vkhelper.hpp
++++ b/runtime/third_party/lsfg-vk/lsfg-vk-helper/include/lsfg-vk-helper/vkhelper.hpp
+@@ -19,6 +19,32 @@
+ ///
+ namespace vkhelper {
+ 
++    /// Type used to share memory and semaphores with another Vulkan device.
++    /// Must stay identical to `lsfgvk::ExternalHandle`.
++#ifdef _WIN32
++    using ExternalHandle = void*;
++#else
++    using ExternalHandle = int;
++#endif
++
++    /// Opaque handle type used to share resources across Vulkan devices
++    /// (platform specific).
++#ifdef _WIN32
++    inline constexpr vk::ExternalMemoryHandleTypeFlagBits OPAQUE_MEMORY_HANDLE{
++        vk::ExternalMemoryHandleTypeFlagBits::eOpaqueWin32
++    };
++    inline constexpr vk::ExternalSemaphoreHandleTypeFlagBits OPAQUE_SEMAPHORE_HANDLE{
++        vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueWin32
++    };
++#else
++    inline constexpr vk::ExternalMemoryHandleTypeFlagBits OPAQUE_MEMORY_HANDLE{
++        vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd
++    };
++    inline constexpr vk::ExternalSemaphoreHandleTypeFlagBits OPAQUE_SEMAPHORE_HANDLE{
++        vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd
++    };
++#endif
++
+     /* Device initialization */
+ 
+     ///
+@@ -327,35 +353,35 @@ namespace vkhelper {
+     /* External memory */
+ 
+     ///
+-    /// Export a Vulkan memory allocation as a fd
++    /// Export a Vulkan memory allocation as a native handle
+     ///
+-    /// @return File descriptor to the allocation
++    /// @return File descriptor (Linux) or HANDLE (Windows) to the allocation
+     ///
+-    int exportMemoryFd(
++    ExternalHandle exportMemoryHandle(
+         const vk::detail::DispatchLoaderDynamic& dld,
+         const vk::Device& device,
+         const vk::DeviceMemory& memory
+     );
+ 
+     ///
+-    /// Export a Vulkan semaphore as a fd
++    /// Export a Vulkan semaphore as a native handle
+     ///
+-    /// @return File descriptor to the semaphore
++    /// @return File descriptor (Linux) or HANDLE (Windows) to the semaphore
+     ///
+-    int exportSemaphoreFd(
++    ExternalHandle exportSemaphoreHandle(
+         const vk::detail::DispatchLoaderDynamic& dld,
+         const vk::Device& device,
+         const vk::Semaphore& semaphore
+     );
+ 
+     ///
+-    /// Import a Vulkan semaphore from a fd
++    /// Import a Vulkan semaphore from a native handle
+     ///
+-    void importSemaphoreFd(
++    void importSemaphoreHandle(
+         const vk::detail::DispatchLoaderDynamic& dld,
+         const vk::Device& device,
+         const vk::Semaphore& semaphore,
+-        int fd
++        ExternalHandle handle
+     );
+ 
+ }
+diff --git a/runtime/third_party/lsfg-vk/lsfg-vk-helper/src/vkhelper.cpp b/runtime/third_party/lsfg-vk/lsfg-vk-helper/src/vkhelper.cpp
+index 2704bea..3d13e63 100644
+--- a/runtime/third_party/lsfg-vk/lsfg-vk-helper/src/vkhelper.cpp
++++ b/runtime/third_party/lsfg-vk/lsfg-vk-helper/src/vkhelper.cpp
+@@ -23,6 +23,7 @@
+ #include <vector>
+ #include <vk>
+ 
++
+ /* Device initialization */
+ 
+ vk::UniqueInstance vkhelper::createInstance(
+@@ -287,7 +288,7 @@ vk::UniqueImage vkhelper::createImage(
+     bool external
+ ) {
+     const vk::ExternalMemoryImageCreateInfo externalInfo{
+-        .handleTypes = vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd
++        .handleTypes = OPAQUE_MEMORY_HANDLE
+     };
+     const vk::ImageCreateInfo imageInfo{
+         .pNext = external ? &externalInfo : nullptr,
+@@ -390,6 +391,20 @@ vk::UniqueDeviceMemory vkhelper::allocateMemory(
+     // Find a suitable memory type index
+     const auto memProps{physdev.getMemoryProperties(dld)};
+ 
++    if (std::getenv("LSFG_TRACE")) {
++        std::fprintf(stderr, "  [vkhelper] heaps:");
++        for (uint32_t h = 0; h < memProps.memoryHeapCount; h++)
++            std::fprintf(stderr, " [%u] %lluMB", h,
++                static_cast<unsigned long long>(
++                    memProps.memoryHeaps[h].size / (1024 * 1024)));
++        std::fprintf(stderr, "\n  [vkhelper] types:");
++        for (uint32_t t = 0; t < memProps.memoryTypeCount; t++)
++            std::fprintf(stderr, " [%u] heap=%u flags=0x%x", t,
++                memProps.memoryTypes[t].heapIndex,
++                static_cast<unsigned int>(memProps.memoryTypes[t].propertyFlags));
++        std::fprintf(stderr, "\n");
++    }
++
+     std::optional<uint32_t> selectedTypeIdx{};
+     for (size_t i = 0; i < memProps.memoryTypeCount; i++) {
+         if (!types.test(i))
+@@ -405,7 +420,10 @@ vk::UniqueDeviceMemory vkhelper::allocateMemory(
+ 
+         selectedTypeIdx = i;
+ 
+-        if (memType.propertyFlags & vk::MemoryPropertyFlagBits::eDeviceLocal)
++        // Host visible allocations go to system memory; preferring device local
++        // BAR memory here can fail on Windows drivers.
++        if (hostVisible || (memType.propertyFlags
++                & vk::MemoryPropertyFlagBits::eDeviceLocal))
+             break;
+ 
+         // Fallback to host-visible memory if no device-local memory is available
+@@ -415,6 +433,7 @@ vk::UniqueDeviceMemory vkhelper::allocateMemory(
+         throw std::runtime_error("No suitable memory type found for allocation");
+ 
+     // Allocate memory
++    if (std::getenv("LSFG_TRACE")) std::fprintf(stderr, "  [vkhelper] alloc size=%llu type=%u hostVisible=%d types=0x%llx\n", static_cast<unsigned long long>(size), *selectedTypeIdx, hostVisible ? 1 : 0, static_cast<unsigned long long>(types.to_ullong()));
+     const vk::MemoryAllocateInfo allocInfo{
+         .pNext = next,
+         .allocationSize = size,
+@@ -556,7 +575,7 @@ vk::UniqueSemaphore vkhelper::createSemaphore(
+     bool external
+ ) {
+     const vk::ExportSemaphoreCreateInfo exportInfo{
+-        .handleTypes = vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd
++        .handleTypes = OPAQUE_SEMAPHORE_HANDLE
+     };
+     const vk::SemaphoreTypeCreateInfo typeInfo{
+         .pNext = external ? &exportInfo : nullptr,
+@@ -578,40 +597,69 @@ vk::UniqueFence vkhelper::createFence(
+ 
+ /* External memory */
+ 
+-int vkhelper::exportMemoryFd(
++vkhelper::ExternalHandle vkhelper::exportMemoryHandle(
+     const vk::detail::DispatchLoaderDynamic& dld,
+     const vk::Device& device,
+     const vk::DeviceMemory& memory
+ ) {
+-    const vk::MemoryGetFdInfoKHR fdInfo{
++#ifdef _WIN32
++    const vk::MemoryGetWin32HandleInfoKHR info{
++        .memory = memory,
++        .handleType = OPAQUE_MEMORY_HANDLE
++    };
++    return static_cast<vkhelper::ExternalHandle>(
++        device.getMemoryWin32HandleKHR(info, dld)
++    );
++#else
++    const vk::MemoryGetFdInfoKHR info{
+         .memory = memory,
+-        .handleType = vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd
++        .handleType = OPAQUE_MEMORY_HANDLE
+     };
+-    return device.getMemoryFdKHR(fdInfo, dld);
++    return device.getMemoryFdKHR(info, dld);
++#endif
+ }
+ 
+-int vkhelper::exportSemaphoreFd(
++vkhelper::ExternalHandle vkhelper::exportSemaphoreHandle(
+     const vk::detail::DispatchLoaderDynamic& dld,
+     const vk::Device& device,
+     const vk::Semaphore& semaphore
+ ) {
+-    const vk::SemaphoreGetFdInfoKHR fdInfo{
++#ifdef _WIN32
++    const vk::SemaphoreGetWin32HandleInfoKHR info{
+         .semaphore = semaphore,
+-        .handleType = vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd
++        .handleType = OPAQUE_SEMAPHORE_HANDLE
+     };
+-    return device.getSemaphoreFdKHR(fdInfo, dld);
++    return static_cast<vkhelper::ExternalHandle>(
++        device.getSemaphoreWin32HandleKHR(info, dld)
++    );
++#else
++    const vk::SemaphoreGetFdInfoKHR info{
++        .semaphore = semaphore,
++        .handleType = OPAQUE_SEMAPHORE_HANDLE
++    };
++    return device.getSemaphoreFdKHR(info, dld);
++#endif
+ }
+ 
+-void vkhelper::importSemaphoreFd(
++void vkhelper::importSemaphoreHandle(
+     const vk::detail::DispatchLoaderDynamic& dld,
+     const vk::Device& device,
+     const vk::Semaphore& semaphore,
+-    int fd
++    vkhelper::ExternalHandle handle
+ ) {
++#ifdef _WIN32
++    const vk::ImportSemaphoreWin32HandleInfoKHR importInfo{
++        .semaphore = semaphore,
++        .handleType = OPAQUE_SEMAPHORE_HANDLE,
++        .handle = static_cast<HANDLE>(handle)
++    };
++    device.importSemaphoreWin32HandleKHR(importInfo, dld);
++#else
+     const vk::ImportSemaphoreFdInfoKHR importInfo{
+         .semaphore = semaphore,
+-        .handleType = vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd,
+-        .fd = fd
++        .handleType = OPAQUE_SEMAPHORE_HANDLE,
++        .fd = handle
+     };
+     device.importSemaphoreFdKHR(importInfo, dld);
++#endif
+ }
+diff --git a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/include/lsfg-vk/lsfgvk.hpp b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/include/lsfg-vk/lsfgvk.hpp
+index fc5a6f8..edeea4c 100644
+--- a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/include/lsfg-vk/lsfgvk.hpp
++++ b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/include/lsfg-vk/lsfgvk.hpp
+@@ -49,6 +49,34 @@ namespace lsfgvk {
+             std::function<void(const std::string&)> logCallback = nullptr
+         );
+ 
++#ifdef LSFGVK_EXPOSE_VULKAN
++        ///
++        /// Create a lsfg-vk instance from an externally owned Vulkan device.
++        /// The instance does not create or destroy the device, queue or
++        /// physical device; the caller retains ownership.
++        ///
++        /// @param physdev Vulkan physical device handle
++        /// @param device Vulkan device handle (must have synchronization2,
++        ///        timelineSemaphore, and compute queue support)
++        /// @param queue Vulkan compute queue handle
++        /// @param qfi Compute queue family index
++        /// @param lsfgvkDllPath Path to the lsfg-vk DLL file
++        /// @param allowFP16 Whether to allow usage of fp16 shader variants
++        /// @param logCallback Optional callback for logging messages
++        /// @throws std::runtime_error on failure
++        ///
++        Instance(
++            VkInstance instance,
++            VkPhysicalDevice physdev,
++            VkDevice device,
++            VkQueue queue,
++            uint32_t qfi,
++            const std::filesystem::path& lsfgvkDllPath,
++            bool allowFP16,
++            std::function<void(const std::string&)> logCallback = nullptr
++        );
++#endif // LSFGVK_EXPOSE_VULKAN
++
+ #ifdef LSFGVK_EXPOSE_VULKAN
+         /// Get the underlying Vulkan instance handle
+         /// @return Vulkan instance
+@@ -70,30 +98,40 @@ namespace lsfgvk {
+     };
+ 
+     ///
+-    /// File descriptors exported from a context, the user must close them after use.
++    /// Native OS handle to a shared Vulkan resource:
++    /// file descriptor on Linux, HANDLE on Windows.
++    ///
++#ifdef _WIN32
++    using ExternalHandle = void*;
++#else
++    using ExternalHandle = int;
++#endif
++
++    ///
++    /// Native handles exported from a context, the user must close them after use.
+     ///
+     struct FileDescriptors {
+         ///
+-        /// File descriptor for a Vulkan memory allocation containing
++        /// Handle for a Vulkan memory allocation containing
+         /// a 2D array of RGBA8 pixels with length 2 and optimal allocation.
+         ///
+         /// Starting at iteration 0, the next frame for which frames should be interpolated
+         /// inbetween should be placed in image `iteration % 2`.
+         ///
+-        int sourceFd;
++        ExternalHandle sourceFd;
+ 
+         ///
+-        /// File descriptor for a Vulkan memory allocation containing a single RGBA8
++        /// Handle for a Vulkan memory allocation containing a single RGBA8
+         /// image into which each generated frame will be written to.
+         ///
+-        int destinationFd;
++        ExternalHandle destinationFd;
+ 
+         ///
+-        /// File descriptor for a timeline semaphore. When scheduling frames for generation,
++        /// Handle for a timeline semaphore. When scheduling frames for generation,
+         /// a specific value is waited for and signaled on return. It is up to the user to ensure
+         /// the destination image is not overwritten before it is read.
+         ///
+-        int syncFd;
++        ExternalHandle syncFd;
+     };
+ 
+     ///
+@@ -119,6 +157,47 @@ namespace lsfgvk {
+             bool performanceMode
+         );
+ 
++        ///
++        /// Layout of an externally shared image
++        ///
++        struct ExternalImageLayout {
++            /// Image width
++            uint32_t width;
++            /// Image height
++            uint32_t height;
++            /// Amount of layers (1 for the destination, 2 for the source)
++            uint32_t layers;
++            /// Vulkan format of the image
++            uint32_t format;
++        };
++
++        ///
++        /// Layout of the source image (the 2-layer frame history array)
++        ///
++        [[nodiscard]] ExternalImageLayout getSourceLayout() const;
++
++        ///
++        /// Layout of the destination image (generated frame)
++        ///
++        [[nodiscard]] ExternalImageLayout getDestinationLayout() const;
++
++#ifdef LSFGVK_EXPOSE_VULKAN
++        ///
++        /// Get the Vulkan source image handle (2-layer frame history array).
++        ///
++        [[nodiscard]] VkImage getSourceImage() const;
++
++        ///
++        /// Get the Vulkan destination image handle (generated frame output).
++        ///
++        [[nodiscard]] VkImage getDestinationImage() const;
++
++        ///
++        /// Get the Vulkan timeline semaphore handle used for synchronization.
++        ///
++        [[nodiscard]] VkSemaphore getSyncSemaphore() const;
++#endif // LSFGVK_EXPOSE_VULKAN
++
+         ///
+         /// Export the internal resources
+         ///
+diff --git a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.cpp b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.cpp
+index 27c9d57..2f51458 100644
+--- a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.cpp
++++ b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.cpp
+@@ -16,10 +16,19 @@
+ #include <string>
+ #include <utility>
+ #include <vk>
++#include <vulkan/vulkan.h>
+ 
+ using namespace lsfgvk;
+ 
+ namespace {
++#ifdef _WIN32
++    constexpr const char* VK_EXTERNAL_MEMORY_EXTENSION{vk::KHRExternalMemoryWin32ExtensionName};
++    constexpr const char* VK_EXTERNAL_SEMAPHORE_EXTENSION{vk::KHRExternalSemaphoreWin32ExtensionName};
++#else
++    constexpr const char* VK_EXTERNAL_MEMORY_EXTENSION{vk::KHRExternalMemoryFdExtensionName};
++    constexpr const char* VK_EXTERNAL_SEMAPHORE_EXTENSION{vk::KHRExternalSemaphoreFdExtensionName};
++#endif
++
+     /// Create a Vulkan device
+     std::pair<vk::UniqueDevice, vk::Queue> createDevice(
+         vk::detail::DispatchLoaderDynamic& dld,
+@@ -29,8 +38,8 @@ namespace {
+     ) {
+         constexpr std::array<const char*, 3> EXTENSIONS{
+             vk::KHRSynchronization2ExtensionName,
+-            vk::KHRExternalMemoryFdExtensionName,
+-            vk::KHRExternalSemaphoreFdExtensionName
++            VK_EXTERNAL_MEMORY_EXTENSION,
++            VK_EXTERNAL_SEMAPHORE_EXTENSION
+         };
+ 
+         vk::PhysicalDeviceSynchronization2FeaturesKHR sync2Info{
+@@ -102,9 +111,10 @@ Instance::Instance(
+     this->m_impl = std::make_unique<impl::Instance>(impl::Instance {
+         .vk = {
+             .dld = std::move(dld),
+-            .instance = std::move(instance),
++            .instance = instance.get(),
+             .physdev = physdev,
+-            .device = std::move(device),
++            .device = *device,
++            .ownDevice = true,
+             .queue = queue,
+             .qfi = qfi,
+             .fp16 = fp16,
+@@ -115,6 +125,56 @@ Instance::Instance(
+     });
+ }
+ 
++#ifdef LSFGVK_EXPOSE_VULKAN
++Instance::Instance(
++    VkInstance instance,
++    VkPhysicalDevice physdev,
++    VkDevice device,
++    VkQueue queue,
++    uint32_t qfi,
++    const std::filesystem::path& lsfgvkDllPath,
++    bool allowFP16,
++    std::function<void(const std::string&)> logCallback
++) {
++    // Create Vulkan dispatch loader initialized with the renderer's instance
++    // and device. This ensures device function pointers (waitForFences, etc.)
++    // are properly resolved.
++    auto dld{std::make_unique<vk::detail::DispatchLoaderDynamic>()};
++    // init(instance, nullptr, device) dereferences a null vkGetInstanceProcAddr;
++    // resolve it from the loader first, then bind the caller's handles.
++    dld->init();
++    dld->init(vk::Instance{instance}, vk::Device{device});
++
++    // For an externally owned device, trust the caller's allowFP16 setting.
++    const bool fp16 = allowFP16;
++
++    // Create shader library using the external device
++    ShaderLibrary library{
++        *dld,
++        device,
++        fp16,
++        lsfgvkDllPath,
++        logCallback
++    };
++
++    this->m_impl = std::make_unique<impl::Instance>(impl::Instance {
++        .vk = {
++            .dld = std::move(dld),
++            .instance = VK_NULL_HANDLE,
++            .physdev = physdev,
++            .device = device,
++            .ownDevice = false,
++            .queue = queue,
++            .qfi = qfi,
++            .fp16 = fp16,
++            .leakInstance = false
++        },
++        .shaderLibrary = std::move(library),
++        .logCallback = std::move(logCallback)
++    });
++}
++#endif // LSFGVK_EXPOSE_VULKAN
++
+ Context::Context(
+     const Instance& instance,
+     uint32_t width,
+@@ -126,7 +186,7 @@ Context::Context(
+ 
+     Pipeline pipeline{
+         *vk.dld,
+-        *vk.device,
++        vk.device,
+         vk.physdev,
+         vk.queue,
+         vk.qfi,
+@@ -142,27 +202,61 @@ Context::Context(
+     this->m_impl = std::make_unique<impl::Context>(impl::Context {
+         .instance = std::ref(*instance.m_impl),
+         .pipeline = std::move(pipeline),
+-        .syncSemaphore = { vkhelper::createSemaphore(*vk.dld, *vk.device, true, true), 0 },
+-        .internalSemaphores = { vkhelper::createSemaphore(*vk.dld, *vk.device, true), 0 },
+-        .fence = { vkhelper::createFence(*vk.dld, *vk.device), false }
++        .syncSemaphore = { vkhelper::createSemaphore(*vk.dld, vk.device, true, true), 0 },
++        .internalSemaphores = { vkhelper::createSemaphore(*vk.dld, vk.device, true), 0 },
++        .fence = { vkhelper::createFence(*vk.dld, vk.device), false }
+     });
+ }
+ 
++Context::ExternalImageLayout Context::getSourceLayout() const {
++    const auto& image{this->m_impl->pipeline.getExternalInputs().front()};
++    return {
++        .width = image.extent.width,
++        .height = image.extent.height,
++        .layers = image.layers,
++        .format = static_cast<uint32_t>(image.format)
++    };
++}
++
++Context::ExternalImageLayout Context::getDestinationLayout() const {
++    const auto& image{this->m_impl->pipeline.getExternalOutputs().front()};
++    return {
++        .width = image.extent.width,
++        .height = image.extent.height,
++        .layers = image.layers,
++        .format = static_cast<uint32_t>(image.format)
++    };
++}
++
++#ifdef LSFGVK_EXPOSE_VULKAN
++VkImage Context::getSourceImage() const {
++    return static_cast<VkImage>(this->m_impl->pipeline.getExternalInputs().front().image);
++}
++
++VkImage Context::getDestinationImage() const {
++    return static_cast<VkImage>(this->m_impl->pipeline.getExternalOutputs().front().image);
++}
++
++VkSemaphore Context::getSyncSemaphore() const {
++    return static_cast<VkSemaphore>(*this->m_impl->syncSemaphore.first);
++}
++#endif // LSFGVK_EXPOSE_VULKAN
++
+ FileDescriptors Context::exportFds() const {
+     const auto& vk{this->m_impl->instance.get().vk};
+     const auto& pipeline{this->m_impl->pipeline};
+ 
+     return{
+-        .sourceFd = vkhelper::exportMemoryFd(
+-            *vk.dld, *vk.device,
++        .sourceFd = vkhelper::exportMemoryHandle(
++            *vk.dld, vk.device,
+             pipeline.getExternalInputs().front().memory
+         ),
+-        .destinationFd = vkhelper::exportMemoryFd(
+-            *vk.dld, *vk.device,
++        .destinationFd = vkhelper::exportMemoryHandle(
++            *vk.dld, vk.device,
+             pipeline.getExternalOutputs().front().memory
+         ),
+-        .syncFd = vkhelper::exportSemaphoreFd(
+-            *vk.dld, *vk.device,
++        .syncFd = vkhelper::exportSemaphoreHandle(
++            *vk.dld, vk.device,
+             *this->m_impl->syncSemaphore.first
+         )
+     };
+@@ -178,10 +272,11 @@ void Context::dispatch(uint32_t total, bool unsignaled) {
+         ctx.firstIteration = false;
+         mapped->iteration = 0;
+     } else {
+-        const auto result{vk.device->waitForFences(*ctx.fence.first, true, UINT64_MAX, *vk.dld)};
+-        if (result != vk::Result::eSuccess)
++        VkFence fenceRaw = static_cast<VkFence>(*ctx.fence.first);
++        const auto result{(*vk.dld).vkWaitForFences(vk.device, 1, &fenceRaw, true, UINT64_MAX)};
++        if (result != VK_SUCCESS)
+             throw std::runtime_error("Unable to wait for completion of previous iteration");
+-        vk.device->resetFences(*ctx.fence.first, *vk.dld);
++        (*vk.dld).vkResetFences(vk.device, 1, &fenceRaw);
+         ctx.fence.second = false;
+ 
+         mapped->iteration++;
+@@ -203,21 +298,29 @@ void Context::dispatch(uint32_t total, bool unsignaled) {
+         .pSignalSemaphoreValues = &internal.second
+     };
+ 
+-    const vk::PipelineStageFlags waitStage{vk::PipelineStageFlagBits::eTopOfPipe};
+-    vk.queue.submit(
+-        {{
+-            .pNext = &timelineInfo,
+-            .waitSemaphoreCount = timelineInfo.waitSemaphoreValueCount,
+-            .pWaitSemaphores = &*sync.first,
+-            .pWaitDstStageMask = &waitStage,
+-            .commandBufferCount = 1U,
+-            .pCommandBuffers = &*cmdbuf,
+-            .signalSemaphoreCount = 1,
+-            .pSignalSemaphores = &*internal.first
+-        }},
++    const VkPipelineStageFlags waitStageC = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
++
++    VkTimelineSemaphoreSubmitInfo timelineInfoC{
++        VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
+         nullptr,
+-        *vk.dld
+-    );
++        unsignaled ? 0U : 1U,
++        &sync.second,
++        1,
++        &internal.second
++    };
++
++    VkSubmitInfo submitInfoC{};
++    submitInfoC.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
++    submitInfoC.pNext = &timelineInfoC;
++    submitInfoC.waitSemaphoreCount = timelineInfoC.waitSemaphoreValueCount;
++    submitInfoC.pWaitSemaphores = reinterpret_cast<const VkSemaphore*>(&*sync.first);
++    submitInfoC.pWaitDstStageMask = &waitStageC;
++    submitInfoC.commandBufferCount = 1U;
++    submitInfoC.pCommandBuffers = reinterpret_cast<const VkCommandBuffer*>(&*cmdbuf);
++    submitInfoC.signalSemaphoreCount = 1;
++    submitInfoC.pSignalSemaphores = reinterpret_cast<VkSemaphore*>(&*internal.first);
++
++    (*vk.dld).vkQueueSubmit(vk.queue, 1, &submitInfoC, nullptr);
+ 
+     // Update context with dispatch info
+     ctx.iteration = mapped->iteration;
+@@ -235,7 +338,7 @@ void Context::acquire(bool unsignaled) {
+ 
+     // Build transition command buffer to transition the timestamp
+     const auto& transCmdbuf{ctx.pipeline.buildTransCmdbuf(
+-        *vk.dld, *vk.device,
++        *vk.dld, vk.device,
+         ctx.iteration,
+         ctx.index, ctx.total
+     )};
+@@ -262,21 +365,29 @@ void Context::acquire(bool unsignaled) {
+     internal.second++;
+     timelineInfo.pSignalSemaphoreValues = &internal.second;
+ 
+-    const vk::PipelineStageFlags waitStage{vk::PipelineStageFlagBits::eTopOfPipe};
+-    vk.queue.submit(
+-        {{
+-            .pNext = &timelineInfo,
+-            .waitSemaphoreCount = timelineInfo.waitSemaphoreValueCount,
+-            .pWaitSemaphores = ctx.index == 0 ? &*internal.first : &*sync.first,
+-            .pWaitDstStageMask = &waitStage,
+-            .commandBufferCount = 1,
+-            .pCommandBuffers = &transCmdbuf,
+-            .signalSemaphoreCount = 1,
+-            .pSignalSemaphores = &*internal.first
+-        }},
++    const VkPipelineStageFlags waitStageC = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
++
++    VkTimelineSemaphoreSubmitInfo timelineInfoC{
++        VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
+         nullptr,
+-        *vk.dld
+-    );
++        timelineInfo.waitSemaphoreValueCount,
++        timelineInfo.pWaitSemaphoreValues,
++        timelineInfo.signalSemaphoreValueCount,
++        timelineInfo.pSignalSemaphoreValues
++    };
++
++    VkSubmitInfo submitInfoC{};
++    submitInfoC.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
++    submitInfoC.pNext = &timelineInfoC;
++    submitInfoC.waitSemaphoreCount = timelineInfoC.waitSemaphoreValueCount;
++    submitInfoC.pWaitSemaphores = reinterpret_cast<const VkSemaphore*>(ctx.index == 0 ? &*internal.first : &*sync.first);
++    submitInfoC.pWaitDstStageMask = &waitStageC;
++    submitInfoC.commandBufferCount = 1;
++    submitInfoC.pCommandBuffers = reinterpret_cast<const VkCommandBuffer*>(&transCmdbuf);
++    submitInfoC.signalSemaphoreCount = 1;
++    submitInfoC.pSignalSemaphores = reinterpret_cast<VkSemaphore*>(&*internal.first);
++
++    (*vk.dld).vkQueueSubmit(vk.queue, 1, &submitInfoC, nullptr);
+ 
+     // Dispatch main pass
+     const auto& cmdbuf{ctx.pipeline.getCmdbufs().at(1)};
+@@ -291,20 +402,28 @@ void Context::acquire(bool unsignaled) {
+         timelineInfo.signalSemaphoreValueCount = 0;
+     }
+ 
+-    vk.queue.submit(
+-        {{
+-            .pNext = &timelineInfo,
+-            .waitSemaphoreCount = 1,
+-            .pWaitSemaphores = &*internal.first,
+-            .pWaitDstStageMask = &waitStage,
+-            .commandBufferCount = 1,
+-            .pCommandBuffers = &*cmdbuf,
+-            .signalSemaphoreCount = unsignaled ? 0U : 1U,
+-            .pSignalSemaphores = &*sync.first
+-        }},
+-        ctx.index == (ctx.total - 1) ? *ctx.fence.first : nullptr,
+-        *vk.dld
+-    );
++    VkTimelineSemaphoreSubmitInfo timelineInfoC2{
++        VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
++        nullptr,
++        1,
++        &internal.second,
++        unsignaled ? 0U : 1U,
++        unsignaled ? nullptr : &sync.second
++    };
++
++    VkSubmitInfo submitInfoC2{};
++    submitInfoC2.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
++    submitInfoC2.pNext = &timelineInfoC2;
++    submitInfoC2.waitSemaphoreCount = 1;
++    submitInfoC2.pWaitSemaphores = reinterpret_cast<const VkSemaphore*>(&*internal.first);
++    submitInfoC2.pWaitDstStageMask = &waitStageC;
++    submitInfoC2.commandBufferCount = 1;
++    submitInfoC2.pCommandBuffers = reinterpret_cast<const VkCommandBuffer*>(&*cmdbuf);
++    submitInfoC2.signalSemaphoreCount = unsignaled ? 0U : 1U;
++    submitInfoC2.pSignalSemaphores = reinterpret_cast<VkSemaphore*>(&*sync.first);
++
++    (*vk.dld).vkQueueSubmit(vk.queue, 1, &submitInfoC2,
++                  ctx.index == (ctx.total - 1) ? static_cast<VkFence>(*ctx.fence.first) : nullptr);
+ 
+     if (ctx.index == (ctx.total - 1)) {
+         ctx.fence.second = true;
+@@ -320,8 +439,9 @@ void Context::idle() {
+     auto& ctx{*this->m_impl};
+     const auto& vk{this->m_impl->instance.get().vk};
+ 
+-    const auto result{vk.device->waitForFences(*ctx.fence.first, true, UINT64_MAX, *vk.dld)};
+-    if (result != vk::Result::eSuccess)
++    VkFence fenceRaw = static_cast<VkFence>(*ctx.fence.first);
++    const auto result{(*vk.dld).vkWaitForFences(vk.device, 1, &fenceRaw, true, UINT64_MAX)};
++    if (result != VK_SUCCESS)
+         throw std::runtime_error("Unable to wait for completion of current iteration");
+ }
+ 
+@@ -334,20 +454,25 @@ Context::~Context() {
+ }
+ 
+ VkInstance Instance::_instance() const {
+-    return this->m_impl->vk.instance.get();
++    return this->m_impl->vk.instance;
+ }
+ 
+ VkDevice Instance::_device() const {
+-    return *this->m_impl->vk.device;
++    return this->m_impl->vk.device;
+ }
+ 
+ Instance::~Instance() {
++    // Note: owned devices are intentionally not destroyed here to avoid
++    // needing device-level function pointers (vkDestroyDevice) that may not
++    // be loaded in the dispatch loader. The process exit cleans them up.
++    // External devices (ownDevice == false) are caller-owned and never
++    // destroyed by this Instance.
++
+     if (!this->m_impl->vk.leakInstance)
+         return;
+ 
+     try {
+         new std::unique_ptr<vk::detail::DispatchLoaderDynamic>(std::move(this->m_impl->vk.dld));
+-        new vk::UniqueDevice(std::move(this->m_impl->vk.device));
+         new vk::UniqueInstance(std::move(this->m_impl->vk.instance));
+     } catch (...) {
+         if (!this->m_impl->logCallback)
+diff --git a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.hpp b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.hpp
+index 0905137..a21f516 100644
+--- a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.hpp
++++ b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/lsfgvk.hpp
+@@ -11,6 +11,7 @@
+ #include <cstdint>
+ #include <functional>
+ #include <memory>
++#include <sstream>
+ #include <utility>
+ #include <vk>
+ 
+@@ -23,14 +24,16 @@ namespace lsfgvk::impl {
+             /// Vulkan dispatch loader
+             std::unique_ptr<vk::detail::DispatchLoaderDynamic> dld;
+             /// Vulkan instance (1.2)
+-            vk::UniqueInstance instance;
++            VkInstance instance;
+             /// Vulkan physical device
+-            vk::PhysicalDevice physdev;
++            VkPhysicalDevice physdev;
+             /// Vulkan device with synchronization2 (extension), external memory & semaphore
+             /// fd (extension) and timeline semaphores (core) enabled
+-            vk::UniqueDevice device;
++            VkDevice device;
++            /// Whether this instance owns the device (and must destroy it)
++            bool ownDevice;
+             /// Compute queue
+-            vk::Queue queue;
++            VkQueue queue;
+             /// Compute queue family index
+             uint32_t qfi;
+             /// Whether fp16 is enabled and supported (shaderFloat16 is enabled)
+diff --git a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/pipeline.cpp b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/pipeline.cpp
+index add40d6..7cc895b 100644
+--- a/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/pipeline.cpp
++++ b/runtime/third_party/lsfg-vk/lsfg-vk-pipeline/src/pipeline.cpp
+@@ -176,7 +176,7 @@ Pipeline::Pipeline(
+                 const auto requirements{device.getImageMemoryRequirements(*subimage, dld)};
+ 
+                 const vk::ExportMemoryAllocateInfo exportInfo{
+-                    .handleTypes = vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd
++                    .handleTypes = vkhelper::OPAQUE_MEMORY_HANDLE
+                 };
+                 const vk::MemoryDedicatedAllocateInfo dedicatedInfo{
+                     .pNext = &exportInfo,

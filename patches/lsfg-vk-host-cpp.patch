@@ -1,9 +1,9 @@
 diff --git a/runtime/src/lsfg_host.cpp b/runtime/src/lsfg_host.cpp
 new file mode 100644
-index 00000000..701f490f
+index 00000000..98e37c77
 --- /dev/null
 +++ b/runtime/src/lsfg_host.cpp
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,280 @@
 +/* C wrapper around the vendored lsfg-vk frame generation engine.
 + *
 + * The engine is C++20; the runtime is C. This file is the only C++ consumer
@@ -12,6 +12,7 @@ index 00000000..701f490f
 +
 +#include "lsfg_host.h"
 +
++#define LSFGVK_EXPOSE_VULKAN
 +#include <lsfg-vk/lsfgvk.hpp>
 +
 +#include <cstdio>
@@ -32,6 +33,11 @@ index 00000000..701f490f
 +     * engine's completion). */
 +    uint64_t next_value = 1;
 +    std::string dll_path;
++    /* Vulkan image handles created by the engine on the shared device.
++     * Valid only when created via lsfg_host_create_ex(). */
++    VkImage shared_src_img{VK_NULL_HANDLE};
++    VkImage shared_dst_img{VK_NULL_HANDLE};
++    VkSemaphore shared_sync_sem{VK_NULL_HANDLE};
 +};
 +
 +namespace {
@@ -113,6 +119,82 @@ index 00000000..701f490f
 +    }
 +}
 +
++#ifdef LSFGVK_EXPOSE_VULKAN
++extern "C" LsfgHost* lsfg_host_create_ex(
++    uint32_t width, uint32_t height,
++    VkInstance instance,
++    VkPhysicalDevice physdev, VkDevice device,
++    VkQueue queue, uint32_t qfi,
++    const char* dll_path
++) {
++    clear_error();
++    if (width == 0 || height == 0 || !instance || !device || !queue || !dll_path)
++        return nullptr;
++
++    try {
++        auto host{std::make_unique<LsfgHost>()};
++        host->dll_path = dll_path;
++
++        host->instance = std::make_unique<lsfgvk::Instance>(
++            instance, physdev, device, queue, qfi,
++            std::filesystem::path{dll_path},
++            /* allowFP16 */ true,
++            [](const std::string& message) {
++                std::fprintf(stderr, "psxrecomp: lsfg: %s\n", message.c_str());
++            }
++        );
++
++        host->context = std::make_unique<lsfgvk::Context>(
++            *host->instance, width, height,
++            /* flowScale */ 1.0F,
++            /* performanceMode */ false
++        );
++
++        host->source_layout = host->context->getSourceLayout();
++        host->dest_layout = host->context->getDestinationLayout();
++
++        host->shared_src_img = host->context->getSourceImage();
++        host->shared_dst_img = host->context->getDestinationImage();
++        host->shared_sync_sem = host->context->getSyncSemaphore();
++
++        host->handles.width = host->source_layout.width;
++        host->handles.height = host->source_layout.height;
++        host->handles.source_layers = host->source_layout.layers;
++        host->handles.dest_layers = host->dest_layout.layers;
++        host->handles.format = host->source_layout.format;
++        host->next_value = 1;
++
++        std::fprintf(stderr,
++            "psxrecomp: lsfg: engine ready %ux%u source_layers=%u "
++            "dest_layers=%u format=%u (shared device)\n",
++            host->handles.width, host->handles.height,
++            host->handles.source_layers, host->handles.dest_layers,
++            host->handles.format);
++        return host.release();
++    } catch (const std::exception& err) {
++        set_error(err.what());
++        return nullptr;
++    } catch (...) {
++        set_error("unknown error creating the engine");
++        return nullptr;
++    }
++}
++
++extern "C" int lsfg_host_images(
++    const LsfgHost* host, VkImage* src_img, VkImage* dst_img,
++    VkSemaphore* sync_sem
++) {
++    if (!host)
++        return 0;
++    if (src_img) *src_img = host->shared_src_img;
++    if (dst_img) *dst_img = host->shared_dst_img;
++    if (sync_sem) *sync_sem = host->shared_sync_sem;
++    return (host->shared_src_img != VK_NULL_HANDLE &&
++            host->shared_dst_img != VK_NULL_HANDLE &&
++            host->shared_sync_sem != VK_NULL_HANDLE) ? 1 : 0;
++}
++#endif // LSFGVK_EXPOSE_VULKAN
++
 +extern "C" void lsfg_host_destroy(LsfgHost* host) {
 +    if (!host)
 +        return;
@@ -158,7 +240,11 @@ index 00000000..701f490f
 +    try {
 +        host->context->dispatch(total, false);
 +        host->context->acquire(false);
-+        host->next_value += 2ULL * total;
++        /* Timeline value management belongs to submit_present (s_lsfg_next_value).
++         * Advancing host->next_value here AND in submit_present causes a double
++         * advance that desyncs the engine timeline after the first generated
++         * frame; every subsequent dispatch signals the wrong value and the
++         * engine never processes frames -> black output. */
 +        return 1;
 +    } catch (const std::exception& err) {
 +        set_error(err.what());
@@ -191,4 +277,10 @@ index 00000000..701f490f
 +extern "C" const char* lsfg_host_last_error(void) {
 +    std::lock_guard<std::mutex> lock{g_error_mutex};
 +    return g_last_error.c_str();
++}
++
++extern "C" VkDevice lsfg_host_device(LsfgHost* host) {
++    if (!host || !host->instance)
++        return VK_NULL_HANDLE;
++    return host->instance->_device();
 +}
