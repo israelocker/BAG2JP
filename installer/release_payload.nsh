@@ -7,9 +7,10 @@ Var ReleaseHadSettings
     StrCpy $ReleaseHadSettings 1
   SetOutPath "$INSTDIR"
   SetOverwrite on
-  File /r /x "saves" /x "settings.toml" /x "keybinds.ini" /x "input.ini" /x "game_options.toml" /x "state.toml" "${PAYLOAD}\*.*"
+  File /r /x "saves" /x "settings.toml" /x "disc.cfg" /x "keybinds.ini" /x "input.ini" /x "game_options.toml" /x "state.toml" "${PAYLOAD}\*.*"
   SetOverwrite off
   File "${PAYLOAD}\settings.toml"
+  File /nonfatal "${PAYLOAD}\disc.cfg"
   File "${PAYLOAD}\keybinds.ini"
   File "${PAYLOAD}\input.ini"
   File "${PAYLOAD}\game_options.toml"

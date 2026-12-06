@@ -5,8 +5,8 @@ tags: ["framegen", "vulkan", "lsfg-vk", "lossless-scaling", "licencia"]
 summary: "Autorización del autor por Discord (2026-12-04) y verificación del lsfg-vk.dll: no está en el repositorio de lsfg-vk; lo aporta la rama beta 'lsfg-vk' de Lossless Scaling en Steam, que sustituye la instalación por 3 archivos. DLL verificado: PE64, 101 recursos RCDATA con los RID esperados y 99 blobs SPIR-V."
 related: ["plans/pending/lsfg-vk-frame-generation-plan.md", "notes/project.md", "notes/assets.md"]
 created: "2026-12-05"
-updated: "2026-12-05"
-edited: "2026-12-05"
+updated: "2026-12-06"
+edited: "2026-12-06"
 doc_kind: topic
 ---
 
@@ -264,3 +264,40 @@ La comprobación previa no encontró `makensis` por la ruta: **NSIS 3.13 ya est�
   juego arranca desde esa instalación con `renderer = vulkan`, `lsfg: engine ready
   1920x1080 ... (shared device)` y `8mb-ram activated implicitly`. No automatizable: el clic
   siguiente→siguiente real y la apertura automática del HUD; los confirma el owner.
+
+### Instalador NSIS para testers beta 0.2.1 (2026-12-06)
+
+Corrige el payload de la 0.2.0, que **no** llevaba el disco completo: ahora el instalador
+incluye `disc/Bust A Move 2 - Dance Tengoku Mix (Japan).bin` (559.035.120 bytes, MD5
+`E66918A9A2E5102464C60EAB26E39169`, el `known_md5` de `game.toml`) y su `.cue`, como en
+beta-0.1.2/0.1.3. Cambios versionados: `installer/settings.toml` con
+`[disc] path = "disc/Bust A Move 2 - Dance Tengoku Mix (Japan).cue"`, `disc.cfg` en el payload
+preservado en reinstalaciones (`release_payload.nsh`: excluido del `File /r` y escrito con
+`SetOverwrite off`), versión por defecto `0.2.1` y texto de espacio necesario (1,9 GB).
+El `mods/state.toml` del payload gana la feature `frame-gen` de exp-8mb
+(`multiplier = "144"`); `expanded-ram` sigue activo y su dependencia
+`psx.enhancement.8mb-ram/8mb-ram` se activa implícitamente (línea de log verificada).
+
+El HUD se recompiló en WSL (incluye el arreglo de texto 9d3aca9, posterior al binario de la
+0.2.0): `tools/graphics_configurator/build.sh app|tests`, tests `ALL PHASE A CORE TESTS
+PASSED (0 failures)`, SHA-256 `9B93E8F3…0521`. `BAG2JP.exe` y `lsfg-vk.dll` del payload son
+idénticos a exp-8mb (`117C52CF…D19EC` y `D22B2D3F…865804`); los mods comunes no difieren de
+exp-8mb (solo faltan los `bag2jp.test.*`, backups y `disabled_mods/`, a propósito).
+
+Publicado en `installers-tester/beta-0.2.1/` (`verified/`, `payload/`,
+`extracted-verification/`, `verification.json`):
+`BAG2-BETA_Installer_0.2.1.exe`, 1.010.888.878 bytes, SHA-256
+`871C27B3818EF8E6521C4AE9344D1949FB25D431716C73550FE399A6754C41E9`.
+
+Verificado el 2026-12-06: instalación silenciosa en carpeta nueva (HUD, DLL, `[song_sync]`,
+`expanded-ram` activo, exe con el SHA-256 esperado, disco dentro); reinstalación encima
+conserva `settings.toml`, `mods/state.toml` y `disc.cfg` (probado con marcadores propios,
+SHA-256 intactos) y el `disc/`; el HUD arranca desde la carpeta instalada (ventana
+«Bust A Groove 2 — Configuración Gráfica», responde y cierra limpio); el juego arranca desde
+esa instalación **sin ruta de ISO de esta PC** (solo el disco del instalador) con
+`renderer = vulkan`, `lsfg: engine ready 1920x1080 … (shared device)`,
+`8mb-ram activated implicitly`, `mod selected external frame generation x3` y
+`lsfg_rate presents_per_s=141.1` (logs en `extracted-verification/boot_stdout.log` y
+`boot_stderr.log`). Sigue sin verificar el owner: el clic siguiente→siguiente real, la
+apertura automática del HUD tras instalar (en silencioso no abre, por diseño) y la conformidad
+visual de FRAME GEN.
