@@ -8,8 +8,9 @@
  * keys (same keybinds.ini and rebind API as the launcher's Controls page).
  *
  * Game side (all guarded by the expected instruction words of module 002):
- *  - cursor limit of menu 0: byte 0x8009C794 2 -> 3; cursor position slot 3 of menu 0
- *    (0x8009C83C + 3*8) -> (70,170) below VIBRATION (70,141);
+ *  - cursor limit of menu 0: byte 0x8009C794 2 -> 4; cursor position slots 3/4 of menu 0
+ *    (0x8009C83C + i*8) -> (70,170) MODS and (70,199) SOUNDTRACKS below VIBRATION (70,141);
+ *    slot 4 was (0,0), unused by the native menu (bag2jp_soundtracks.inc);
  *  - label: the VIBRATION text call `jal 0x8001FBFC` at 0x80093764 is redirected to a mod-defined
  *    guest function (0x0F000100) that draws VIBRATION and then "MODS" at y 172 (colour 6 when the
  *    cursor is on it, else 5), with the game's own text routine;
@@ -48,13 +49,11 @@
 #define MM_LIMIT         0x8009C794u
 #define MM_CURSOR_POS3   (0x8009C83Cu + 3u * 8u)
 #define MM_CURSOR_POS4   (0x8009C83Cu + 4u * 8u)
-#define MM_ONLINE_Y      (MM_MODS_Y + 26u)
-
-extern void bag2jp_lobby_ui_open(int open);
 #define MM_CURSOR        0x80191EBDu
 #define MM_FONT_TABLES   0x8005E2B8u
 #define MM_VIB_Y         143
 #define MM_MODS_Y        172
+#define MM_SOUNDTRACKS_Y (MM_MODS_Y + 29)       /* same 29-line pitch as the native rows */
 
 /* ------------------------------------------------------------------ menu model */
 typedef struct {
@@ -264,6 +263,8 @@ static MmImg s_font[2][16];                 /* [a=000.tim, b=001.tim][row] HD at
 static uint8_t s_glyph[96][3], s_glyph_h;   /* font 1, copied from guest RAM when opening */
 static int s_have_glyphs;
 static uint32_t* s_canvas;
+static int st_open_flag;                    /* SOUNDTRACKS screen (bag2jp_soundtracks.inc) */
+static void st_compose(void);
 
 static int mm_load_png(const char* name, MmImg* im) {
     char p[1200]; snprintf(p, sizeof p, "%s/%s", s_dir, name);
@@ -388,6 +389,7 @@ static void mm_compose(void) {
     }
     cv_round_rect(26, 44, 494, 212, 8, 0xFF9AA4B4u);     /* shadow */
     cv_round_rect(20, 38, 488, 206, 8, 0xFFF0F0F0u);
+    if (st_open_flag) { st_compose(); return; }
     if (s_page == 1) { mm_compose_keyboard(); return; }
     cv_text("MODS", 28, 8, 0, 6, 1.6);
     /* rows fill the panel: the natural size (0.72) when they fit, smaller otherwise */
@@ -459,12 +461,15 @@ static void mm_close(void) {
     mm_log("close");
 }
 
+#include "bag2jp_soundtracks.inc"
+
 /* pad transform: active-low buttons, SIO order (bit 4 Up, 5 Right, 6 Down, 7 Left, 13 Circle, 14 Cross) */
 static int mm_pad(const PSXModPadFrame* in, PSXModPadOutput* out) {
-    if (!s_open && !s_swallow) { s_prev_buttons = in->buttons; return 0; }
+    if (!s_open && !st_open_flag && !s_swallow) { s_prev_buttons = in->buttons; return 0; }
     const uint32_t down = ~in->buttons & 0xFFFFu, prev = ~s_prev_buttons & 0xFFFFu;
     uint32_t press = down & ~prev;
     s_prev_buttons = in->buttons;
+    if (st_open_flag) { st_pad(press, down); press = 0; }
     if (s_open && s_page == 1) {
         if (s_kb_wait) { kb_poll_wait(); press = 0; atomic_store(&s_dirty, 1); }
         if (s_kb_hold) { press = 0; if (!down) s_kb_hold = 0; }    /* the bound key is still held */
@@ -509,7 +514,7 @@ static int mm_pad(const PSXModPadFrame* in, PSXModPadOutput* out) {
         } else if (press & 0x4000u) mm_close();
         atomic_store(&s_dirty, 1);
     }
-    if (!s_open && !down) s_swallow = 0;    /* released after closing: hand the pad back */
+    if (!s_open && !st_open_flag && !down) s_swallow = 0;   /* released after closing: hand the pad back */
     out->buttons = 0xFFFFu;                 /* neutral pad for the game */
     out->type = PSX_MOD_PAD_DIGITAL;
     out->lx = out->ly = out->rx = out->ry = 0x80;
@@ -524,12 +529,31 @@ static void mm_circle_hook(struct CPUState* cpu, uint32_t address) {
         if (cpu->gpr[2] & 0x20u) mm_open();
         cpu->gpr[2] &= ~0x20u;                  /* the game must not start its sub-menu transition */
     } else if (cur == 4) {
-        if (cpu->gpr[2] & 0x20u) bag2jp_lobby_ui_open(1);
+        if (cpu->gpr[2] & 0x20u) st_open();
         cpu->gpr[2] &= ~0x20u;
     }
 }
 
-/* jal target replacing the VIBRATION text call: draw it, then "MODS" below */
+/* One extra OPTION MODE label with the game's text routine (same arguments as the VIBRATION
+ * call): y at sp+0x10, colour at sp+0x14 (6 under the cursor, else 5), string at sp+0x20. The
+ * string lives for the call in unused stack below the callee; stack words are restored. */
+static uint32_t mm_text_label(struct CPUState* cpu, uint32_t ra, uint32_t sp, const uint32_t* a,
+                              const uint32_t* text, int words, uint32_t y, int cursor) {
+    const uint32_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    const uint32_t str = (sp - 0x400u) & ~3u;
+    uint32_t keep[4], save[5];
+    for (int i = 0; i < words; ++i) { keep[i] = psx_mod_read_word(str + 4u * (uint32_t)i); psx_mod_write_word(str + 4u * (uint32_t)i, text[i]); }
+    for (int i = 0; i < 5; ++i) save[i] = psx_mod_read_word(sp + 0x10u + 4u * (uint32_t)i);
+    psx_mod_write_word(sp + 0x10u, y);
+    psx_mod_write_word(sp + 0x14u, psx_mod_read_byte(MM_CURSOR) == cursor ? 6u : 5u);
+    psx_mod_write_word(sp + 0x20u, str);
+    const uint32_t v = psx_mod_call_guest(cpu, MM_FN_TEXT, ra, a0, a1, a2, a3);
+    for (int i = 0; i < 5; ++i) psx_mod_write_word(sp + 0x10u + 4u * (uint32_t)i, save[i]);
+    for (int i = 0; i < words; ++i) psx_mod_write_word(str + 4u * (uint32_t)i, keep[i]);
+    return v;
+}
+
+/* jal target replacing the VIBRATION text call: draw it, then "MODS" and "SOUNDTRACKS" below */
 static void mm_text_fn(struct CPUState* cpu, uint32_t address) {
     (void)address;
     const uint32_t ra = cpu->gpr[31], sp = cpu->gpr[29];
@@ -542,33 +566,37 @@ static void mm_text_fn(struct CPUState* cpu, uint32_t address) {
                psx_mod_read_word(sp + 0x10u), psx_mod_read_word(sp + 0x14u), psx_mod_read_word(sp + 0x20u), v0);
     }
     if (s_enabled) {
-        /* the label string lives for the duration of the call in unused stack below the callee */
-        const uint32_t str = (sp - 0x400u) & ~3u;
-        const uint32_t keep0 = psx_mod_read_word(str), keep1 = psx_mod_read_word(str + 4u);
-        psx_mod_write_word(str, 0x53444F4Du);          /* "MODS" */
-        psx_mod_write_word(str + 4u, 0);
-        uint32_t save[5];
-        for (int i = 0; i < 5; ++i) save[i] = psx_mod_read_word(sp + 0x10u + 4u * (uint32_t)i);
-        psx_mod_write_word(sp + 0x10u, MM_MODS_Y);
-        psx_mod_write_word(sp + 0x14u, psx_mod_read_byte(MM_CURSOR) == 3 ? 6u : 5u);
-        psx_mod_write_word(sp + 0x20u, str);
-        const uint32_t v1 = psx_mod_call_guest(cpu, MM_FN_TEXT, ra, a0, a1, a2, a3);
+        static const uint32_t mods[] = {0x53444F4Du, 0};                            /* "MODS" */
+        static const uint32_t tracks[] = {0x4E554F53u, 0x41525444u, 0x00534B43u};   /* "SOUNDTRACKS" */
+        const uint32_t args[4] = {a0, a1, a2, a3};
+        const uint32_t v1 = mm_text_label(cpu, ra, sp, args, mods, 2, MM_MODS_Y, 3);
+        mm_text_label(cpu, ra, sp, args, tracks, 3, MM_SOUNDTRACKS_Y, 4);
         if (logged < 4) { logged++; mm_log("MODS call -> %u", v1); }
-        for (int i = 0; i < 5; ++i) psx_mod_write_word(sp + 0x10u + 4u * (uint32_t)i, save[i]);
-        psx_mod_write_word(str, keep0); psx_mod_write_word(str + 4u, keep1);
+        st_guest(cpu, ra);
     }
     cpu->gpr[2] = v0;
 }
 
 static void mm_vblank(void) {
     if (!s_enabled) return;
-    if (psx_mod_read_word(MM_GUARD_ADDR) != MM_GUARD_WORD) { if (s_open) mm_close(); return; }
+    song_sync_tick(song_sync_now_ms());
+    if (psx_mod_read_word(MM_GUARD_ADDR) != MM_GUARD_WORD) {
+        if (s_open) mm_close();
+        if (st_open_flag) {                     /* module 002 gone: no guest context to stop music */
+            st_open_flag = 0; atomic_store(&s_visible, 0); bag2jp_bag1_music_preview(-1);
+            st_menu_restart(1);
+            mm_log("soundtracks: option module unloaded, closed");
+        }
+        return;
+    }
     const uint32_t call = psx_mod_read_word(MM_CALL_SITE);
     if (call == MM_CALL_WORD) {
         psx_mod_write_code_word(MM_CALL_SITE, MM_CALL_PATCHED);
-        psx_mod_write_byte(MM_LIMIT, 3);
+        psx_mod_write_byte(MM_LIMIT, 4);
         psx_mod_write_half(MM_CURSOR_POS3, 70);
         psx_mod_write_half(MM_CURSOR_POS3 + 4u, MM_MODS_Y - 2);
+        psx_mod_write_half(MM_CURSOR_POS4, 70);
+        psx_mod_write_half(MM_CURSOR_POS4 + 4u, MM_SOUNDTRACKS_Y - 2);
         mm_log("option menu patched");
     }
 }

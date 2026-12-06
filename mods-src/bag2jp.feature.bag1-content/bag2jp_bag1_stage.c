@@ -17,6 +17,7 @@
  * <bag1_music>/<song>_<audio>.flac (sector k = frames k*2352 at 44.1 kHz, silence past the end).
  * Heat audio option: "cd" = soundtrack CD re-aligned to the BAG1 in-game edit, "game" = BAG1's own XA.
  * Strike always uses its game XA edit; its native JP duration is 129 s (u32 0x800553F4[1]).
+* Frida (stage 2) always uses its game XA edit; its native JP stop time is 145 s (u32 0x800553F4[2]).
  * The game stops a song when its play time reaches the main exe table 0x800555A8[song] (u16 s); BAG2
  * Heat's slot says 152 s, BAG1 2Bad (dance ends 123 s) is faded out by 129 s, so while the BAG1 stage
  * is loaded that entry is set to 129 (restored afterwards). Otherwise the result/fever phase waits
@@ -39,6 +40,8 @@
 #define B1S_ROOT_GAMEPLAY 0x13u
 
 #define B1S_GASO_STAGE_ENTRY 197u
+#define B1S_FRIDA_STAGE_ENTRY 199u
+#define B1S_FRIDA_STAGE_ID 2u /* JP 0x80055360[2] selects DFS entry 199. */
 
 int bag2jp_bag1_entry_is_alt(unsigned entry);
 
@@ -46,6 +49,10 @@ int bag2jp_bag1_entry_is_alt(unsigned entry);
  * its BAG1 file (exact offset from bag2jp_bag1_alt_index.h, international or JP). */
 static int b1s_is_gaso_bag1(void) {
     return bag2jp_bag1_entry_is_alt(B1S_GASO_STAGE_ENTRY);
+}
+
+static int b1s_is_frida_bag1(void) {
+    return bag2jp_bag1_entry_is_alt(B1S_FRIDA_STAGE_ENTRY);
 }
 
 static void b1s_vblank(void) {
@@ -56,10 +63,12 @@ static void b1s_vblank(void) {
     const uint32_t stage = psx_mod_read_word(0x80089200u);
     if (stage < 0x80000000u || stage >= 0x80800000u) return;
     const uint8_t stage_id = psx_mod_read_byte(stage);
-    if (stage_id != 0 && stage_id != 1 && stage_id != 9) return;
+    if (stage_id != 0 && stage_id != 1 && stage_id != 9 && stage_id != B1S_FRIDA_STAGE_ID) return;
 
     /* Stage 9 needs the imported BAG1 stage selected (entry 197 -> ALT) as well. */
     if (stage_id == 9 && !b1s_is_gaso_bag1()) { last_beat = 0xFFFF; return; }
+    /* Native stage 2 needs the imported BAG1 package selected (DFS entry 199 -> ALT). */
+    if (stage_id == B1S_FRIDA_STAGE_ID && !b1s_is_frida_bag1()) { last_beat = 0xFFFF; return; }
     /* 'B1ST' comes from the ported DBI image itself (image offset 0x51F0), so this read
      * is the residency test. Never write the magic from the plugin: before the stage DBI
      * is loaded that address belongs to other game data, and corrupting it crashed the
@@ -148,23 +157,37 @@ static const B1MusicProfile b1m_profiles[] = {
     {0, 0, 0, 129, "heat_2bad"},
     {1, 1, 1, 129, "strike"},
     {9, 1, 9, 150, "gaso"},
+    /* JP main exe 0x800553F4[2] = 145 s: FUN_800399f8 compares the 60 Hz
+     * play-time counter (0x80075680 / 60) against this table and stops the song
+     * when it reaches it, so the value is the song stop time, not the XA length
+     * (Frida's XA is ~148.8 s). BAG2 consumer FUN_80035bf8 reads the same
+     * seconds from 0x800555A8[2] and stops at the same point. */
+    {B1S_FRIDA_STAGE_ID, 2, B1S_FRIDA_STAGE_ID, 145, "frida_game"},
 };
 #define B1M_PROFILE_COUNT (sizeof b1m_profiles / sizeof b1m_profiles[0])
 static const B1MusicProfile* b1m_loaded;
+/* OPTIONS > SOUNDTRACKS preview (mods-menu): while set, the menu plays a dance song and
+ * the namer/filter treat it as that song (BAG1 profile or native BAG2 when NULL). */
+static int b1m_preview_on;
+static const B1MusicProfile* b1m_preview;
 
 static const B1MusicProfile* b1m_stage_profile(void) {
+    if (b1m_preview_on) return b1m_preview;
     const uint32_t root = psx_mod_read_word(0x8005D3D4u);
     /* Dance View uses root 0x19 (mode 4) and Practice root 0x17 (mode 3), not the
-     * match root 0x13. Retain all imported-stage guards so native music is not replaced. */
+     * match root 0x13. The attract demonstration runs its match under root 0x0B with
+     * mode 0 (observed 2026-12-06 with BAG2JP_WATCH: stage loaded, 0x80089240 = stage id).
+     * Retain all imported-stage guards so native music is not replaced. */
     const uint32_t mode = psx_mod_read_word(0x8005D2C4u);
     if (root != B1S_ROOT_GAMEPLAY && !(root == 0x19u && mode == 4u) &&
-        !(root == 0x17u && mode == 3u)) return NULL;
+        !(root == 0x17u && mode == 3u) && !(root == 0x0Bu && mode == 0u)) return NULL;
 
     const uint32_t stage = psx_mod_read_word(0x80089200u);
     if (stage < 0x80000000u || stage >= 0x80800000u) return NULL;
     const uint8_t id = psx_mod_read_byte(stage);
 
     if (id == 9 && !b1s_is_gaso_bag1()) return NULL;
+    if (id == B1S_FRIDA_STAGE_ID && !b1s_is_frida_bag1()) return NULL;
     /* Same residency test as b1s_vblank: the DBI image supplies the magic. */
     if (psx_mod_read_word(B1S_SHIM) != B1S_MAGIC) return NULL;
 
@@ -310,13 +333,19 @@ static const char* const b1n_bag2[] = {
     "heat", "strike", "comet", "tsutomu", "kelly", "shorty", "pander", "kitty_n",
     "hiro", "bi_o", "capoeira", "robo_z", "columbo", "sushi_boy", "chichi_sally", "michael_doi",
 };
-/* Offsets apply only to dance songs: match (0x13), Practice (0x17, mode 3) and Dance View
- * (0x19, mode 4). Menu/demo music shares XA slots (columbo, sushi_boy) and gets no name. */
+/* Offsets apply only to dance songs: match (0x13), Practice (0x17, mode 3), Dance View
+ * (0x19, mode 4) and the attract demonstration match (0x0B, mode 0). Menu music shares
+ * XA slots (columbo, sushi_boy) and gets no name. */
+static const char* b1n_bag1_name(const B1MusicProfile* profile) {
+    return profile->stage == 0 ? "bag1_heat" : profile->stage == 1 ? "bag1_strike" :
+           profile->stage == B1S_FRIDA_STAGE_ID ? "bag1_frida" : "bag1_gaso";
+}
 static int b1n_in_dance(void) {
+    if (b1m_preview_on) return 1;
     const uint32_t root = psx_mod_read_word(0x8005D3D4u);
     const uint32_t mode = psx_mod_read_word(0x8005D2C4u);
     return root == B1S_ROOT_GAMEPLAY || (root == 0x19u && mode == 4u) ||
-           (root == 0x17u && mode == 3u);
+           (root == 0x17u && mode == 3u) || (root == 0x0Bu && mode == 0u);
 }
 static const char* b1n_song(int lba, int file, int channel) {
     (void)file;
@@ -326,10 +355,42 @@ static const char* b1n_song(int lba, int file, int channel) {
         const unsigned song = i * B1M_XA_CHANNELS + (unsigned)channel;
         const B1MusicProfile* profile = b1m_stage_profile();
         if (profile && profile->stage / B1M_XA_CHANNELS == i && profile->channel == (unsigned)channel)
-            return profile->stage == 0 ? "bag1_heat" : profile->stage == 1 ? "bag1_strike" : "bag1_gaso";
+            return b1n_bag1_name(profile);
         return song < sizeof b1n_bag2 / sizeof b1n_bag2[0] ? b1n_bag2[song] : NULL;
     }
     return NULL;
+}
+
+/* Dance-song list for OPTIONS > SOUNDTRACKS: the 16 BAG2 XA songs, then the BAG1
+ * profiles. Names are the [song_sync] keys produced by b1n_song. */
+#define B1N_SONG_COUNT (sizeof b1n_bag2 / sizeof b1n_bag2[0] + B1M_PROFILE_COUNT)
+int bag2jp_bag1_song_count(void) { return (int)B1N_SONG_COUNT; }
+int bag2jp_bag1_song_info(int index, const char** name, int* xa_song, int* is_bag1) {
+    const unsigned bag2 = sizeof b1n_bag2 / sizeof b1n_bag2[0];
+    if (index < 0 || (unsigned)index >= B1N_SONG_COUNT) return 0;
+    if ((unsigned)index < bag2) {
+        if (name) *name = b1n_bag2[index];
+        if (xa_song) *xa_song = index;
+        if (is_bag1) *is_bag1 = 0;
+        return 1;
+    }
+    const B1MusicProfile* profile = &b1m_profiles[(unsigned)index - bag2];
+    if (name) *name = b1n_bag1_name(profile);
+    if (xa_song) *xa_song = (int)profile->stage;
+    if (is_bag1) *is_bag1 = 1;
+    return 1;
+}
+/* index >= 0: the next XA seek is that dance song; -1 ends the preview. Clear it before
+ * the menu music restarts so columbo/sushi_boy menu loops get no offset. */
+void bag2jp_bag1_music_preview(int index) {
+    const unsigned bag2 = sizeof b1n_bag2 / sizeof b1n_bag2[0];
+    if (index < 0 || (unsigned)index >= B1N_SONG_COUNT) {
+        if (b1m_preview_on) b1m_log("preview off");
+        b1m_preview_on = 0; b1m_preview = NULL; return;
+    }
+    b1m_preview = (unsigned)index < bag2 ? NULL : &b1m_profiles[(unsigned)index - bag2];
+    b1m_preview_on = 1;
+    b1m_log("preview %d", index);
 }
 
 static void b1s_vblank_all(void) {
