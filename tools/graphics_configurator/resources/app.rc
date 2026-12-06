@@ -1,0 +1,12 @@
+#include "resource.h"
+
+IDR_MANIFEST 24 "app.manifest"
+IDR_UI_HTML RCDATA "../ui/index.html"
+IDR_UI_CSS  RCDATA "../ui/styles.css"
+IDR_UI_JS   RCDATA "../ui/app.js"
+IDR_WEBVIEW2_LOADER    RCDATA "../third_party/webview2/lib/x64/WebView2Loader.dll"
+IDR_AUDIO_BGM_MENU     RCDATA "../ui/audio/bgm_menu.ogg"
+IDR_AUDIO_MENU_ENTER   RCDATA "../ui/audio/sfx_menu_enter.ogg"
+IDR_AUDIO_MENU_NAV     RCDATA "../ui/audio/sfx_menu_nav.ogg"
+IDR_AUDIO_MEMCARD_LOAD RCDATA "../ui/audio/sfx_memcard_load.ogg"
+IDR_AUDIO_MENU_ACCEPT  RCDATA "../ui/audio/sfx_menu_accept.ogg"
