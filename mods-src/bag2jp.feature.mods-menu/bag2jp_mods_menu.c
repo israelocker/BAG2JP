@@ -52,8 +52,8 @@
 #define MM_CURSOR        0x80191EBDu
 #define MM_FONT_TABLES   0x8005E2B8u
 #define MM_VIB_Y         143
-#define MM_MODS_Y        172
-#define MM_SOUNDTRACKS_Y (MM_MODS_Y + 29)       /* same 29-line pitch as the native rows */
+#define MM_MODS_Y        164
+#define MM_SOUNDTRACKS_Y (MM_MODS_Y + 20)       /* tighter pitch keeps both extra rows inside the panel (bottom ~y197) */
 
 /* ------------------------------------------------------------------ menu model */
 typedef struct {
