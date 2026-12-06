@@ -220,6 +220,20 @@ rendimiento no expone el servidor de debug para inyectar pad); se ve al abrirlo 
 (no vinculante): `off` 2,1 % GPU / `144` 8,8 % GPU y +10 W. La subida es del mismo orden en
 ambas escenas; el motor no escala con la carga gráfica.
 
+### Aprobación y paquete para testers (2026-12-06)
+El owner **aprobó la actualización** el 2026-12-06 y pidió un ejecutable para testers y el push
+del repositorio. Alcance de la aprobación: el build de rendimiento v5 con la opción FRAME GEN y
+el coste medido arriba; la navegación real del menú y el cambio en vivo siguen sin verificar por
+el agente (el build no expone el servidor de debug), así que los confirma el tester.
+
+Paquete de actualización `releases/v9-frame-gen-tester/` y
+`releases/BAG2JP-FG-tester-20261206.zip` (14,3 MB, git-ignorado): `BAG2JP.exe`
+(SHA-256 `117C52CF…6D19EC`, idéntico a la salida de build), `lsfg-vk.dll`
+(`D22B2D3F…A49742A8`), los dos paquetes de mods (`bag2jp.enhancement.frame-gen` y
+`bag2jp.feature.mods-menu` con `menu_assets`), `LEEME.txt` con instrucciones y
+`SHA256SUMS.txt`. Es un delta sobre una instalación existente: no incluye datos del juego ni
+instalador NSIS (no hay `makensis` disponible y no se instalaron paquetes sin permiso).
+
 ### Pendiente
 Validación visual del owner en `BAG2JP-exp-8mb` (artefactos de interpolación y fluidez a
 144 Hz son juicio humano), pulsar PLAY desde el lanzador y la cold review de lo que cambie
