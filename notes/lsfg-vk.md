@@ -249,11 +249,15 @@ La comprobación previa no encontró `makensis` por la ruta: **NSIS 3.13 ya est�
   `settings.toml` del instalador con `[song_sync]`, `game.toml` actual con
   `offer_vulkan = true` (sin la ruta de disco de esta máquina) y `mods/state.toml` con
   `expanded-ram` activo.
-- `releases/v10-installer/BAG2-BETA_Installer_0.2.0.exe` (743,3 MB).
+- `releases/v10-installer/BAG2-BETA_Installer_0.2.0.exe` (743,3 MB, recompilado
+  2026-12-06 01:39 con el HUD que elige OFF/60/120/144).
 - Flujo: el HUD `BAG2JP_Config.exe` se abre solo tras instalar si no había `settings.toml`
   previo (`Exec` en la sección; omitido en modo silencioso), queda instalado en la carpeta y
   con acceso directo "BAG2JP - Configuración" (antes apuntaba al lanzador). La página final
   ya no lanza el juego: el tester pulsa "Guardar y Jugar" en el HUD.
+- El panel GENERACIÓN DE FOTOGRAMAS del HUD ya no es un placeholder: ofrece
+  OFF / 60 / 120 / 144 y guarda el valor como opción del mod en `mods/state.toml`
+  (misma fuente que la fila FRAME GEN del menú MODS).
 - Verificado: instalación silenciosa en carpeta temporal (HUD, dll, `song_sync`, 8 MB RAM,
   exe `117C52CF…`), reinstalación conserva `settings.toml` y `state.toml` (SHA-256), el HUD
   arranca desde la carpeta instalada (`_work/graphics-configurator/installer-hud.png`) y el
