@@ -1,5 +1,5 @@
 diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
-index 99e1ba25..beb683cb 100644
+index 99e1ba25..d6242619 100644
 --- a/runtime/src/main.cpp
 +++ b/runtime/src/main.cpp
 @@ -5,6 +5,73 @@
@@ -132,16 +132,39 @@ index 99e1ba25..beb683cb 100644
  extern "C" uint32_t mdec_get_decode_count(void);
  
  /* Debug observability: expose the RESOLVED FMV-skip + config state so the TCP
-@@ -1998,6 +2082,38 @@ extern "C" int psx_mod_set_frame_interpolation(
+@@ -1998,6 +2082,65 @@ extern "C" int psx_mod_set_frame_interpolation(
      return 1;
  }
  
 +extern "C" int psx_mod_set_external_frame_gen(int multiplier) {
-+    if (multiplier != 0 && (multiplier < 2 || multiplier > 4)) {
++    if (multiplier < 0 || multiplier > 4) {
 +        std::fprintf(stderr,
 +            "psxrecomp: mod rejected invalid external frame-generation "
-+            "multiplier %d (expected 0 or 2..4)\n", multiplier);
++            "multiplier %d (expected 0, 1, 2, 3 or 4)\n", multiplier);
 +        return 0;
++    }
++    if (multiplier == 1) {
++        /*
++         * 1 = no generated frames, kept on the generated path because that is
++         * the only one that presents through a FIFO swap chain: a stable,
++         * tear-free 60 Hz presentation of the stock guest cadence.
++         */
++        vk_renderer_set_external_frame_gen_multiplier(1);
++        g_external_frame_gen_multiplier = 1;
++        g_external_frame_gen_pref = 1;
++        const int active = vk_renderer_set_external_frame_gen(1);
++        if (!active) {
++            std::fprintf(stdout,
++                "psxrecomp: external frame generation unavailable; keeping "
++                "stock presentation\n");
++            fflush(stdout);
++            return 0;
++        }
++        std::fprintf(stdout,
++            "psxrecomp: mod selected stable 60 FPS synced to the display "
++            "(no interpolation)\n");
++        fflush(stdout);
++        return 1;
 +    }
 +    const int enable = multiplier != 0;
 +    if (enable) {
@@ -154,6 +177,10 @@ index 99e1ba25..beb683cb 100644
 +     */
 +    g_external_frame_gen_pref = enable;
 +    const int active = vk_renderer_set_external_frame_gen(enable);
++    if (!enable) {
++        /* Leaving the generated path must also drop the FIFO it forced. */
++        vk_renderer_set_present_mode(present_effective_swap_interval());
++    }
 +    if (enable && !active) {
 +        std::fprintf(stdout,
 +            "psxrecomp: external frame generation unavailable; keeping stock "
@@ -171,7 +198,7 @@ index 99e1ba25..beb683cb 100644
  extern "C" int psx_mod_set_frame_interpolation_blend(
      uint32_t blend_mode) {
      if (blend_mode != PSX_MOD_FRAME_INTERPOLATION_LINEAR &&
-@@ -9804,7 +9920,8 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -9804,7 +9947,8 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
              /* After savestate load, always restage once even if we blanked
               * earlier in the session — otherwise the window keeps a stale
               * pre-load frame while vblanks (and FPS) keep advancing. */
@@ -181,7 +208,7 @@ index 99e1ba25..beb683cb 100644
                  s_disabled_frame_presented = true;
                  s_force_present_after_load = false;
                  if (g_gl_active) {
-@@ -10279,9 +10396,13 @@ static void render_thread_vblank(void) {
+@@ -10279,9 +10423,13 @@ static void render_thread_vblank(void) {
                  std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) on (render thread, "
                               "from surplus only)\n");
              }
@@ -196,7 +223,7 @@ index 99e1ba25..beb683cb 100644
                           "or a 24-bit display)\n");
              if (g_frame_generation)
                  std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) needs the render thread; off\n");
-@@ -10293,7 +10414,10 @@ static void render_thread_vblank(void) {
+@@ -10293,7 +10441,10 @@ static void render_thread_vblank(void) {
                                              ? g_host_refresh_max_hz : g_host_refresh_hz,
                                          g_guest_frame_period_ms > 0.0
                                              ? 1000.0 / g_guest_frame_period_ms : 0.0);
@@ -208,7 +235,7 @@ index 99e1ba25..beb683cb 100644
  #endif
  }
  
-@@ -16720,6 +16844,29 @@ namespace {
+@@ -16720,6 +16871,29 @@ namespace {
          gi->aspect_mask = 0;
          gi->renderer_labels = kPsxRendererLabels;
          gi->num_renderers = vulkan_offered_b ? 3 : 2;
@@ -238,7 +265,7 @@ index 99e1ba25..beb683cb 100644
          gi->settings_bindings = 1;
          gi->assist_binding_labels = kPsxHostShortcutLabels;
          gi->assist_binding_count = PSX_ASSIST_BIND_COUNT;
-@@ -17106,7 +17253,7 @@ void mh_launcher_game_info(RecompLauncherCGameInfo* out) {
+@@ -17106,7 +17280,7 @@ void mh_launcher_game_info(RecompLauncherCGameInfo* out) {
      gi.config_path = g_ovl_config.c_str();
      gi.num_players = PSX_MAX_PLAYERS < 4 ? PSX_MAX_PLAYERS : 4;
      gi.renderer_labels = kOvlRenderers;
@@ -247,7 +274,7 @@ index 99e1ba25..beb683cb 100644
      gi.has_render_pipeline = 1;
      gi.has_vsync = 0;
      gi.mods = PSXRecompV4::mod_runtime_launcher_provider();
-@@ -17162,7 +17309,7 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+@@ -17162,7 +17336,7 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
          g_menu_host.default_selection = 1;
      }
  #endif
@@ -256,7 +283,7 @@ index 99e1ba25..beb683cb 100644
      const std::filesystem::path dir = exe_dir_from_argv(argv0);
      g_ovl_name = title;
      g_ovl_argv0 = argv0 ? argv0 : "";
-@@ -17171,10 +17318,18 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+@@ -17171,10 +17345,18 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
      g_ovl_assets = (dir / "assets").string();
      g_menu_host.assets_dir = g_ovl_assets.c_str();
      mh_refresh_snapshot();
@@ -277,7 +304,7 @@ index 99e1ba25..beb683cb 100644
      g_ovl_on = true;
      psx_runtime_menu_set_fallback_enabled(0);
      std::fprintf(stdout, "psxrecomp: in-game menu ready (%s)\n", p->name ? p->name : "provider");
-@@ -17358,6 +17513,20 @@ static void host_pause_service(void) {
+@@ -17358,6 +17540,20 @@ static void host_pause_service(void) {
  }
  
  int main(int argc, char** argv) {
@@ -298,7 +325,7 @@ index 99e1ba25..beb683cb 100644
      g_main_argc = argc;
      g_main_argv = argv;
      const int regional_result = PSXRecompV4::regional::startup(argc, argv);
-@@ -17447,6 +17616,7 @@ int main(int argc, char** argv) {
+@@ -17447,6 +17643,7 @@ int main(int argc, char** argv) {
       * supplied via --game). -1 = "not set on the CLI". */
      int         cli_debug_port = -1;
      int         cli_renderer   = -1;   /* 0=software 1=opengl 2=vulkan */
@@ -306,7 +333,7 @@ index 99e1ba25..beb683cb 100644
      const char* cli_window_title = nullptr;  /* label windows in a fleet */
      const char* cli_netplay_query = nullptr; /* --netplay-query <request> */
      const char* cli_memcard_dir = nullptr;   /* isolate writable state in a fleet */
-@@ -17510,6 +17680,8 @@ int main(int argc, char** argv) {
+@@ -17510,6 +17707,8 @@ int main(int argc, char** argv) {
              bios_path = consume_path_arg(i);
              bios_from_cli = true;
              bios_explicit = true;
@@ -315,7 +342,7 @@ index 99e1ba25..beb683cb 100644
          } else if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
              game_config_path = consume_path_arg(i);
          } else if (std::strcmp(argv[i], "--disc") == 0 && i + 1 < argc) {
-@@ -17577,6 +17749,8 @@ int main(int argc, char** argv) {
+@@ -17577,6 +17776,8 @@ int main(int argc, char** argv) {
          } else if (std::strcmp(argv[i], "--net-session-id") == 0 && i + 1 < argc) {
              net_cfg.enabled = 1;
              net_cfg.session_id = (uint32_t)std::strtoul(argv[++i], nullptr, 10);
@@ -324,7 +351,7 @@ index 99e1ba25..beb683cb 100644
          } else if (argv[i][0] != '-') {
              /* The positional BIOS alias predates the named CLI. Consume it at
               * most once. In particular, never let a stray split argument
-@@ -17600,6 +17774,75 @@ int main(int argc, char** argv) {
+@@ -17600,6 +17801,75 @@ int main(int argc, char** argv) {
          }
      }
  
@@ -400,7 +427,7 @@ index 99e1ba25..beb683cb 100644
      /* Test hook: a hidden game window that still runs the launcher (and its
       * in-game menu), unlike --hidden-window. */
      if (const char *e = std::getenv("PSX_HIDDEN_WINDOW")) {
-@@ -18236,6 +18479,7 @@ int main(int argc, char** argv) {
+@@ -18236,6 +18506,7 @@ int main(int argc, char** argv) {
              /* gc.runtime.offer_turbo_loads is deprecated and ignored — see
               * turbo_loads_offered above. Nothing to assign. */
              vulkan_offered = gc.vulkan_offered;
@@ -408,7 +435,7 @@ index 99e1ba25..beb683cb 100644
              /* Register the [widescreen.backdrop] store PCs so the dirty-RAM
               * interpreter applies the backdrop screenX squash on the interp
               * path (overlay backdrop handlers run interpreted when no cache
-@@ -18468,6 +18712,14 @@ int main(int argc, char** argv) {
+@@ -18468,6 +18739,14 @@ int main(int argc, char** argv) {
              g_lnch_lobby_url = us.netplay_lobby_url;
  #endif
          if (us.has_window_width)   g_video_win_w     = us.window_width;
@@ -423,7 +450,7 @@ index 99e1ba25..beb683cb 100644
          /* Internal resolution (and supersampling, dynamic resolution), screen
           * model, scanlines, filtering, the high-quality SPU, rewind and the
           * PGXP corrections are not settings.toml keys any more: the built-in
-@@ -18487,6 +18739,8 @@ int main(int argc, char** argv) {
+@@ -18487,6 +18766,8 @@ int main(int argc, char** argv) {
                                        "(must be a number > 0 and <= 8)\n", fov_env);
          }
          if (us.has_auto_skip_fmv)  g_auto_skip_fmv   = us.auto_skip_fmv ? 1 : 0;
@@ -432,7 +459,7 @@ index 99e1ba25..beb683cb 100644
          /* turbo_loads is deliberately NOT restored from settings.toml. It is a
           * write-only latch: the launcher stopped drawing a Turbo loads row when
           * load acceleration moved to the Mods catalog, so a persisted `true`
-@@ -18597,8 +18851,42 @@ int main(int argc, char** argv) {
+@@ -18597,8 +18878,42 @@ int main(int argc, char** argv) {
          apply_offline_pad_count(game_players, multitap_enabled);
          if (us.has_low_latency_input) g_low_latency_input = us.low_latency_input ? 1 : 0;
          if (us.has_render_thread)     g_render_thread     = us.render_thread ? 1 : 0;
@@ -475,7 +502,7 @@ index 99e1ba25..beb683cb 100644
          if (us.has_vsync)             g_video_vsync       = us.vsync;
          if (us.has_frame_interpolation)
              g_frame_interpolation = us.frame_interpolation ? 1 : 0;
-@@ -19097,6 +19385,33 @@ int main(int argc, char** argv) {
+@@ -19097,6 +19412,33 @@ int main(int argc, char** argv) {
              seed.present_thread = g_present_thread != 0;
              seed.frame_generation = g_frame_generation != 0;
  #endif
@@ -509,7 +536,7 @@ index 99e1ba25..beb683cb 100644
              seed.auto_skip_fmv = (g_auto_skip_fmv != 0);
              seed.has_auto_skip_fmv = skip_fmv_offered;
              seed.turbo_loads = (g_turbo_loads_enabled != 0);
-@@ -19286,6 +19601,9 @@ int main(int argc, char** argv) {
+@@ -19286,6 +19628,9 @@ int main(int argc, char** argv) {
              ls.present_thread   = seed.present_thread ? 1 : 0;
              ls.frame_generation = seed.frame_generation ? 1 : 0;
  #endif
@@ -519,7 +546,7 @@ index 99e1ba25..beb683cb 100644
  #if defined(RECOMP_LAUNCHER_VSYNC_ADAPTIVE)
              /* [video] vsync (1 on, 0 off/immediate, -1 adaptive, 2 VRR) <->
               * the launcher's V-Sync row (1 On, 2 Off, 3 Adaptive). VRR has no
-@@ -19625,6 +19943,10 @@ int main(int argc, char** argv) {
+@@ -19625,6 +19970,10 @@ int main(int argc, char** argv) {
                  seed.present_thread   = ls.present_thread != 0;   seed.has_present_thread   = true;
                  seed.frame_generation = ls.frame_generation != 0; seed.has_frame_generation = true;
  #endif
@@ -530,7 +557,7 @@ index 99e1ba25..beb683cb 100644
  #if defined(RECOMP_LAUNCHER_VSYNC_ADAPTIVE)
                  if (ls.vsync >= RECOMP_LAUNCHER_VSYNC_ON && ls.vsync <= RECOMP_LAUNCHER_VSYNC_ADAPTIVE) {
                      g_video_vsync = psx_vsync_from_launcher(ls.vsync, g_video_vsync);
-@@ -20284,6 +20606,17 @@ session_reboot:
+@@ -20284,6 +20633,17 @@ session_reboot:
                       g_headless && g_video_renderer != 0 ? " (headless)" : "");
      }
      gpu_init();
@@ -548,7 +575,7 @@ index 99e1ba25..beb683cb 100644
      /* This session's internal resolution: the title's baseline and the
       * Internal Resolution mod's request from start_mod_session's activation
       * (first boot and rematch alike); the env overrides below still win. */
-@@ -20331,12 +20664,14 @@ session_reboot:
+@@ -20331,12 +20691,14 @@ session_reboot:
                            "(native, 720p, 1080p, 1440p, 4k, 5k, 8k, display, or lines)\n", e);
      }
      {
@@ -569,7 +596,7 @@ index 99e1ba25..beb683cb 100644
          if (g_video_scale > ceiling) {
              std::fprintf(stdout, "psxrecomp: supersampling %dx clamped to %dx "
                           "(%s maximum)\n", g_video_scale, ceiling,
-@@ -20517,11 +20852,16 @@ session_reboot:
+@@ -20517,11 +20879,16 @@ session_reboot:
                           "psxrecomp: internal resolution %s (reference %d lines): "
                           "%dx requested\n", lbl, g_video_ref_lines, requested_scale);
      }
@@ -588,7 +615,7 @@ index 99e1ba25..beb683cb 100644
      if (g_video_screen != 0)
          std::fprintf(stdout, "psxrecomp: screen-colour model %s\n",
                       g_video_screen == 1 ? "crt" : g_video_screen == 2 ? "composite"
-@@ -21091,6 +21431,15 @@ session_reboot:
+@@ -21091,6 +21458,15 @@ session_reboot:
       * already initialized the software renderer on the shared VRAM array). */
      if (g_video_renderer == 2) {
          vk_renderer_set_present_mode(present_effective_swap_interval());
@@ -604,7 +631,7 @@ index 99e1ba25..beb683cb 100644
          g_vk_active = (vk_renderer_init_context(sdl_window) != 0);
          if (!g_vk_active) gr_set_backend(GR_BACKEND_SOFTWARE);
          if (!netplay_cpu_auth_gpu())
-@@ -21855,6 +22204,12 @@ soft_return_lobby:
+@@ -21855,6 +22231,12 @@ soft_return_lobby:
          ls.render_thread    = g_render_thread_pref;
          ls.present_thread   = g_present_thread_pref;
          ls.frame_generation = g_frame_generation_pref;
@@ -617,7 +644,7 @@ index 99e1ba25..beb683cb 100644
  #endif
          ls.vsync = psx_vsync_to_launcher(launcher_vsync_preference());
          ls.frame_interp = g_frame_interpolation ? 1 : 0;
-@@ -22230,6 +22585,20 @@ soft_return_lobby:
+@@ -22230,6 +22612,20 @@ soft_return_lobby:
                  g_render_thread_pref    = ls.render_thread ? 1 : 0;
                  g_present_thread_pref   = ls.present_thread ? 1 : 0;
                  g_frame_generation_pref = ls.frame_generation ? 1 : 0;
