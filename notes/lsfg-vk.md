@@ -301,3 +301,26 @@ esa instalación **sin ruta de ISO de esta PC** (solo el disco del instalador) c
 `boot_stderr.log`). Sigue sin verificar el owner: el clic siguiente→siguiente real, la
 apertura automática del HUD tras instalar (en silencioso no abre, por diseño) y la conformidad
 visual de FRAME GEN.
+
+### Corrección de input P1/P2 compartido — beta 0.2.2 (2026-12-06)
+
+El owner detectó navegando el menú que P1 y P2 se movían con el mismo input. Causa en la
+instalación de la 0.2.1 (verificada en `Downloads\Bust A Groove 2`): el `keybinds.ini` del
+payload tenía las cinco secciones de jugador idénticas (flechas + X/S/Z/A) y el runtime
+**fusiona siempre** el teclado de cada slot (`pad_sources_for`: `keybinds` siempre activo en
+`psxrecomp/runtime/src/main.cpp`), así que una flecha movía ambos cursores; además la
+plantilla traía `p2_device = "gamepad"` genérico, el mismo alias que P1. En exp-8mb y
+beta-0.1.3 la sección `[player2]` es distinta (arriba/abajo/izquierda/derecha = I/K/J/L,
+cross = N, circle = M, triangle = V, start = P); el payload v10 la había perdido.
+
+Arreglo: `[player2]` del payload con esos valores, `p2_device = "keyboard"` en
+`installer/settings.toml` (P1 sigue `gamepad`; el teclado también maneja P1 por la fusión de
+keybinds) y la misma corrección aplicada a la instalación viva de Downloads (con backups
+`*.bak-pre-p2fix`; surte efecto al reiniciar el juego). Publicado como beta 0.2.2:
+`BAG2-BETA_Installer_0.2.2.exe`, 1.010.888.939 bytes, SHA-256
+`E37C921680C784130339370C449AE8E5B16F350CF85DF072C5C2B33887D25628`. Verificado: instalación
+silenciosa y reinstalación del instalador (secciones P1/P2 distintas; se conservan
+settings/state/disc.cfg/keybinds). El arranque en juego no se re-ejecutó porque el owner
+tenía su sesión en curso; exe/dll/disco son idénticos a la beta 0.2.1 verificada y solo
+cambia la configuración de input: la confirmación P1/P2 separados queda en su siguiente
+sesión tras reiniciar.
