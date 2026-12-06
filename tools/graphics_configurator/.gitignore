@@ -1,0 +1,3 @@
+# Build outputs and vendored SDK stay out of git (rebuild with build.cmd / build.sh).
+build/
+third_party/webview2/

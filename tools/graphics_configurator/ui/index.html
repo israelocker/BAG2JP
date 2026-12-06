@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bust A Groove 2 · Configuración Gráfica</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bag2-frame">
+    <!-- LEFT YELLOW GROOVE RAIL -->
+    <aside class="side-rail side-rail-left" aria-hidden="true">
+      <div class="rail-track">
+        <span>BUST <em class="rail-a">A</em> GROOVE <em class="rail-2">2</em> ★ CONFIG ★ BUST <em class="rail-a">A</em> GROOVE <em class="rail-2">2</em> ★</span>
+      </div>
+    </aside>
+
+    <!-- CENTER POP-ART CANVAS -->
+    <div class="app-shell" id="app">
+      <!-- HEADER -->
+      <header class="top-bar">
+        <div class="brand">
+          <div class="bag2-wordmark" aria-label="Bust A Groove 2">
+            <span class="wm-ch" style="--i:0">B</span><span class="wm-ch" style="--i:1">U</span><span class="wm-ch" style="--i:2">S</span><span class="wm-ch" style="--i:3">T</span><span class="wm-sp"></span><span class="wm-ch wm-red" style="--i:4">A</span><span class="wm-sp"></span><span class="wm-ch" style="--i:5">G</span><span class="wm-ch" style="--i:6">R</span><span class="wm-ch" style="--i:7">O</span><span class="wm-ch" style="--i:8">O</span><span class="wm-ch" style="--i:9">V</span><span class="wm-ch" style="--i:10">E</span><span class="wm-sp"></span><span class="wm-ch wm-yel" style="--i:11">2</span>
+          </div>
+          <span class="config-pill">CONFIGURACIÓN GRÁFICA</span>
+        </div>
+
+        <div class="top-actions">
+          <div class="status-pill" id="headerPill">
+            <span class="pill-dot"></span>
+            <span id="headerPillText">Cargando…</span>
+          </div>
+          <button type="button" class="btn btn-sound" id="btnSoundToggle" aria-pressed="true" title="Silenciar sonido (M)">
+            <svg class="icon-sound-on" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M3 7.5h3.2L10.5 4v12l-4.3-3.5H3v-5zm10.2-.8a5 5 0 010 6.6l-1.1-1.1a3.4 3.4 0 000-4.4l1.1-1.1zm2.3-2.3a8.2 8.2 0 010 11.2l-1.1-1.1a6.6 6.6 0 000-9l1.1-1.1z"/>
+            </svg>
+            <svg class="icon-sound-off hidden" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M3 7.5h3.2L10.5 4v12l-4.3-3.5H3v-5zm10.1.4L15 9.8l1.9-1.9 1.1 1.1-1.9 1.9 1.9 1.9-1.1 1.1-1.9-1.9-1.9 1.9-1.1-1.1 1.9-1.9-1.9-1.9 1.1-1.1z"/>
+            </svg>
+            <span class="sound-label" id="soundLabel">ON</span>
+          </button>
+          <button type="button" class="btn btn-auto" id="btnAutodetect" title="Analizar hardware real y elegir el mejor perfil y motor">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor" aria-hidden="true">
+              <path d="M10 1.5l1.9 4.8 4.8 1.9-4.8 1.9L10 15l-1.9-4.9-4.8-1.9 4.8-1.9L10 1.5zm5.8 10.7l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9.9-2.3z"/>
+            </svg>
+            <span>Autodetectar equipo</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- MAIN CONTENT -->
+      <main class="main-content">
+        <!-- TELEMETRY BAR -->
+        <section class="telemetry-grid" aria-label="Hardware detectado">
+          <div class="tele-card tele-gpu">
+            <div class="tele-label"><span class="tele-chip">GPU</span></div>
+            <div class="tele-value" id="hwGpuName">—</div>
+            <div class="tele-sub" id="hwGpuSub">Detectando…</div>
+          </div>
+          <div class="tele-card tele-cpu">
+            <div class="tele-label"><span class="tele-chip">CPU</span></div>
+            <div class="tele-value" id="hwCpuValue">—</div>
+            <div class="tele-sub" id="hwCpuSub">Detectando…</div>
+          </div>
+          <div class="tele-card tele-ram">
+            <div class="tele-label"><span class="tele-chip">RAM</span></div>
+            <div class="tele-value" id="hwRamValue">—</div>
+            <div class="tele-sub" id="hwRamSub">Detectando…</div>
+          </div>
+          <div class="tele-card tele-disp">
+            <div class="tele-label"><span class="tele-chip">PANTALLA Y API</span></div>
+            <div class="tele-value" id="hwDispValue">—</div>
+            <div class="tele-sub" id="hwDispSub">Detectando…</div>
+          </div>
+        </section>
+
+        <!-- AUTODETECT EXPLANATION BANNER -->
+        <div class="auto-banner hidden" id="autoBanner" role="status">
+          <div class="auto-banner-body">
+            <span class="auto-banner-tag">★ AUTODETECCIÓN</span>
+            <span id="autoBannerText"></span>
+          </div>
+          <button type="button" class="banner-close" id="btnCloseBanner" aria-label="Cerrar aviso">×</button>
+        </div>
+
+        <!-- QUALITY PRESETS -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="section-title-pill">CALIDAD GRÁFICA</div>
+            <div class="custom-badge hidden" id="customBadge">Perfil actual: Personalizado</div>
+          </div>
+
+          <div class="presets-grid" id="presetsGrid" role="radiogroup" aria-label="Nivel de calidad gráfica">
+            <!-- Populated dynamically by app.js -->
+          </div>
+
+          <div class="detail-drawer">
+            <button type="button" class="detail-toggle" id="btnToggleDetail" aria-expanded="false">
+              <span class="detail-arrow" id="detailArrow">▸</span>
+              <span class="detail-title">Detalle técnico:</span>
+              <span class="detail-inline" id="detailInline">—</span>
+            </button>
+            <div class="detail-panel hidden" id="detailPanel">
+              <div class="detail-kv-grid" id="detailKvGrid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ENGINE + FRAME GEN ROW -->
+        <section class="two-col-grid">
+          <!-- GRAPHICS ENGINE -->
+          <div class="panel-card">
+            <div class="panel-header">
+              <div class="panel-title-tag panel-tag-blue">MOTOR GRÁFICO</div>
+              <span class="engine-api-badge" id="engineApiBadge">Vulkan / OpenGL</span>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Motor gráfico">
+              <button type="button" class="seg-btn" id="btnEngineVulkan" role="radio" aria-checked="false" data-engine="vulkan">
+                <span class="seg-name">Vulkan</span>
+                <span class="seg-tag hidden" id="tagVulkanRec">★ Recom.</span>
+              </button>
+              <button type="button" class="seg-btn" id="btnEngineOpengl" role="radio" aria-checked="false" data-engine="opengl">
+                <span class="seg-name">OpenGL</span>
+                <span class="seg-tag" id="tagOpenglRec">Compat.</span>
+              </button>
+            </div>
+            <p class="panel-desc" id="engineDesc">Selecciona el motor de renderizado para el juego.</p>
+            <div class="warning-box hidden" id="vulkanWarningBox"></div>
+          </div>
+
+          <!-- WINDOW FRAME GENERATION -->
+          <div class="panel-card">
+            <div class="panel-header">
+              <div class="panel-title-tag panel-tag-magenta">GENERACIÓN DE FOTOGRAMAS</div>
+              <span class="coming-soon-badge">PRÓXIMAMENTE · SE GUARDA</span>
+            </div>
+            <label class="switch-row" for="chkExternalFrameGen">
+              <div class="switch-text">
+                <span class="switch-title">Activar generación de fotogramas (ventana)</span>
+                <span class="switch-sub">Preparado para suavizado externo estilo Lossless Scaling. No activa reproyección interna.</span>
+              </div>
+              <div class="toggle-wrap">
+                <input type="checkbox" id="chkExternalFrameGen" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </div>
+            </label>
+            <div class="hz-hint hidden" id="monitorHzHint"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- STICKY FOOTER -->
+      <footer class="bottom-bar">
+        <div class="footer-left">
+          <button type="button" class="btn btn-ghost" id="btnReset" disabled>Restaurar</button>
+          <span class="dirty-status" id="dirtyStatus">Sin cambios pendientes</span>
+          <span class="key-hints" aria-hidden="true">[←/→] Calidad · [Enter] Guardar · [Esc] Salir</span>
+        </div>
+        <div class="footer-right">
+          <button type="button" class="btn btn-secondary" id="btnSave">Guardar</button>
+          <button type="button" class="btn btn-primary" id="btnSaveAndPlay">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+              <path d="M4 2.5L13.5 8L4 13.5V2.5Z"/>
+            </svg>
+            <span>GUARDAR Y JUGAR</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- RIGHT YELLOW GROOVE RAIL -->
+    <aside class="side-rail side-rail-right" aria-hidden="true">
+      <div class="rail-track rail-track-rev">
+        <span>BUST <em class="rail-a">A</em> GROOVE <em class="rail-2">2</em> ★ CONFIG ★ BUST <em class="rail-a">A</em> GROOVE <em class="rail-2">2</em> ★</span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- UNSAVED CHANGES MODAL -->
+  <div class="modal-backdrop hidden" id="unsavedModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h2 id="modalTitle">Tienes cambios sin guardar</h2>
+      <p>¿Quieres guardar tu configuración gráfica antes de salir?</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="btnModalCancel">Cancelar</button>
+        <button type="button" class="btn btn-secondary" id="btnModalDiscard">Salir sin guardar</button>
+        <button type="button" class="btn btn-primary" id="btnModalSaveExit">Guardar y salir</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
