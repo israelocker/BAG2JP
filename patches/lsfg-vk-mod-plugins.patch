@@ -1,0 +1,61 @@
+diff --git a/runtime/include/mod_plugins.h b/runtime/include/mod_plugins.h
+index 19a27ada..88cfd197 100644
+--- a/runtime/include/mod_plugins.h
++++ b/runtime/include/mod_plugins.h
+@@ -3,6 +3,7 @@
+ #include <stdint.h>
+ 
+ #include "func_override.h" /* FO_CREDIT_SELF for the credit argument below */
++#include "hd_texture_override.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -426,6 +427,16 @@ uint32_t psx_mod_display_width(void);
+ /* Height companion to psx_mod_display_width(); same conventions. */
+ uint32_t psx_mod_display_height(void);
+ 
++/* Read-only presentation query, on the emulation thread. Returns the reduced
++ * physical width/height ratio of a pixel in the raw display coordinate space,
++ * including projection-and-stretch or native-wide presentation. Does not apply
++ * the GTE squash to custom packets. Returns 0 (and clears outputs) for missing
++ * display geometry, 24-bit video or local-viewport configuration; skip then.
++ * The current frame classifier may still change before presentation: callers
++ * must validate transitions in-game. Not a host-window size/settings query. */
++#define PSX_MOD_DISPLAY_PIXEL_ASPECT 1
++int psx_mod_display_pixel_aspect(uint32_t *numerator, uint32_t *denominator);
++
+ /* Opt-in presentation hold for a game that retains its previous framebuffer
+  * while loading. The pure, cheap emulation-thread predicate returns HOLD
+  * only while that SAME scene remains displayed; no GPU/API recursion allowed.
+@@ -537,6 +548,10 @@ int psx_mod_set_hd_texture_pack(const char* resource_id,
+                                 int replacements_enabled, int dump_enabled);
+ /* Emulation-thread controls for an already configured pack. */
+ int psx_mod_set_hd_texture_dump(int enabled);
++/* Trusted title presentation controls; emulation-thread only. Does not modify
++ * guest pixels or normal match caches. Replace all rules atomically; NULL/0
++ * clears. Unrelated sources/locations and unavailable targets remain native. */
++int psx_mod_set_hd_texture_overrides(const HdTextureOverride* rules, size_t count);
+ int psx_mod_reload_hd_texture_pack(void);
+ /* Read-only canonical media verified by the engine for this plugin's owning
+  * package/feature. The pointer lives until the committed plan is replaced or
+@@ -625,6 +640,20 @@ int psx_mod_set_native_vblank_rate(uint32_t frames_per_second);
+  * A value of zero follows the measured host-display refresh rate.
+  */
+ int psx_mod_set_frame_interpolation(uint32_t frames_per_second);
++
++/*
++ * External frame generation (the Vulkan lsfg-vk engine): how many presents the
++ * presenter emits per completed guest frame. 0 disables generation and returns
++ * the stock 60 Hz presentation; 2 doubles it (~120 Hz at the NTSC cadence);
++ * 3 triples it (~180 Hz, capped by a 144 Hz panel's FIFO swap chain). Guest
++ * VBlank, game logic, timers and audio keep their stock cadence either way.
++ * Main/emulation thread; the multiplier applies from the next generated frame,
++ * enabling may create the engine on the spot. The caller persists the choice.
++ * Returns 1 when the request was accepted (with 0, always), 0 when rejected:
++ * invalid multiplier, or enabling on a device without VK_KHR_synchronization2.
++ */
++int psx_mod_set_external_frame_gen(int multiplier);
++
+ /*
+  * Choose how the OpenGL presenter combines completed frames. Linear is a
+  * full-frame crossfade. Motion-adaptive retains temporal blending for

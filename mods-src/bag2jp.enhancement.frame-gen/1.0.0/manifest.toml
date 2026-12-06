@@ -1,0 +1,43 @@
+format_version = 5
+id = "bag2jp.enhancement.frame-gen"
+version = "1.0.0"
+name = "Frame generation"
+author = "BAG2JP"
+description = "Interpolates between game frames with the Vulkan lsfg-vk engine so the picture runs at 120 or 144 Hz while the game keeps its stock 59.94 Hz timing."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLPM-86219"
+
+[[feature]]
+id = "frame-gen"
+name = "Frame generation"
+description = "Host-only presentation: the game logic, timers and audio stay at the stock cadence, only the presented images are interpolated. Needs the Vulkan renderer and a 120 Hz or faster display. Choose how many presents per game frame; the panel refresh caps the result (x3 reaches a 144 Hz panel's limit)."
+group = "Video"
+default_enabled = true
+
+[[plugin]]
+feature = "frame-gen"
+id = "bag2jp.frame-gen"
+
+[[option]]
+feature = "frame-gen"
+id = "multiplier"
+label = "Presents per game frame"
+description = "Off returns the stock 59.94 Hz presentation. 120 fps doubles it. 144 fps triples it, which a 144 Hz panel caps. Takes effect immediately in game."
+group = "Video"
+type = "choice"
+default = "144"
+
+[[option.choice]]
+value = "off"
+label = "Off"
+
+[[option.choice]]
+value = "120"
+label = "120 fps (x2)"
+
+[[option.choice]]
+value = "144"
+label = "144 fps (x3)"
