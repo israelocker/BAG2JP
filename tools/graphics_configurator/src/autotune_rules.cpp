@@ -116,7 +116,7 @@ AutotuneRecommendation evaluate_autotune(const HardwareSnapshot& hw) {
     // 3. High refresh rate monitor hint
     if (hw.monitor_refresh_hz >= 100) {
         rec.monitor_hz_hint = "Tu monitor es de " + std::to_string(hw.monitor_refresh_hz) +
-            " Hz (el juego corre a 60 FPS nativos; cuando se active la generación de fotogramas podrás aprovechar esos " +
+            " Hz (el juego corre a 60 FPS nativos; con FRAME GEN activado puedes aprovechar esos " +
             std::to_string(hw.monitor_refresh_hz) + " Hz).";
     }
 
