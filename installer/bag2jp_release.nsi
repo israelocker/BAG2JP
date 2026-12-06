@@ -8,7 +8,7 @@ RequestExecutionLevel user
 !define APPNAME   "Bust A Groove 2"
 !define APPKEY    "BAG2JP"
 !ifndef VERSION
-  !define VERSION "0.2.0"
+  !define VERSION "0.2.1"
 !endif
 !ifndef PAYLOAD
   !error "pass -DPAYLOAD=<folder with the release files>"
@@ -76,7 +76,7 @@ Function FolderPage
   ${NSD_CreateBrowseButton} 77% 29u 23% 15u "Examinar..."
   Pop $0
   ${NSD_OnClick} $0 FolderBrowse
-  ${NSD_CreateLabel} 0 52u 100% 12u "Espacio necesario: unos 1.3 GB."
+  ${NSD_CreateLabel} 0 52u 100% 12u "Espacio necesario: unos 1.9 GB (incluye el disco del juego)."
   Pop $0
   ${NSD_CreateCheckbox} 0 76u 100% 12u "Crear un acceso directo en el escritorio"
   Pop $ChkDesktop
