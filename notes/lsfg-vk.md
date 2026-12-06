@@ -211,6 +211,15 @@ menú arranca sin errores (`bag2jp_mods_menu.log`).
 rendimiento no expone el servidor de debug para inyectar pad); se ve al abrirlo el owner.
 `lsfg-vk-main-cpp.patch` regenerado y nuevo `lsfg-vk-mod-plugins.patch`.
 
+**Coste medido en baile real (2026-12-06, A/B/A 150 s, 4K + PGXP + HD, Vulkan, autoplay,**
+`_work/lsfg-fg-bench/fg_aba_results.json`): control `off` **36,93 %** y **36,32 %** de un núcleo
+(media 36,63; hilo 1 25,8/26,4, GPU 3D 7,24/6,62, RAM 932/1014 MB); con `144` **42,47 %**
+(hilo 1 27,72, hilo 2 11,08, GPU 3D 9,18, RAM 926 MB) y `lsfg_rate presents_per_s=141,3`
+(`generated_per_s=81,3`). Sobrecoste del generador: **+5,8 a +6,2 puntos de CPU de un núcleo**
+(+16-17 %), **+2,3 puntos de GPU 3D**, RAM sin cambio. Medición de la intro para comparar
+(no vinculante): `off` 2,1 % GPU / `144` 8,8 % GPU y +10 W. La subida es del mismo orden en
+ambas escenas; el motor no escala con la carga gráfica.
+
 ### Pendiente
 Validación visual del owner en `BAG2JP-exp-8mb` (artefactos de interpolación y fluidez a
 144 Hz son juicio humano), pulsar PLAY desde el lanzador y la cold review de lo que cambie
