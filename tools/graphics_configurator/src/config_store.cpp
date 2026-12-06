@@ -30,6 +30,13 @@ std::string to_lower(std::string s) {
     return s;
 }
 
+// FRAME GEN choice: off | 60 | 120 | 144 (anything unknown falls back to the mod default).
+std::string normalize_frame_gen_multiplier(const std::string& raw) {
+    const std::string v = to_lower(trim(raw));
+    if (v == "off" || v == "60" || v == "120" || v == "144") return v;
+    return "144";
+}
+
 std::string strip_inline_comment(const std::string& s) {
     bool in_quotes = false;
     for (size_t i = 0; i < s.size(); ++i) {
@@ -478,6 +485,12 @@ bool load_config(const std::filesystem::path& game_dir, ConfigState& out, std::s
         } else {
             out.expanded_ram_enabled = false;
         }
+        if (const auto* f = find_feature(doc, "bag2jp.enhancement.frame-gen", "frame-gen")) {
+            auto it = f->values.find("multiplier");
+            if (it != f->values.end()) {
+                out.frame_gen_multiplier = normalize_frame_gen_multiplier(it->second);
+            }
+        }
     }
 
     out.effective_preset = detect_matching_preset(out.mods);
@@ -568,6 +581,20 @@ bool save_config(
         // CRITICAL INVARIANT (owner 2026-12-01): NEVER disable or omit expanded-ram!
         auto& ram = upsert_feature(doc, "bag2jp.experimental.expanded-ram", "expanded-ram");
         ram.enabled = true;
+
+        // FRAME GEN choice (owner 2026-12-06): persist the MODS-menu option so the
+        // HUD and the in-game row share one value. Only when the package is known
+        // to this install (state.toml entry or installed mod directory).
+        bool has_frame_gen = std::filesystem::exists(
+            game_dir / "mods" / "installed" / "bag2jp.enhancement.frame-gen");
+        for (const auto& pkg : doc.packages) {
+            if (pkg.id == "bag2jp.enhancement.frame-gen") has_frame_gen = true;
+        }
+        if (has_frame_gen) {
+            auto& fg = upsert_feature(doc, "bag2jp.enhancement.frame-gen", "frame-gen");
+            fg.enabled = true;
+            fg.values["multiplier"] = normalize_frame_gen_multiplier(state.frame_gen_multiplier);
+        }
 
         std::string serialized = serialize_mod_state(doc);
         // Double-check invariant before writing

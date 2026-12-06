@@ -133,18 +133,23 @@
           <div class="panel-card">
             <div class="panel-header">
               <div class="panel-title-tag panel-tag-magenta">GENERACIÓN DE FOTOGRAMAS</div>
-              <span class="coming-soon-badge">PRÓXIMAMENTE · SE GUARDA</span>
+              <span class="engine-api-badge">LSFG-VK</span>
             </div>
-            <label class="switch-row" for="chkExternalFrameGen">
-              <div class="switch-text">
-                <span class="switch-title">Activar generación de fotogramas (ventana)</span>
-                <span class="switch-sub">Preparado para suavizado externo estilo Lossless Scaling. No activa reproyección interna.</span>
-              </div>
-              <div class="toggle-wrap">
-                <input type="checkbox" id="chkExternalFrameGen" class="toggle-input">
-                <span class="toggle-slider"></span>
-              </div>
-            </label>
+            <div class="segmented segmented-fg" role="radiogroup" aria-label="Generación de fotogramas">
+              <button type="button" class="seg-btn" data-fg="off" role="radio" aria-checked="false">
+                <span class="seg-name">OFF</span>
+              </button>
+              <button type="button" class="seg-btn" data-fg="60" role="radio" aria-checked="false">
+                <span class="seg-name">60</span>
+              </button>
+              <button type="button" class="seg-btn" data-fg="120" role="radio" aria-checked="false">
+                <span class="seg-name">120</span>
+              </button>
+              <button type="button" class="seg-btn" data-fg="144" role="radio" aria-checked="false">
+                <span class="seg-name">144</span>
+              </button>
+            </div>
+            <p class="panel-desc" id="frameGenDesc">Triplica: tres imágenes por fotograma (un panel de 144 Hz lo recorta).</p>
             <div class="hz-hint hidden" id="monitorHzHint"></div>
           </div>
         </section>

@@ -3,6 +3,13 @@
 
   const PRESET_ORDER = ['minimum', 'low', 'medium', 'high', 'ultra'];
 
+  const FRAME_GEN_DESC = {
+    off: 'Sin generación: deja el ritmo configurado por el lanzador.',
+    '60': '60 FPS estables sincronizados a la pantalla, sin interpolar.',
+    '120': 'Duplica: dos imágenes por fotograma del juego.',
+    '144': 'Triplica: tres imágenes por fotograma (un panel de 144 Hz lo recorta).'
+  };
+
   const state = {
     catalog: [],
     hardware: null,
@@ -12,6 +19,7 @@
       preset: 'ultra',
       renderer: 'vulkan',
       external_frame_gen: false,
+      frame_gen_multiplier: '144',
       mods: null,
       render_thread: true
     },
@@ -47,7 +55,8 @@
     tagOpenglRec: document.getElementById('tagOpenglRec'),
     engineDesc: document.getElementById('engineDesc'),
     vulkanWarningBox: document.getElementById('vulkanWarningBox'),
-    chkExternalFrameGen: document.getElementById('chkExternalFrameGen'),
+    fgButtons: Array.from(document.querySelectorAll('[data-fg]')),
+    frameGenDesc: document.getElementById('frameGenDesc'),
     monitorHzHint: document.getElementById('monitorHzHint'),
     btnReset: document.getElementById('btnReset'),
     dirtyStatus: document.getElementById('dirtyStatus'),
@@ -288,7 +297,7 @@
     if (!state.initial) return false;
     return state.current.preset !== state.initial.preset ||
            state.current.renderer !== state.initial.renderer ||
-           state.current.external_frame_gen !== state.initial.external_frame_gen;
+           state.current.frame_gen_multiplier !== state.initial.frame_gen_multiplier;
   }
 
   function findPresetSpec(key) {
@@ -445,7 +454,15 @@
       el.vulkanWarningBox.classList.add('hidden');
     }
 
-    el.chkExternalFrameGen.checked = !!state.current.external_frame_gen;
+    const fgMult = state.current.frame_gen_multiplier || '144';
+    for (const btn of el.fgButtons) {
+      const on = btn.dataset.fg === fgMult;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    if (el.frameGenDesc) {
+      el.frameGenDesc.textContent = FRAME_GEN_DESC[fgMult] || FRAME_GEN_DESC['144'];
+    }
 
     const hzHint = state.recommendation && state.recommendation.monitor_hz_hint;
     if (hzHint) {
@@ -500,7 +517,8 @@
       action: andPlay ? 'save_and_play' : 'save',
       preset: state.current.preset,
       renderer: state.current.renderer,
-      external_frame_gen: !!state.current.external_frame_gen
+      external_frame_gen: state.current.frame_gen_multiplier !== 'off',
+      frame_gen_multiplier: state.current.frame_gen_multiplier
     };
     if (andPlay && audio.enabled && audio.ready) {
       stopBgm(0.20);
@@ -532,16 +550,21 @@
   el.btnEngineVulkan.addEventListener('click', () => selectEngine('vulkan'));
   el.btnEngineOpengl.addEventListener('click', () => selectEngine('opengl'));
 
-  el.chkExternalFrameGen.addEventListener('change', () => {
-    state.current.external_frame_gen = el.chkExternalFrameGen.checked;
-    renderStatus();
-  });
+  for (const btn of el.fgButtons) {
+    btn.addEventListener('click', () => {
+      state.current.frame_gen_multiplier = btn.dataset.fg;
+      state.current.external_frame_gen = btn.dataset.fg !== 'off';
+      renderEngineAndFrameGen();
+      renderStatus();
+    });
+  }
 
   el.btnReset.addEventListener('click', () => {
     if (!state.initial) return;
     state.current.preset = state.initial.preset;
     state.current.renderer = state.initial.renderer;
-    state.current.external_frame_gen = state.initial.external_frame_gen;
+    state.current.frame_gen_multiplier = state.initial.frame_gen_multiplier;
+    state.current.external_frame_gen = state.initial.frame_gen_multiplier !== 'off';
     renderAll();
     showToast('Cambios restaurados');
   });
@@ -562,7 +585,8 @@
       action: 'save_and_close',
       preset: state.current.preset,
       renderer: state.current.renderer,
-      external_frame_gen: !!state.current.external_frame_gen
+      external_frame_gen: state.current.frame_gen_multiplier !== 'off',
+      frame_gen_multiplier: state.current.frame_gen_multiplier
     });
   });
 
@@ -599,17 +623,19 @@
         state.recommendation = msg.auto_recommendation || null;
         state.gameExeFound = msg.game_exe_found !== false;
         const cfg = msg.config_state || {};
+        const fgMult = cfg.frame_gen_multiplier || (cfg.external_frame_gen ? '144' : 'off');
         state.current = {
           preset: cfg.effective_preset || 'ultra',
           renderer: cfg.renderer || 'opengl',
-          external_frame_gen: !!cfg.external_frame_gen,
+          external_frame_gen: fgMult !== 'off',
+          frame_gen_multiplier: fgMult,
           mods: cfg.mods || null,
           render_thread: cfg.render_thread !== false
         };
         state.initial = {
           preset: state.current.preset,
           renderer: state.current.renderer,
-          external_frame_gen: state.current.external_frame_gen
+          frame_gen_multiplier: state.current.frame_gen_multiplier
         };
         state.busy = false;
         renderAll();
@@ -631,7 +657,7 @@
           state.initial = {
             preset: state.current.preset,
             renderer: state.current.renderer,
-            external_frame_gen: state.current.external_frame_gen
+            frame_gen_multiplier: state.current.frame_gen_multiplier
           };
           renderStatus();
           showToast('Configuración guardada correctamente');
