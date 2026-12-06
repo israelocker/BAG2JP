@@ -79,7 +79,7 @@ static MmItem s_items[] = {
     {"VS SCREEN",       REG, "vs_screen",       JPI, 1, 0},
     {"HD INTRO",        "bag2jp.enhancement.hd-intro", "hd-intro", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 1, 0},
     {"HD FONT",         "psx.enhancement.hd-textures", "hd-textures", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 0, 0},
-    {"FRAME GEN",       "bag2jp.enhancement.frame-gen", "frame-gen", "multiplier", 3, {"off", "120", "144"}, {"OFF", "120 FPS", "144 FPS"}, 2, 1},
+    {"FRAME GEN",       "bag2jp.enhancement.frame-gen", "frame-gen", "multiplier", 4, {"off", "60", "120", "144"}, {"OFF", "60 FPS", "120 FPS", "144 FPS"}, 3, 1},
     {"AUTOPLAY",        "bag2jp.feature.autoplay", "autoplay", "active", 2, {"false", "true"}, {"OFF", "ON"}, 1, 1},
     {"KEYBOARD",        "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 2},
 };

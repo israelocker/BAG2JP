@@ -1,5 +1,5 @@
 diff --git a/runtime/include/mod_plugins.h b/runtime/include/mod_plugins.h
-index 19a27ada..88cfd197 100644
+index 19a27ada..8679eca5 100644
 --- a/runtime/include/mod_plugins.h
 +++ b/runtime/include/mod_plugins.h
 @@ -3,6 +3,7 @@
@@ -38,21 +38,23 @@ index 19a27ada..88cfd197 100644
  int psx_mod_reload_hd_texture_pack(void);
  /* Read-only canonical media verified by the engine for this plugin's owning
   * package/feature. The pointer lives until the committed plan is replaced or
-@@ -625,6 +640,20 @@ int psx_mod_set_native_vblank_rate(uint32_t frames_per_second);
+@@ -625,6 +640,22 @@ int psx_mod_set_native_vblank_rate(uint32_t frames_per_second);
   * A value of zero follows the measured host-display refresh rate.
   */
  int psx_mod_set_frame_interpolation(uint32_t frames_per_second);
 +
 +/*
 + * External frame generation (the Vulkan lsfg-vk engine): how many presents the
-+ * presenter emits per completed guest frame. 0 disables generation and returns
-+ * the stock 60 Hz presentation; 2 doubles it (~120 Hz at the NTSC cadence);
-+ * 3 triples it (~180 Hz, capped by a 144 Hz panel's FIFO swap chain). Guest
-+ * VBlank, game logic, timers and audio keep their stock cadence either way.
-+ * Main/emulation thread; the multiplier applies from the next generated frame,
-+ * enabling may create the engine on the spot. The caller persists the choice.
-+ * Returns 1 when the request was accepted (with 0, always), 0 when rejected:
-+ * invalid multiplier, or enabling on a device without VK_KHR_synchronization2.
++ * presenter emits per completed guest frame. 0 disables generation and keeps
++ * the configured pacing; 1 disables generation and syncs the stock cadence to
++ * the display (stable, tear-free ~60 Hz); 2 doubles it (~120 Hz at the NTSC
++ * cadence); 3 triples it (~180 Hz, capped by a 144 Hz panel's FIFO swap chain).
++ * Guest VBlank, game logic, timers and audio keep their stock cadence either
++ * way. Main/emulation thread; the multiplier applies from the next generated
++ * frame, enabling may create the engine on the spot. The caller persists the
++ * choice. Returns 1 when the request was accepted (with 0, always), 0 when
++ * rejected: invalid multiplier, or enabling on a device without
++ * VK_KHR_synchronization2.
 + */
 +int psx_mod_set_external_frame_gen(int multiplier);
 +

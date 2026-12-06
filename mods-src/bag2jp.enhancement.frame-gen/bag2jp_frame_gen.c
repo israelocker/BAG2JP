@@ -19,6 +19,7 @@
 
 static int fg_multiplier(const char* value) {
     if (!value) return 0;
+    if (strcmp(value, "60") == 0) return 1;
     if (strcmp(value, "120") == 0) return 2;
     if (strcmp(value, "144") == 0) return 3;
     return 0;                                    /* "off" */

@@ -25,7 +25,7 @@ id = "bag2jp.frame-gen"
 feature = "frame-gen"
 id = "multiplier"
 label = "Presents per game frame"
-description = "Off returns the stock 59.94 Hz presentation. 120 fps doubles it. 144 fps triples it, which a 144 Hz panel caps. Takes effect immediately in game."
+description = "Off keeps the launcher's own pacing. 60 fps drops frame generation and syncs the stock cadence to the display (stable, tear-free). 120 fps doubles it, 144 fps triples it (a 144 Hz panel caps it). Takes effect immediately in game."
 group = "Video"
 type = "choice"
 default = "144"
@@ -33,6 +33,10 @@ default = "144"
 [[option.choice]]
 value = "off"
 label = "Off"
+
+[[option.choice]]
+value = "60"
+label = "60 fps (stable, no interpolation)"
 
 [[option.choice]]
 value = "120"

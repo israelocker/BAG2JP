@@ -191,17 +191,22 @@ patches contienen también esos cambios (igual que los anteriores).
 ### Opción en el menú MODS (2026-12-06)
 Fila nueva `FRAME GEN` en el menú MODS en juego (paquete
 `bag2jp.enhancement.frame-gen`, feature `frame-gen`, opción `multiplier`, valores
-`off` / `120` / `144`, por defecto `144`). Es host-only y se aplica en caliente:
+`off` / `60` / `120` / `144`, por defecto `144`). Es host-only y se aplica en caliente:
 `psx_mod_set_external_frame_gen(multiplier)` (nueva API en `mod_plugins.h`, implementada en
-`main.cpp`) fija el multiplicador de lsfg-vk y activa/desactiva el motor. `off` deja la
-presentación a 59,94 Hz; `120` = x2; `144` = x3, que un panel de 144 Hz recorta por FIFO.
+`main.cpp`) fija el multiplicador de lsfg-vk y activa/desactiva el motor. `off` deja que mande
+el ritmo configurado por el lanzador; `60` mantiene el motor activo con multiplicador 1 (0
+frames generados) porque es la única ruta que presenta por un swapchain FIFO: 60 estables y sin
+desgarro; `120` = x2; `144` = x3, que un panel de 144 Hz recorta por FIFO.
 El plugin (`mods-src/bag2jp.enhancement.frame-gen/bag2jp_frame_gen.c`) aplica el valor guardado
 en la activación y registra `psx_mod_register_option_changed_plugin` para el cambio en vivo;
 la elección se persiste en `mods/state.toml`.
 
 Evidencia (prueba de 60 s, `exp-8mb`): `mod selected external frame generation x3`,
-`engine ready ... (shared device)` y `lsfg_rate presents_per_s=141.7`. El paquete entra en el
-plan de mods y el menú arranca sin errores (`bag2jp_mods_menu.log`).
+`engine ready ... (shared device)` y `lsfg_rate presents_per_s=141.7`. Con la opción `60`
+(probada fijando `multiplier = "60"` en `state.toml`): `mod selected stable 60 FPS synced to the
+display (no interpolation)`, `swapchain present mode=FIFO ... fg=1` y
+`lsfg_rate presents_per_s=59.9 generated_per_s=0.0`. El paquete entra en el plan de mods y el
+menú arranca sin errores (`bag2jp_mods_menu.log`).
 **No verificado:** navegación real del menú y el cambio en vivo desde la fila (el build de
 rendimiento no expone el servidor de debug para inyectar pad); se ve al abrirlo el owner.
 `lsfg-vk-main-cpp.patch` regenerado y nuevo `lsfg-vk-mod-plugins.patch`.
