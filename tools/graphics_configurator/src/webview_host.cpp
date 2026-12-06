@@ -432,6 +432,7 @@ struct WebViewHost::Impl {
                 << "\"effective_preset\":" << json_str(preset_to_key(config_state.effective_preset)) << ","
                 << "\"renderer\":" << json_str(config_state.renderer) << ","
                 << "\"external_frame_gen\":" << json_bool(config_state.external_frame_gen) << ","
+      << "\"frame_gen_multiplier\":" << json_str(config_state.frame_gen_multiplier) << ","
                 << "\"render_thread\":" << json_bool(config_state.render_thread) << ","
                 << "\"mods\":" << serialize_mods_json(config_state.mods)
                 << "}"
@@ -451,6 +452,7 @@ struct WebViewHost::Impl {
             config_state.effective_preset = preset_from_key(extract_json_string(json, "preset"));
             config_state.renderer = extract_json_string(json, "renderer");
             config_state.external_frame_gen = extract_json_bool(json, "external_frame_gen", false);
+    config_state.frame_gen_multiplier = extract_json_string(json, "frame_gen_multiplier");
 
             std::vector<std::string> saved_files;
             std::string err;

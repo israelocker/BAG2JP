@@ -235,6 +235,27 @@ void test_config_roundtrip_real_files() {
         CHECK(reloaded.expanded_ram_enabled, "reloaded expanded_ram_enabled is true");
     }
 
+    // FRAME GEN multiplier round-trip (owner 2026-12-06)
+    {
+        std::filesystem::create_directories(
+            tmp_dir / "mods" / "installed" / "bag2jp.enhancement.frame-gen", ec);
+        ConfigState st{};
+        std::string err;
+        CHECK(load_config(tmp_dir, st, err), "load before frame-gen save");
+        st.frame_gen_multiplier = "120";
+        std::vector<std::string> saved;
+        CHECK(save_config(tmp_dir, st, 1920, 12, saved, err), "save frame-gen 120");
+        std::string state_bytes = read_raw_bytes(tmp_dir / "mods" / "state.toml");
+        CHECK(state_bytes.find("package_id = \"bag2jp.enhancement.frame-gen\"") != std::string::npos &&
+              state_bytes.find("multiplier = \"120\"") != std::string::npos,
+            "frame-gen multiplier 120 persisted in state.toml");
+        CHECK(state_bytes.find("id = \"expanded-ram\"\nenabled = true\n") != std::string::npos,
+            "8 MB RAM still enabled after frame-gen save");
+        ConfigState reloaded{};
+        CHECK(load_config(tmp_dir, reloaded, err), "reload frame-gen");
+        CHECK(reloaded.frame_gen_multiplier == "120", "frame-gen multiplier reloads as 120");
+    }
+
     // Verify Custom detection after manual edit of a mod
     {
         std::string state_bytes = read_raw_bytes(tmp_dir / "mods" / "state.toml");
