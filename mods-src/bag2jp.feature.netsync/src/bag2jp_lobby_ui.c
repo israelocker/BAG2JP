@@ -18,11 +18,13 @@ extern void bag2jp_netsync_apply_lobby_match(const char* room_code);
 extern void bag2jp_netsync_disconnect_lobby(void);
 extern void gl_renderer_draw_host_movie(const void* argb, int w, int h, int upload, int fb_w, int fb_h);
 extern void bag2jp_hud_add(void (*cb)(int, int, void*), void* ctx);
+extern uint32_t psx_mod_read_word(uint32_t addr);
 
 typedef enum {
     UI_CLOSED = 0,
     UI_LOBBY = 1,
-    UI_ROOM = 2
+    UI_ROOM = 2,
+    UI_PROFILE = 3
 } LobbyUiMode;
 
 typedef struct {
@@ -54,7 +56,13 @@ static int s_editing_name = 0;
 static char s_chat_input[128] = {0};
 static int s_chat_len = 0;
 static char s_player_name[32] = "Player";
-static int s_player_avatar = 0;
+static int s_player_avatar = 0;          /* small profile picture (0..11) */
+static int s_avatar_char = 0;            /* 3D big-head avatar character (0..9) */
+static int s_avatar_pose = 0;            /* 3D big-head avatar pose loop (0..3) */
+static int s_prof_row = 0;               /* UI_PROFILE cursor (0 name, 1 pic, 2 avatar, 3 pose) */
+#define BAG2_CLIP_CHARS 10
+#define BAG2_CLIP_POSES 4
+static const char* const s_pose_names[BAG2_CLIP_POSES] = { "IDLE", "GROOVE", "DANCE", "SPECIAL" };
 static char s_server_host[64] = "127.0.0.1";
 static uint16_t s_server_port = 47400;
 static uint8_t s_prev_keys[256] = {0};
@@ -129,7 +137,7 @@ static int lobby_input_sink(const void* ev_ptr, void* ctx) {
             case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
             case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: vk = (s_mode == UI_LOBBY) ? 'P' : VK_F4; break;
             case SDL_GAMEPAD_BUTTON_START:          vk = (s_mode == UI_ROOM && bag2jp_lobby_state()->is_host) ? VK_F6 : VK_F5; break;
-            case SDL_GAMEPAD_BUTTON_BACK:           vk = (s_mode == UI_ROOM && bag2jp_lobby_state()->is_host) ? VK_F7 : 0; break;
+            case SDL_GAMEPAD_BUTTON_BACK:           vk = (s_mode == UI_LOBBY) ? VK_F2 : (s_mode == UI_ROOM && bag2jp_lobby_state()->is_host) ? VK_F7 : 0; break;
             default: break;
         }
         if (vk > 0 && vk < 256) s_sink_vk[vk] = 1;
@@ -231,6 +239,12 @@ static void profile_load(void) {
         } else if (strncmp(line, "avatar=", 7) == 0) {
             int av = atoi(line + 7);
             if (av >= 0 && av < BAG2_AVATAR_COUNT) s_player_avatar = av;
+        } else if (strncmp(line, "avatar_char=", 12) == 0) {
+            int ac = atoi(line + 12);
+            if (ac >= 0 && ac < BAG2_CLIP_CHARS) s_avatar_char = ac;
+        } else if (strncmp(line, "avatar_pose=", 12) == 0) {
+            int ap = atoi(line + 12);
+            if (ap >= 0 && ap < BAG2_CLIP_POSES) s_avatar_pose = ap;
         }
     }
     fclose(f);
@@ -239,7 +253,8 @@ static void profile_load(void) {
 static void profile_save(void) {
     FILE* f = fopen(PROFILE_FILE, "w");
     if (!f) return;
-    fprintf(f, "name=%s\navatar=%d\n", s_player_name, s_player_avatar);
+    fprintf(f, "name=%s\navatar=%d\navatar_char=%d\navatar_pose=%d\n",
+            s_player_name, s_player_avatar, s_avatar_char, s_avatar_pose);
     fclose(f);
 }
 
@@ -425,6 +440,10 @@ void bag2jp_lobby_ui_tick(void) {
         if (s_editing_name) {
             s_editing_name = 0;
             play_ui_sfx("sfx_cancel.wav");
+        } else if (s_mode == UI_PROFILE) {
+            profile_save();
+            play_ui_sfx("sfx_cancel.wav");
+            s_mode = UI_LOBBY;
         } else if (s_mode == UI_ROOM) {
             bag2jp_lobby_leave_room();
             play_ui_sfx("sfx_cancel.wav");
@@ -448,6 +467,11 @@ void bag2jp_lobby_ui_tick(void) {
             }
             return;
         }
+        if (key_pressed(VK_F2)) {
+            s_mode = UI_PROFILE; s_prof_row = 0; s_editing_name = 0;
+            play_ui_sfx("sfx_confirm.wav");
+            return;
+        }
         if (key_pressed('P') || (pad & 0x0300)) cycle_avatar();
         if (key_pressed('N')) { s_editing_name = 1; play_ui_sfx("sfx_cursor.wav"); }
         if (key_pressed('R')) { bag2jp_lobby_list_rooms(); play_ui_sfx("sfx_cursor.wav"); }
@@ -464,6 +488,38 @@ void bag2jp_lobby_ui_tick(void) {
         }
         if ((key_pressed(VK_RETURN) || (pad & 0x1000)) && st->room_count > 0 && s_selected_room < st->room_count) {
             bag2jp_lobby_join_room(st->rooms[s_selected_room].room_id, s_player_name, s_player_avatar, 0);
+        }
+    } else if (s_mode == UI_PROFILE) {
+        if (s_editing_name) {
+            int nlen = (int)strlen(s_player_name);
+            poll_text_input(s_player_name, &nlen, 20);
+            if (key_pressed(VK_RETURN) || key_pressed(VK_ESCAPE)) {
+                if (s_player_name[0] == '\0') snprintf(s_player_name, sizeof(s_player_name), "Player");
+                profile_save();
+                play_ui_sfx("sfx_confirm.wav");
+                s_editing_name = 0;
+            }
+            return;
+        }
+        if (key_pressed(VK_ESCAPE) || key_pressed(VK_F2)) {
+            profile_save();
+            play_ui_sfx("sfx_cancel.wav");
+            s_mode = UI_LOBBY;
+            return;
+        }
+        if (key_pressed(VK_UP)) { s_prof_row = (s_prof_row + 3) % 4; play_ui_sfx("sfx_cursor.wav"); }
+        if (key_pressed(VK_DOWN)) { s_prof_row = (s_prof_row + 1) % 4; play_ui_sfx("sfx_cursor.wav"); }
+        int lr = key_pressed(VK_LEFT) ? -1 : key_pressed(VK_RIGHT) ? 1 : 0;
+        if (lr) {
+            if (s_prof_row == 1) s_player_avatar = (s_player_avatar + BAG2_AVATAR_COUNT + lr) % BAG2_AVATAR_COUNT;
+            else if (s_prof_row == 2) s_avatar_char = (s_avatar_char + BAG2_CLIP_CHARS + lr) % BAG2_CLIP_CHARS;
+            else if (s_prof_row == 3) s_avatar_pose = (s_avatar_pose + BAG2_CLIP_POSES + lr) % BAG2_CLIP_POSES;
+            profile_save();
+            play_ui_sfx("sfx_cursor.wav");
+        }
+        if (key_pressed(VK_RETURN)) {
+            if (s_prof_row == 0) { s_editing_name = 1; play_ui_sfx("sfx_cursor.wav"); }
+            else { profile_save(); play_ui_sfx("sfx_confirm.wav"); s_mode = UI_LOBBY; }
         }
     } else if (s_mode == UI_ROOM) {
         if (key_pressed(VK_F4) || (pad & 0x0300)) {
@@ -821,9 +877,70 @@ static void draw_avatar_portrait(const Ps1Canvas* c, int win_h, float nx, float 
     draw_text_c(c, win_h, nx + 0.022f, ny + nh - 0.045f, s, (label && label[0]) ? label : "PLAYER", 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
 }
 
+typedef struct {
+    int char_id, pose_id;
+    int w, h, frames, fps;
+    unsigned char* data;
+} AnimClip;
+static AnimClip s_clip_cache = { -1, -1, 0, 0, 0, 12, NULL };
+
+static const AnimClip* get_anim_clip(int char_id, int pose_id) {
+    if (char_id < 0 || char_id >= BAG2_CLIP_CHARS) char_id = 0;
+    if (pose_id < 0 || pose_id >= BAG2_CLIP_POSES) pose_id = 0;
+    if (s_clip_cache.char_id == char_id && s_clip_cache.pose_id == pose_id && s_clip_cache.data)
+        return &s_clip_cache;
+    free(s_clip_cache.data);
+    s_clip_cache.data = NULL;
+    s_clip_cache.char_id = char_id;
+    s_clip_cache.pose_id = pose_id;
+    char path[160];
+    snprintf(path, sizeof(path), "online_avatars/clips/c%d_p%d.bin", char_id, pose_id);
+    FILE* f = fopen(path, "rb");
+    if (!f) return NULL;
+    unsigned char hdr[16];
+    if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "B2AV", 4) != 0) { fclose(f); return NULL; }
+    int w = hdr[4] | (hdr[5] << 8);
+    int h = hdr[6] | (hdr[7] << 8);
+    int nf = hdr[8] | (hdr[9] << 8);
+    int fps = hdr[10] | (hdr[11] << 8);
+    if (w <= 0 || h <= 0 || nf <= 0 || fps <= 0) { fclose(f); return NULL; }
+    size_t sz = (size_t)w * (size_t)h * (size_t)nf * 4u;
+    unsigned char* buf = (unsigned char*)malloc(sz);
+    if (!buf || fread(buf, 1, sz, f) != sz) { free(buf); fclose(f); return NULL; }
+    fclose(f);
+    s_clip_cache.w = w; s_clip_cache.h = h; s_clip_cache.frames = nf; s_clip_cache.fps = fps;
+    s_clip_cache.data = buf;
+    return &s_clip_cache;
+}
+
+static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, float nh, int char_id, int pose_id) {
+    const AnimClip* cl = get_anim_clip(char_id, pose_id);
+    if (!cl || !cl->data || !s_lobby_canvas) return;
+    int fi = (int)((SDL_GetTicks() * (uint64_t)cl->fps / 1000u) % (uint64_t)cl->frames);
+    const unsigned char* src = cl->data + (size_t)fi * (size_t)cl->w * (size_t)cl->h * 4u;
+    int dx = c->ox + (int)(nx * c->cw), dy = c->oy + (int)(ny * c->ch);
+    int dw = (int)(nw * c->cw), dh = (int)(nh * c->ch);
+    for (int j = 0; j < dh; ++j) {
+        int py = dy + j; if (py < 0 || py >= LOBBY_CH) continue;
+        int sy = j * cl->h / dh;
+        for (int i = 0; i < dw; ++i) {
+            int px = dx + i; if (px < 0 || px >= LOBBY_CW) continue;
+            int sx = i * cl->w / dw;
+            const unsigned char* p = src + ((size_t)sy * (size_t)cl->w + (size_t)sx) * 4u;
+            if (p[3] < 16) continue;
+            s_lobby_canvas[py * LOBBY_CW + px] = 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
+        }
+    }
+}
+
 static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
     (void)ctx;
-    if (s_mode == UI_CLOSED || fb_w <= 0 || fb_h <= 0) return;
+    if (fb_w <= 0 || fb_h <= 0) return;
+    int vs_card = 0;
+    if (s_mode == UI_CLOSED) {
+        if (psx_mod_read_word(0x8005D3D4u) == 0x13u && psx_mod_read_word(0x8005D3D8u) == 0u) vs_card = 1;
+        else return;
+    }
     if (!s_lobby_canvas) s_lobby_canvas = (uint32_t*)malloc((size_t)LOBBY_CW * LOBBY_CH * 4);
     if (!s_lobby_canvas) return;
     memset(s_lobby_canvas, 0, (size_t)LOBBY_CW * LOBBY_CH * 4);
@@ -832,6 +949,21 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
     Ps1Canvas c = { 0, 0, LOBBY_CW, LOBBY_CH };
     const int win_h = LOBBY_CH;
     (void)win_h;
+    if (vs_card) {
+        /* Draw player's Big-Head Animated Avatar card + small Profile Pic on the VS / NOW LOADING screen */
+        draw_box_c(&c, fb_h, 0.04f, 0.42f, 0.24f, 0.44f, 3, 0.14f, 0.12f, 0.26f, 0.96f, 0.84f, 0.22f);
+        draw_anim_avatar(&c, 0.05f, 0.44f, 0.22f, 0.34f, s_avatar_char, s_avatar_pose);
+        if (ensure_avatar_tex(s_player_avatar)) {
+            draw_box_c(&c, fb_h, 0.21f, 0.43f, 0.065f, 0.095f, 2, 0.10f, 0.10f, 0.14f, 1.0f, 1.0f, 1.0f);
+            blit_rgba_buf(s_avatar_px[s_player_avatar], AVATAR_TEX_W, AVATAR_TEX_H,
+                          (int)(0.213f * LOBBY_CW), (int)(0.434f * LOBBY_CH),
+                          (int)(0.059f * LOBBY_CW), (int)(0.087f * LOBBY_CH));
+        }
+        fill_c(&c, fb_h, 0.048f, 0.79f, 0.224f, 0.06f, 0.06f, 0.06f, 0.10f);
+        draw_text_c(&c, fb_h, 0.062f, 0.805f, 2, s_player_name, 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
+        gl_renderer_draw_host_movie(s_lobby_canvas, LOBBY_CW, LOBBY_CH, 1, fb_w, fb_h);
+        return;
+    }
 
     int s_sm = c.ch / 260; if (s_sm < 2) s_sm = 2;
     int s_md = c.ch / 190; if (s_md < 2) s_md = 2;
@@ -916,11 +1048,53 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
             snprintf(info1, sizeof(info1), "ROOMS: %d   PRESS {X} TO JOIN ROOM", st->room_count);
         }
         draw_hint_centered(&c, fb_h, 0.800f, s_sm, info1, 0.06f, 0.08f, 0.12f);
-        draw_hint_centered(&c, fb_h, 0.855f, s_sm, "[P] CHANGE AVATAR   [N] EDIT NAME", 0.12f, 0.22f, 0.36f);
+        draw_hint_centered(&c, fb_h, 0.855f, s_sm, "SELECT / [F2] EDIT PROFILE", 0.12f, 0.22f, 0.36f);
 
         /* Bottom white PS1 hotkey strip */
         fill_c(&c, fb_h, 0.0f, 0.930f, 1.0f, 0.070f, 0.94f, 0.96f, 0.98f);
         draw_hint_centered(&c, fb_h, 0.948f, s_sm, "{S} CREATE   {T} REFRESH   {X} JOIN   {O} BACK", 0.06f, 0.06f, 0.08f);
+    } else if (s_mode == UI_PROFILE) {
+        /* Dedicated Profile Editor Popup */
+        fill_c(&c, fb_h, 0.0f, 0.0f, 1.0f, 1.0f, 0.16f, 0.68f, 0.90f);
+        draw_box_c(&c, fb_h, 0.06f, 0.06f, 0.88f, 0.84f, 3, 0.22f, 0.12f, 0.40f, 0.96f, 0.86f, 0.24f);
+        draw_text_c(&c, fb_h, 0.10f, 0.095f, s_md, "EDIT PROFILE", 0.98f, 0.88f, 0.20f, 1, 0.08f, 0.04f, 0.14f);
+
+        /* Small Profile Picture in top-right corner */
+        draw_box_c(&c, fb_h, 0.77f, 0.09f, 0.13f, 0.19f, 2, 0.10f, 0.10f, 0.16f, 1.0f, 1.0f, 1.0f);
+        if (ensure_avatar_tex(s_player_avatar)) {
+            blit_rgba_buf(s_avatar_px[s_player_avatar], AVATAR_TEX_W, AVATAR_TEX_H,
+                          (int)(0.775f * LOBBY_CW), (int)(0.096f * LOBBY_CH),
+                          (int)(0.120f * LOBBY_CW), (int)(0.178f * LOBBY_CH));
+        }
+
+        /* Large Big-Head Animated Avatar box on the left */
+        draw_box_c(&c, fb_h, 0.10f, 0.20f, 0.30f, 0.56f, 3, 0.12f, 0.08f, 0.24f, 0.35f, 0.85f, 0.98f);
+        draw_anim_avatar(&c, 0.11f, 0.22f, 0.28f, 0.46f, s_avatar_char, s_avatar_pose);
+        fill_c(&c, fb_h, 0.108f, 0.695f, 0.284f, 0.055f, 0.06f, 0.06f, 0.12f);
+        draw_text_c(&c, fb_h, 0.125f, 0.708f, s_sm, s_player_name, 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
+
+        /* 4 editable rows on the right */
+        const char* rlabels[4] = { "NAME", "PROFILE PIC", "AVATAR", "POSE" };
+        char rvals[4][40];
+        snprintf(rvals[0], sizeof(rvals[0]), "%s%s", s_player_name, s_editing_name ? "_" : "");
+        snprintf(rvals[1], sizeof(rvals[1]), "< %s >", s_avatars[s_player_avatar].name);
+        snprintf(rvals[2], sizeof(rvals[2]), "< %s >", s_avatars[s_avatar_char].name);
+        snprintf(rvals[3], sizeof(rvals[3]), "< %s >", s_pose_names[s_avatar_pose]);
+        for (int r = 0; r < 4; ++r) {
+            float ry = 0.32f + r * 0.115f;
+            int sel = (r == s_prof_row);
+            draw_box_c(&c, fb_h, 0.44f, ry, 0.46f, 0.090f, 2,
+                       sel ? 0.36f : 0.16f, sel ? 0.22f : 0.10f, sel ? 0.58f : 0.30f,
+                       sel ? 0.98f : 0.45f, sel ? 0.85f : 0.40f, sel ? 0.20f : 0.60f);
+            draw_text_c(&c, fb_h, 0.46f, ry + 0.014f, s_sm, rlabels[r],
+                        sel ? 0.98f : 0.75f, sel ? 0.90f : 0.82f, sel ? 0.25f : 0.95f, 0, 0, 0, 0);
+            draw_text_c(&c, fb_h, 0.46f, ry + 0.050f, s_sm, rvals[r], 1.0f, 1.0f, 1.0f, 0, 0, 0, 0);
+        }
+
+        fill_c(&c, fb_h, 0.0f, 0.930f, 1.0f, 0.070f, 0.94f, 0.96f, 0.98f);
+        draw_hint_centered(&c, fb_h, 0.948f, s_sm,
+                           s_editing_name ? "TYPE NAME   {X} CONFIRM" : "{X} EDIT   {O} SAVE & BACK",
+                           0.06f, 0.06f, 0.08f);
     } else if (s_mode == UI_ROOM) {
         /* Exact Character Select split: Mustard-yellow (1P/HOST) | Sky-blue (2P/GUEST) */
         fill_c(&c, fb_h, 0.0f, 0.0f, 0.50f, 1.0f, 0.85f, 0.72f, 0.12f);
