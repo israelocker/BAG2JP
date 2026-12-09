@@ -79,11 +79,16 @@ def apply_big_head(world, posed, head_nodes: set[int], scale: float = 3.5):
         return world
     # Native bone joint origin from posed[root].t (fallback to bottom-center of head if absent)
     np_root = posed[root]
+    pts_root = world.positions[root]
+    head_h = float(np.max(pts_root[:, 1]) - np.min(pts_root[:, 1]))
     pivot = np.array(np_root.t, dtype=float) if hasattr(np_root, "t") else np.array([
-        float(np.mean(world.positions[root][:, 0])),
-        float(np.min(world.positions[root][:, 1])),
-        float(np.mean(world.positions[root][:, 2])),
+        float(np.mean(pts_root[:, 0])),
+        float(np.min(pts_root[:, 1])),
+        float(np.mean(pts_root[:, 2])),
     ])
+    # Tuck the pivot slightly up toward the chin so welded necks (e.g. Heat) don't stretch
+    pivot = pivot.copy()
+    pivot[1] += head_h * 0.18
     for n in head_nodes:
         if n in world.positions and len(world.positions[n]) > 0:
             world.positions[n] = pivot + (world.positions[n] - pivot) * scale
