@@ -951,14 +951,14 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
     const int win_h = LOBBY_CH;
     (void)win_h;
     if (vs_card) {
-        /* Draw player's Big-Head Animated Avatar card + small Profile Pic on the VS / NOW LOADING screen */
+        /* Draw player's Big-Head Animated Avatar card + small Profile Pic overlapping top-left corner */
         draw_box_c(&c, fb_h, 0.04f, 0.42f, 0.24f, 0.44f, 3, 0.14f, 0.12f, 0.26f, 0.96f, 0.84f, 0.22f);
         draw_anim_avatar(&c, 0.05f, 0.44f, 0.22f, 0.34f, s_avatar_char, s_avatar_pose);
         if (ensure_avatar_tex(s_player_avatar)) {
-            draw_box_c(&c, fb_h, 0.21f, 0.43f, 0.065f, 0.095f, 2, 0.10f, 0.10f, 0.14f, 1.0f, 1.0f, 1.0f);
+            draw_box_c(&c, fb_h, 0.022f, 0.395f, 0.075f, 0.105f, 2, 0.10f, 0.10f, 0.14f, 1.0f, 1.0f, 1.0f);
             blit_rgba_buf(s_avatar_px[s_player_avatar], AVATAR_TEX_W, AVATAR_TEX_H,
-                          (int)(0.213f * LOBBY_CW), (int)(0.434f * LOBBY_CH),
-                          (int)(0.059f * LOBBY_CW), (int)(0.087f * LOBBY_CH));
+                          (int)(0.025f * LOBBY_CW), (int)(0.399f * LOBBY_CH),
+                          (int)(0.069f * LOBBY_CW), (int)(0.097f * LOBBY_CH));
         }
         fill_c(&c, fb_h, 0.048f, 0.79f, 0.224f, 0.06f, 0.06f, 0.06f, 0.10f);
         draw_text_c(&c, fb_h, 0.062f, 0.805f, 2, s_player_name, 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
@@ -1060,19 +1060,19 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
         draw_box_c(&c, fb_h, 0.06f, 0.06f, 0.88f, 0.84f, 3, 0.22f, 0.12f, 0.40f, 0.96f, 0.86f, 0.24f);
         draw_text_c(&c, fb_h, 0.10f, 0.095f, s_md, "EDIT PROFILE", 0.98f, 0.88f, 0.20f, 1, 0.08f, 0.04f, 0.14f);
 
-        /* Small Profile Picture in top-right corner */
-        draw_box_c(&c, fb_h, 0.77f, 0.09f, 0.13f, 0.19f, 2, 0.10f, 0.10f, 0.16f, 1.0f, 1.0f, 1.0f);
-        if (ensure_avatar_tex(s_player_avatar)) {
-            blit_rgba_buf(s_avatar_px[s_player_avatar], AVATAR_TEX_W, AVATAR_TEX_H,
-                          (int)(0.775f * LOBBY_CW), (int)(0.096f * LOBBY_CH),
-                          (int)(0.120f * LOBBY_CW), (int)(0.178f * LOBBY_CH));
-        }
-
         /* Large Big-Head Animated Avatar box on the left */
         draw_box_c(&c, fb_h, 0.10f, 0.20f, 0.30f, 0.56f, 3, 0.12f, 0.08f, 0.24f, 0.35f, 0.85f, 0.98f);
         draw_anim_avatar(&c, 0.11f, 0.22f, 0.28f, 0.46f, s_avatar_char, s_avatar_pose);
         fill_c(&c, fb_h, 0.108f, 0.695f, 0.284f, 0.055f, 0.06f, 0.06f, 0.12f);
         draw_text_c(&c, fb_h, 0.125f, 0.708f, s_sm, s_player_name, 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
+
+        /* Small Profile Picture overlapping top-left corner of Avatar box */
+        draw_box_c(&c, fb_h, 0.075f, 0.165f, 0.095f, 0.135f, 2, 0.10f, 0.10f, 0.16f, 1.0f, 1.0f, 1.0f);
+        if (ensure_avatar_tex(s_player_avatar)) {
+            blit_rgba_buf(s_avatar_px[s_player_avatar], AVATAR_TEX_W, AVATAR_TEX_H,
+                          (int)(0.079f * LOBBY_CW), (int)(0.170f * LOBBY_CH),
+                          (int)(0.087f * LOBBY_CW), (int)(0.125f * LOBBY_CH));
+        }
 
         /* 4 editable rows on the right */
         const char* rlabels[4] = { "NAME", "PROFILE PIC", "AVATAR", "POSE" };
