@@ -22,12 +22,54 @@
 #define ST_VOL_STEPS    10
 #define ST_ROWS         5                      /* song, volume, play, sync, test play */
 
+/* TEST PLAY: the native 2P path a character-select confirm uses (007 0x80090D64):
+ * mode 2, module slot 0 (005.dbi), next root 0x12; 0x8009D3B4 then starts the battle,
+ * whose load states draw NOW LOADING while they load stage and characters. */
+#define ST_ROOT         0x8005D3D4u
+#define ST_NEXT_SLOT    0x8005F7CCu            /* byte: module slot for the transition */
+#define ST_NEXT_ROOT    0x8005F7C8u            /* word: root after the module load */
+#define ST_MODE         0x8005D2C4u            /* half: 0 dance view, 1 practice?, 2 VS, 3 practice, 4 dance */
+#define ST_P1_CHAR      0x8005E6A0u
+#define ST_P2_CHAR      0x8005E6A4u
+#define ST_P1_COST      0x8005E668u
+#define ST_P2_COST      0x8005E669u
+#define ST_STAGE        0x8005E666u            /* half, low byte read */
+#define ST_HUMAN_SIDE   0x8005E6C8u            /* byte: human side (0 = P1) */
+#define ST_VS_LOAD      0x80089215u            /* FUN_800342dc load state */
+#define ST_VS_SND       0x80089234u            /* FUN_800342dc voice request step */
+#define ST_VS_CHR1      0x80089250u            /* VS screen P1 load id, 0xFF = none */
+#define ST_VS_CHR2      0x80089251u
+#define ST_TRANSITION   0x21u
+#define ST_MENU_ROOT    6u
+#define ST_TITLE_SLOT   4u                     /* 002.dbi: title prompt, main menu, OPTIONS */
+#define ST_VS_MENU_SLOT 2u
+#define ST_VS_MENU_ROOT 0x10u
+#define ST_MAIN_MENU_ROOT 7u                   /* slot 1; netsync uses it to leave a stage */
+#define ST_VS_STATE     0x8005D3D8u            /* VS root: 0 load, 1 song, 2 results */
+#define ST_RESULTS_FRAMES 360
+#define ST_PAD_START    0x0008u                /* raw pad bit (active-high here) */
+#define ST_RESULTS_CURSOR 0x8005E718u          /* 005 results: 0 = replay, 1 = leave */
+#define ST_OPTIONS_ROOT 0x15u
+#define ST_VS_ENTER     0x12u                  /* 005 0x8009D3B4: resets substates, root 0x13 */
+#define ST_VS_ROOT      0x13u                  /* 005 0x8009D264: local 2P VS (0x17 is the CPU path) */
+#define ST_ENTER_OPTIONS 0x14u                 /* 002 (slot 4) root 7 -> 0x14 -> OPTIONS 0x15 */
+#define ST_CURSOR       0x80191EBDu            /* OPTIONS cursor byte (mm_menu) */
+#define ST_MAX_STAGE    12                     /* 12..15 have no VS stage */
+#define ST_AP_OPT_P1    "p1_2p"
+#define ST_AP_OPT_P2    "p2_2p"
+
 extern int bag2jp_bag1_song_count(void);
 extern int bag2jp_bag1_song_info(int index, const char** name, int* xa_song, int* is_bag1);
 extern void bag2jp_bag1_music_preview(int index);
+extern int bag2jp_bag1_get_version(int chr, int side);
+extern void bag2jp_bag1_set_version(int chr, int side, int version);
 
-enum { ST_CMD_NONE, ST_CMD_PLAY, ST_CMD_STOP, ST_CMD_VOL, ST_CMD_CLOSE };
+enum { ST_CMD_NONE, ST_CMD_PLAY, ST_CMD_STOP, ST_CMD_VOL, ST_CMD_CLOSE, ST_CMD_TESTPLAY };
 static int st_open_flag, st_row, st_song, st_vol = ST_VOL_STEPS, st_sync, st_playing, st_cmd;
+static int st_ret, st_ret_seen;                  /* TEST PLAY return to SOUNDTRACKS */
+static uint32_t st_ret_frames;
+static atomic_uint st_inject;                     /* buttons pressed for the game (active-high) */
+static int st_match_p1 = -1, st_saved_ver, st_saved_p1 = -1, st_saved_p2 = -1, st_saved_act = -1;
 static int st_menu_song = -1, st_menu_loop, st_entered;
 static StSyncRepeat st_rep;
 static MmImg st_thumb[64];
@@ -73,6 +115,21 @@ static void st_open(void) {
     mm_log("soundtracks: open (%d songs)", bag2jp_bag1_song_count());
 }
 
+/* Autoplay options: TEST PLAY leaves only P2 on autoplay (P1 is the human) and restores
+ * the player's previous values when SOUNDTRACKS reopens. */
+#define ST_AP_PKG     "bag2jp.feature.autoplay"
+#define ST_AP_FEATURE "autoplay"
+#define ST_AP_OPT_ACTIVE "active"
+
+static int st_ap_read(const char* id) {
+    char v[8] = {0};
+    if (psx_mod_option_value(ST_AP_PKG, ST_AP_FEATURE, id, v, sizeof v) <= 0) return -1;
+    return strcmp(v, "1") == 0 || strcmp(v, "true") == 0;
+}
+static int st_ap_write(const char* id, int on) {
+    return psx_mod_set_option_live(ST_AP_PKG, ST_AP_FEATURE, id, on ? "1" : "0");
+}
+
 /* Emulation thread, inside the option menu text hook: performs the queued command. */
 static void st_guest(struct CPUState* cpu, uint32_t ra) {
     if (!st_open_flag) return;
@@ -85,7 +142,7 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
         mm_log("soundtracks: menu song %d loop %d stopped", st_menu_song, st_menu_loop);
     }
     const int cmd = st_cmd; st_cmd = ST_CMD_NONE;
-    if (cmd == ST_CMD_PLAY || cmd == ST_CMD_STOP || cmd == ST_CMD_CLOSE) {
+    if (cmd == ST_CMD_PLAY || cmd == ST_CMD_STOP || cmd == ST_CMD_CLOSE || cmd == ST_CMD_TESTPLAY) {
         if (st_song_now() != -1) psx_mod_call_guest(cpu, ST_FN_STOP, ra, 0, 0, 0, 0);
         bag2jp_bag1_music_preview(-1);
     }
@@ -102,6 +159,49 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
         psx_mod_call_guest(cpu, ST_FN_MIX, ra, base * (uint32_t)st_vol / ST_VOL_STEPS, 0, 0, 0);
     }
     if (cmd == ST_CMD_STOP) mm_log("soundtracks: stop song=%s", st_name(st_song));
+    if (cmd == ST_CMD_TESTPLAY) {
+        int xa = 0, bag1 = 0;
+        bag2jp_bag1_song_info(st_song, NULL, &xa, &bag1);
+        if (xa < 0 || xa >= ST_MAX_STAGE) {
+            mm_log("soundtracks: test play %s has no VS stage (%d)", st_name(st_song), xa);
+            atomic_store(&s_dirty, 1);
+        } else {
+            song_sync_flush();
+            st_menu_restart(1);
+            st_open_flag = 0; atomic_store(&s_visible, 0);
+            /* P1 keeps the stage owner in its own version; the rival is BAG2-native. */
+            int rival;
+            do { rival = rand() % ST_MAX_STAGE; } while (rival == xa);
+            st_match_p1 = xa;
+            st_saved_ver = bag2jp_bag1_get_version(xa, 0);
+            if (st_saved_ver < 0) st_saved_ver = 0;
+            bag2jp_bag1_set_version(xa, 0, bag1 ? 1 : 0);
+            bag2jp_bag1_set_version(rival, 1, 0);
+            st_saved_p1 = st_ap_read(ST_AP_OPT_P1);
+            st_saved_p2 = st_ap_read(ST_AP_OPT_P2);
+            st_saved_act = st_ap_read(ST_AP_OPT_ACTIVE);
+            /* "active" is the 1P word patch: it turns 0x8009ADC8 into a nop, which the
+             * 2P hooks (p2_2p) need intact, so it stays off for the match. */
+            int r1 = st_ap_write(ST_AP_OPT_ACTIVE, 0);
+            int r2 = st_ap_write(ST_AP_OPT_P1, 0);
+            int r3 = st_ap_write(ST_AP_OPT_P2, 1);
+            mm_log("soundtracks: autoplay on (live r=%d/%d/%d, now %d/%d/%d)", r1, r2, r3,
+                   st_ap_read(ST_AP_OPT_ACTIVE), st_ap_read(ST_AP_OPT_P1), st_ap_read(ST_AP_OPT_P2));
+            psx_mod_write_half(ST_MODE, 2);
+            psx_mod_write_word(ST_P1_CHAR, (uint32_t)xa);
+            psx_mod_write_word(ST_P2_CHAR, (uint32_t)rival);
+            psx_mod_write_byte(ST_P1_COST, 0);
+            psx_mod_write_byte(ST_P2_COST, 0);
+            psx_mod_write_half(ST_STAGE, (uint16_t)xa);
+            psx_mod_write_byte(ST_HUMAN_SIDE, 0);
+            psx_mod_write_byte(ST_NEXT_SLOT, 0);        /* 005.dbi: match + loading screen */
+            psx_mod_write_word(ST_NEXT_ROOT, ST_VS_ENTER);  /* VS screen: NOW LOADING */
+            psx_mod_write_word(ST_ROOT, ST_TRANSITION);
+            st_ret = 1; st_ret_seen = 0; st_ret_frames = 0;
+            mm_log("soundtracks: test play song=%s xa=%d bag1=%d p1=%d p2=%d", st_name(st_song),
+                   xa, bag1, xa, rival);
+        }
+    }
     if (cmd == ST_CMD_CLOSE) {
         song_sync_flush();
         st_menu_restart(1);
@@ -112,6 +212,87 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
     }
     const int playing = st_song_now() != -1;
     if (playing != st_playing) { st_playing = playing; atomic_store(&s_dirty, 1); }
+}
+
+/* Vblank (mods-menu): bring the player back to SOUNDTRACKS after the TEST PLAY match.
+ * It runs in every module, so it follows roots while 005.dbi is resident (the option
+ * module guard is gone then). Root 0x13 runs the song and its results; leaving them
+ * natively returns to the title prompt (root 6), then main menu (7) -> OPTIONS (0x14). */
+static void st_restore_session(void) {
+    if (st_match_p1 >= 0) bag2jp_bag1_set_version(st_match_p1, 0, st_saved_ver);
+    if (st_saved_p1 >= 0) st_ap_write(ST_AP_OPT_P1, st_saved_p1);
+    if (st_saved_p2 >= 0) st_ap_write(ST_AP_OPT_P2, st_saved_p2);
+    if (st_saved_act >= 0) st_ap_write(ST_AP_OPT_ACTIVE, st_saved_act);
+    st_match_p1 = -1; st_saved_p1 = st_saved_p2 = st_saved_act = -1;
+}
+static void st_vblank(uint32_t root) {
+    if (st_ret && root == ST_VS_ROOT) {
+        /* The 1P VS screen loads only the human side (0xFF on the other) and then waits
+         * for a voice of 0xFF forever in 2P mode. Give it both dancers and restart its
+         * loader once it is past its init (sub-state 2). */
+        const uint32_t c1 = psx_mod_read_byte(ST_VS_CHR1), c2 = psx_mod_read_byte(ST_VS_CHR2);
+        if (psx_mod_read_word(ST_VS_STATE) == 0 && psx_mod_read_word(ST_VS_STATE + 4u) == 2 &&
+            (c1 == 0xFFu || c2 == 0xFFu)) {
+            psx_mod_write_byte(ST_VS_CHR1, (uint8_t)psx_mod_read_word(ST_P1_CHAR));
+            psx_mod_write_byte(ST_VS_CHR2, (uint8_t)psx_mod_read_word(ST_P2_CHAR));
+            psx_mod_write_byte(ST_VS_LOAD, 0);
+            psx_mod_write_byte(ST_VS_SND, 0);
+            mm_log("soundtracks: vs loader given both dancers (was %02X/%02X)", c1, c2);
+        }
+    }
+    /* Native exits keep their own cleanup (CD/XA stop): skipping them left the OPTIONS
+     * loader (root 0x14) waiting forever. Press the buttons instead of writing roots. */
+    const uint32_t pulse = (st_ret_frames % 12u) < 4u;
+    if (st_ret == 1) {
+        /* Native VS screen (root 0x13, 005.dbi) shows NOW LOADING and runs the song. */
+        atomic_store(&st_inject, 0);
+        if (root == ST_VS_ROOT && !st_ret_seen) { st_ret = 2; st_ret_frames = 0; mm_log("soundtracks: vs screen up"); }
+        else if (st_ret_seen && root == ST_MENU_ROOT) {       /* title prompt: START */
+            ++st_ret_frames;
+            atomic_store(&st_inject, pulse ? ST_PAD_START : 0u);
+        } else if (st_ret_seen && root == ST_MAIN_MENU_ROOT) {
+            /* Same as 002's own OPTIONS entry (0x80099E4C): root 0x14, once the menu is up. */
+            if (++st_ret_frames >= 60) {
+                psx_mod_write_word(ST_ROOT, ST_ENTER_OPTIONS);
+                st_ret = 3; st_ret_frames = 0;
+                mm_log("soundtracks: match over, entering options");
+            }
+        } else st_ret_frames = 0;
+    } else if (st_ret == 2) {
+        /* Root 0x13 runs the whole song; sub-state 2 is the post-song results. After a
+         * short look, press START until 005 leaves by itself (0x8009D1A0). */
+        if (root == ST_VS_ROOT) {
+            if (psx_mod_read_word(ST_VS_STATE) == 2u) {
+                if (!st_ret_seen) { st_ret_seen = 1; st_ret_frames = 0; mm_log("soundtracks: song over, results"); }
+                if (++st_ret_frames >= ST_RESULTS_FRAMES) {
+                    /* 005 0x8009DDF4: confirm with cursor 0 replays the song, 1 leaves */
+                    psx_mod_write_byte(ST_RESULTS_CURSOR, 1);
+                    atomic_store(&st_inject, pulse ? ST_PAD_START : 0u);
+                }
+            }
+        } else if (st_ret_seen) {
+            /* 2P exit 0x8009D1A0 has done its cleanup and queued the VS menu (slot 2,
+             * root 0x10); send it to the title prompt like the 1P exit instead. */
+            if (root == ST_TRANSITION && psx_mod_read_byte(ST_NEXT_SLOT) == ST_VS_MENU_SLOT &&
+                psx_mod_read_word(ST_NEXT_ROOT) == ST_VS_MENU_ROOT) {
+                psx_mod_write_byte(ST_NEXT_SLOT, ST_TITLE_SLOT);
+                psx_mod_write_word(ST_NEXT_ROOT, ST_MENU_ROOT);
+            }
+            atomic_store(&st_inject, 0);
+            st_ret = 1; st_ret_frames = 0;
+            mm_log("soundtracks: results left (root %u)", root);
+        }
+    } else if (st_ret == 3) {
+        if (root == ST_OPTIONS_ROOT) {
+            psx_mod_write_byte(ST_CURSOR, 4);
+            if (++st_ret_frames >= 10) {
+                st_restore_session();
+                st_open();
+                st_ret = 0;
+                mm_log("soundtracks: reopened after test play");
+            }
+        } else st_ret_frames = 0;
+    }
 }
 
 /* Pad side (emulation thread): press = new presses, down = held buttons (active-high). */
@@ -127,7 +308,7 @@ static void st_pad(uint32_t press, uint32_t down) {
         const int v = st_vol + lr;
         if (v >= 0 && v <= ST_VOL_STEPS) { st_vol = v; if (st_playing) st_cmd = ST_CMD_VOL; }
     } else if (st_row == 2 && (press & 0x2000u)) st_cmd = st_playing ? ST_CMD_STOP : ST_CMD_PLAY;
-    else if (st_row == 4 && (press & 0x2000u)) mm_log("soundtracks: test play not available yet");
+    else if (st_row == 4 && (press & 0x2000u)) st_cmd = ST_CMD_TESTPLAY;
     if (st_row == 3) {
         const int dir = (down & 0x0080u) ? -1 : (down & 0x0020u) ? 1 : 0;
         const int v = st_sync_step(&st_rep, dir, st_sync);

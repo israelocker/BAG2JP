@@ -465,6 +465,13 @@ static void mm_close(void) {
 
 /* pad transform: active-low buttons, SIO order (bit 4 Up, 5 Right, 6 Down, 7 Left, 13 Circle, 14 Cross) */
 static int mm_pad(const PSXModPadFrame* in, PSXModPadOutput* out) {
+    const uint32_t inject = atomic_load(&st_inject);
+    if (inject) {                               /* TEST PLAY return: native button presses */
+        out->buttons = (uint16_t)(~inject & 0xFFFFu);
+        out->type = PSX_MOD_PAD_DIGITAL;
+        out->lx = out->ly = out->rx = out->ry = 0x80;
+        return 1;
+    }
     if (!s_open && !st_open_flag && !s_swallow) { s_prev_buttons = in->buttons; return 0; }
     const uint32_t down = ~in->buttons & 0xFFFFu, prev = ~s_prev_buttons & 0xFFFFu;
     uint32_t press = down & ~prev;
@@ -580,6 +587,7 @@ static void mm_text_fn(struct CPUState* cpu, uint32_t address) {
 static void mm_vblank(void) {
     if (!s_enabled) return;
     song_sync_tick(song_sync_now_ms());
+    st_vblank(psx_mod_read_word(0x8005D3D4u));
     if (psx_mod_read_word(MM_GUARD_ADDR) != MM_GUARD_WORD) {
         if (s_open) mm_close();
         if (st_open_flag) {                     /* module 002 gone: no guest context to stop music */
