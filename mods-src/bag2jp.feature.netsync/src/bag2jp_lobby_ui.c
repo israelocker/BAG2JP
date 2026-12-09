@@ -98,6 +98,7 @@ static int sdl_key_to_vk(SDL_Keycode k) {
         case SDLK_UP:        return 0x26;
         case SDLK_RIGHT:     return 0x27;
         case SDLK_DOWN:      return 0x28;
+        case SDLK_F2:        return 0x71;
         case SDLK_F4:        return 0x73;
         case SDLK_F5:        return 0x74;
         case SDLK_F6:        return 0x75;
@@ -467,12 +468,12 @@ void bag2jp_lobby_ui_tick(void) {
             }
             return;
         }
-        if (key_pressed(VK_F2)) {
+        if (key_pressed(VK_F2) || key_pressed('P')) {
             s_mode = UI_PROFILE; s_prof_row = 0; s_editing_name = 0;
             play_ui_sfx("sfx_confirm.wav");
             return;
         }
-        if (key_pressed('P') || (pad & 0x0300)) cycle_avatar();
+        if (pad & 0x0300) cycle_avatar();
         if (key_pressed('N')) { s_editing_name = 1; play_ui_sfx("sfx_cursor.wav"); }
         if (key_pressed('R')) { bag2jp_lobby_list_rooms(); play_ui_sfx("sfx_cursor.wav"); }
         if (key_pressed('C')) {
