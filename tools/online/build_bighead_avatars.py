@@ -69,7 +69,7 @@ def find_head_nodes(model, slot_map: list[int]) -> set[int]:
     return heads
 
 
-def apply_big_head(world, posed, head_nodes: set[int], scale: float = 3.5):
+def apply_big_head(world, posed, head_nodes: set[int], scale: float = 4.0):
     """Exact native BAG2 Capoeira big-head transform: scale head node + children around the
     head bone's joint origin (posed[root].t) while keeping the body 100% untouched (1.0x)."""
     if not head_nodes:
@@ -160,7 +160,7 @@ def main() -> int:
     ap.add_argument("--height", type=int, default=120)
     ap.add_argument("--frames", type=int, default=12)
     ap.add_argument("--fps", type=int, default=12)
-    ap.add_argument("--head-scale", type=float, default=3.5)
+    ap.add_argument("--head-scale", type=float, default=4.0)
     ap.add_argument("--preview", action="store_true")
     args = ap.parse_args()
 
