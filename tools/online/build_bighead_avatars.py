@@ -86,12 +86,20 @@ def apply_big_head(world, posed, head_nodes: set[int], scale: float = 4.0):
         float(np.min(pts_root[:, 1])),
         float(np.mean(pts_root[:, 2])),
     ])
-    # Tuck the pivot slightly up toward the chin so welded necks (e.g. Heat) don't stretch
-    pivot = pivot.copy()
-    pivot[1] += head_h * 0.18
+    # Keep welded neck vertices (bottom 22% of head node, e.g. Heat/Strike) at ~1.0x
+    # and scale only the head above the chin to 4.0x around the chin pivot.
+    min_y = float(np.min(pts_root[:, 1]))
+    chin_y = min_y + head_h * 0.22
+    pivot = np.array([float(np.mean(pts_root[:, 0])), chin_y, float(np.mean(pts_root[:, 2]))])
     for n in head_nodes:
         if n in world.positions and len(world.positions[n]) > 0:
-            world.positions[n] = pivot + (world.positions[n] - pivot) * scale
+            p = world.positions[n]
+            if n == root and head_h > 1e-3:
+                t = np.clip((p[:, 1] - min_y) / (head_h * 0.22), 0.0, 1.0)[:, None]
+                s = 1.0 + (scale - 1.0) * t
+                world.positions[n] = pivot + (p - pivot) * s
+            else:
+                world.positions[n] = pivot + (p - pivot) * scale
     return world
 
 
