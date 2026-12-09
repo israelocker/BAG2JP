@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import sys
 from pathlib import Path
@@ -23,7 +24,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.move_viewer.model_codec import load_character  # noqa: E402
+from tools.move_viewer.model_codec import load_character, parse_model, parse_tim  # noqa: E402
 from tools.move_viewer.pose import decode_motion, pose_model, sample_motion, world_meshes  # noqa: E402
 from tools.move_viewer.render_offline import BACKGROUND, character_slot_map, render_scene  # noqa: E402
 
@@ -41,6 +42,10 @@ CHAR_SPECS: list[tuple[int, str, str]] = [
     (9, "capoeira", "capoeira"),
     (10, "roboz", "robo_z_gold"),
     (11, "pander", "pander"),
+    (12, "bag1_heat", "bag1:heat"),
+    (13, "bag1_strike", "bag1:strike"),
+    (14, "bag1_gaso", "bag1:gas_o"),
+    (15, "bag1_frida", "bag1:frida"),
 ]
 
 # 4 representative looping motions (motion indices in BAG2 001.bin character banks)
@@ -107,14 +112,28 @@ def build_clip(char_idx: int, char_name: str, pose_idx: int, motion_id: int,
                out_dir: Path, width: int = 96, height: int = 120,
                n_frames: int = 12, fps: int = 12, head_scale: float = 2.5,
                save_preview_png: bool = False) -> Path:
-    base = ROOT / "assets" / "archive" / "characters" / char_name
-    if not base.exists():
-        raise FileNotFoundError(f"Character pack not found: {base}")
-    model, bank, tims = load_character(base / "model_a_p1", base / "pack_a_p1")
-    slot_map = character_slot_map(base / "pack_a_p1", costume=0)
+    if char_name.startswith("bag1:"):
+        slug = char_name.split(":", 1)[1]
+        base = ROOT / "_work" / "move-viewer" / "bag1_characters" / slug / "a"
+        if not base.exists():
+            raise FileNotFoundError(f"BAG1 prepared pack not found: {base}")
+        meta = json.loads((base / "meta.json").read_text(encoding="utf-8"))
+        model = parse_model((base / "model.bin").read_bytes())
+        bank = (base / "motions_bag2.bin").read_bytes()
+        tims = [parse_tim(p.read_bytes()) for p in sorted(base.glob("tex_*.tim"))]
+        slot_map = list(meta["slot_map"])
+    else:
+        base = ROOT / "assets" / "archive" / "characters" / char_name
+        if not base.exists():
+            raise FileNotFoundError(f"Character pack not found: {base}")
+        model, bank, tims = load_character(base / "model_a_p1", base / "pack_a_p1")
+        slot_map = character_slot_map(base / "pack_a_p1", costume=0)
     head_nodes = find_head_nodes(model, slot_map)
 
-    mot = decode_motion(bank, motion_id)
+    try:
+        mot = decode_motion(bank, motion_id)
+    except Exception:
+        mot = decode_motion(bank, 0)
     total = max(1, int(mot["frames"]))
     frame_indices = [int(i * total / n_frames) % total for i in range(n_frames)]
 
