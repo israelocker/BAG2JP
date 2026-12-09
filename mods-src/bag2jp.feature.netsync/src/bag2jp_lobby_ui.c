@@ -45,9 +45,13 @@ static const Bag2AvatarInfo s_avatars[] = {
     { "COMET",    0.45f, 0.32f, 0.86f, 0.32f, 0.92f, 0.88f },
     { "CAPOEIRA", 0.14f, 0.72f, 0.52f, 0.98f, 0.86f, 0.16f },
     { "ROBO-Z",   0.78f, 0.64f, 0.16f, 0.88f, 0.22f, 0.18f },
-    { "PANDER",   0.22f, 0.22f, 0.26f, 0.96f, 0.96f, 0.98f }
+    { "PANDER",   0.22f, 0.22f, 0.26f, 0.96f, 0.96f, 0.98f },
+    { "BAG1 HEAT",   0.85f, 0.16f, 0.14f, 0.98f, 0.78f, 0.12f },
+    { "BAG1 STRIKE", 0.22f, 0.52f, 0.28f, 0.94f, 0.82f, 0.22f },
+    { "BAG1 GAS-O",  0.38f, 0.68f, 0.22f, 0.78f, 0.24f, 0.78f },
+    { "BAG1 FRIDA",  0.45f, 0.32f, 0.86f, 0.32f, 0.92f, 0.88f }
 };
-#define BAG2_AVATAR_COUNT ((int)(sizeof(s_avatars) / sizeof(s_avatars[0])))
+#define BAG2_AVATAR_COUNT 12
 
 static LobbyUiMode s_mode = UI_CLOSED;
 static int s_selected_room = 0;
@@ -60,7 +64,7 @@ static int s_player_avatar = 0;          /* small profile picture (0..11) */
 static int s_avatar_char = 0;            /* 3D big-head avatar character (0..9) */
 static int s_avatar_pose = 0;            /* 3D big-head avatar pose loop (0..3) */
 static int s_prof_row = 0;               /* UI_PROFILE cursor (0 name, 1 pic, 2 avatar, 3 pose) */
-#define BAG2_CLIP_CHARS 12
+#define BAG2_CLIP_CHARS 16
 #define BAG2_CLIP_POSES 4
 static const char* const s_pose_names[BAG2_CLIP_POSES] = { "IDLE", "GROOVE", "DANCE", "SPECIAL" };
 static char s_server_host[64] = "127.0.0.1";
