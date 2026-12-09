@@ -16,6 +16,8 @@
 
 extern void bag2jp_netsync_apply_lobby_match(const char* room_code);
 extern void bag2jp_netsync_disconnect_lobby(void);
+extern void gl_renderer_draw_host_movie(const void* argb, int w, int h, int upload, int fb_w, int fb_h);
+extern void bag2jp_hud_add(void (*cb)(int, int, void*), void* ctx);
 
 typedef enum {
     UI_CLOSED = 0,
@@ -525,12 +527,28 @@ typedef struct {
     int ox, oy, cw, ch; /* 4:3 PS1 canvas in window pixels */
 } Ps1Canvas;
 
+#define LOBBY_CW 640
+#define LOBBY_CH 480
+static uint32_t* s_lobby_canvas = NULL;
+
+static uint32_t lobby_rgb(float r, float g, float b) {
+    int ri = (int)(r * 255.0f + 0.5f); if (ri < 0) ri = 0; if (ri > 255) ri = 255;
+    int gi = (int)(g * 255.0f + 0.5f); if (gi < 0) gi = 0; if (gi > 255) gi = 255;
+    int bi = (int)(b * 255.0f + 0.5f); if (bi < 0) bi = 0; if (bi > 255) bi = 255;
+    return 0xFF000000u | ((uint32_t)ri << 16) | ((uint32_t)gi << 8) | (uint32_t)bi;
+}
+
 static void fill_px(int x, int y_top, int w, int h, int win_h, float r, float g, float b) {
-    if (w <= 0 || h <= 0) return;
-    int y_gl = win_h - y_top - h;
-    glScissor(x, y_gl, w, h);
-    glClearColor(r, g, b, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    (void)win_h;
+    if (!s_lobby_canvas || w <= 0 || h <= 0) return;
+    int x0 = x < 0 ? 0 : x, y0 = y_top < 0 ? 0 : y_top;
+    int x1 = x + w > LOBBY_CW ? LOBBY_CW : x + w;
+    int y1 = y_top + h > LOBBY_CH ? LOBBY_CH : y_top + h;
+    const uint32_t col = lobby_rgb(r, g, b);
+    for (int y = y0; y < y1; ++y) {
+        uint32_t* row = s_lobby_canvas + y * LOBBY_CW;
+        for (int i = x0; i < x1; ++i) row[i] = col;
+    }
 }
 
 static void fill_c(const Ps1Canvas* c, int win_h, float nx, float ny, float nw, float nh,
@@ -585,125 +603,164 @@ static void draw_text_c(const Ps1Canvas* c, int win_h, float nx, float ny, int s
     draw_text_px(x, y, scale, win_h, text, r, g, b, outline, or_, og, ob);
 }
 
+static void lobby_line(int x0, int y0, int x1, int y1, uint32_t col) {
+    int dx = abs(x1 - x0), dy = abs(y1 - y0), n = dx > dy ? dx : dy;
+    if (n <= 0 || !s_lobby_canvas) return;
+    for (int i = 0; i <= n; ++i) {
+        int x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+        for (int oy = -1; oy <= 1; ++oy)
+            for (int ox = -1; ox <= 1; ++ox) {
+                int px = x + ox, py = y + oy;
+                if (px >= 0 && px < LOBBY_CW && py >= 0 && py < LOBBY_CH)
+                    s_lobby_canvas[py * LOBBY_CW + px] = col;
+            }
+    }
+}
+
+static void lobby_btn_icon(char code, int cx, int cy, int R) {
+    if (!s_lobby_canvas || R < 4) return;
+    int r2o = (R + 1) * (R + 1), r2i = R * R;
+    for (int dy = -(R + 1); dy <= R + 1; ++dy) {
+        int py = cy + dy; if (py < 0 || py >= LOBBY_CH) continue;
+        for (int dx = -(R + 1); dx <= R + 1; ++dx) {
+            int px = cx + dx; if (px < 0 || px >= LOBBY_CW) continue;
+            int d2 = dx * dx + dy * dy;
+            if (d2 <= r2i) s_lobby_canvas[py * LOBBY_CW + px] = 0xFF2E3036u;
+            else if (d2 <= r2o) s_lobby_canvas[py * LOBBY_CW + px] = 0xFF586070u;
+        }
+    }
+    int ir = R * 68 / 100;
+    if (code == 'O') {
+        int ro = ir * ir, ri = (ir - 2) * (ir - 2);
+        for (int dy = -ir; dy <= ir; ++dy)
+            for (int dx = -ir; dx <= ir; ++dx) {
+                int d2 = dx * dx + dy * dy;
+                if (d2 <= ro && d2 >= ri && cy + dy >= 0 && cy + dy < LOBBY_CH && cx + dx >= 0 && cx + dx < LOBBY_CW)
+                    s_lobby_canvas[(cy + dy) * LOBBY_CW + cx + dx] = 0xFFE84860u;
+            }
+    } else if (code == 'X') {
+        int d = ir * 70 / 100;
+        lobby_line(cx - d, cy - d, cx + d, cy + d, 0xFF8898F8u);
+        lobby_line(cx + d, cy - d, cx - d, cy + d, 0xFF8898F8u);
+    } else if (code == 'T') {
+        int ax = cx, ay = cy - ir, bx = cx - ir * 85 / 100, by = cy + ir * 65 / 100, cx2 = cx + ir * 85 / 100;
+        lobby_line(ax, ay, bx, by, 0xFF30D898u);
+        lobby_line(bx, by, cx2, by, 0xFF30D898u);
+        lobby_line(cx2, by, ax, ay, 0xFF30D898u);
+    } else if (code == 'S') {
+        int d = ir * 68 / 100;
+        lobby_line(cx - d, cy - d, cx + d, cy - d, 0xFFE878C0u);
+        lobby_line(cx + d, cy - d, cx + d, cy + d, 0xFFE878C0u);
+        lobby_line(cx + d, cy + d, cx - d, cy + d, 0xFFE878C0u);
+        lobby_line(cx - d, cy + d, cx - d, cy - d, 0xFFE878C0u);
+    }
+}
+
+static void draw_hint_c(const Ps1Canvas* c, int win_h, float nx, float ny, int scale,
+                        const char* text, float r, float g, float b) {
+    int cx = c->ox + (int)(nx * c->cw);
+    int y = c->oy + (int)(ny * c->ch);
+    int R = scale * 4 + 1;
+    int cy = y + (7 * scale) / 2;
+    for (const char* p = text; *p; ) {
+        if (p[0] == '{' && p[1] && p[2] == '}') {
+            lobby_btn_icon(p[1], cx + R, cy, R);
+            cx += R * 2 + scale * 2;
+            p += 3;
+        } else {
+            char buf[64]; int n = 0;
+            while (*p && !(p[0] == '{' && p[1] && p[2] == '}') && n < 63) buf[n++] = *p++;
+            buf[n] = 0;
+            draw_text_px(cx, y, scale, win_h, buf, r, g, b, 0, 0, 0, 0);
+            cx += n * 6 * scale;
+        }
+    }
+}
+
 #define AVATAR_TEX_W 128
 #define AVATAR_TEX_H 160
 
-typedef void (APIENTRY *PFN_glGenFramebuffers)(GLsizei, GLuint*);
-typedef void (APIENTRY *PFN_glBindFramebuffer)(GLenum, GLuint);
-typedef void (APIENTRY *PFN_glFramebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint);
-typedef void (APIENTRY *PFN_glBlitFramebuffer)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
-
-#ifndef GL_READ_FRAMEBUFFER
-#define GL_READ_FRAMEBUFFER 0x8CA8
-#endif
-#ifndef GL_DRAW_FRAMEBUFFER
-#define GL_DRAW_FRAMEBUFFER 0x8CA9
-#endif
-#ifndef GL_DRAW_FRAMEBUFFER_BINDING
-#define GL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
-#endif
-#ifndef GL_READ_FRAMEBUFFER_BINDING
-#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
-#endif
-#ifndef GL_COLOR_ATTACHMENT0
-#define GL_COLOR_ATTACHMENT0 0x8CE0
-#endif
-
-static int s_gl_fbo_init = 0;
-static PFN_glGenFramebuffers p_glGenFramebuffers = NULL;
-static PFN_glBindFramebuffer p_glBindFramebuffer = NULL;
-static PFN_glFramebufferTexture2D p_glFramebufferTexture2D = NULL;
-static PFN_glBlitFramebuffer p_glBlitFramebuffer = NULL;
-static GLuint s_avatar_fbo = 0;
-static GLuint s_avatar_tex[BAG2_AVATAR_COUNT] = {0};
+static unsigned char* s_avatar_px[BAG2_AVATAR_COUNT] = {0};
 static int s_avatar_tried[BAG2_AVATAR_COUNT] = {0};
 
 typedef struct {
     const char* path;
     int w, h;
-    GLuint tex;
+    unsigned char* px;
     int tried;
 } UiSpriteTex;
 
 static UiSpriteTex s_ui_sprites[5] = {
-    { "online_avatars/hdr_lobby.rgba",  320,  56, 0, 0 },
-    { "online_avatars/hdr_room.rgba",   320,  56, 0, 0 },
-    { "online_avatars/vs_badge.rgba",    96,  64, 0, 0 },
-    { "online_avatars/side_left.rgba",   48, 448, 0, 0 },
-    { "online_avatars/side_right.rgba",  48, 448, 0, 0 }
+    { "online_avatars/hdr_lobby.rgba",  320,  56, NULL, 0 },
+    { "online_avatars/hdr_room.rgba",   320,  56, NULL, 0 },
+    { "online_avatars/vs_badge.rgba",    96,  64, NULL, 0 },
+    { "online_avatars/side_left.rgba",   48, 448, NULL, 0 },
+    { "online_avatars/side_right.rgba",  48, 448, NULL, 0 }
 };
 
-static int init_fbo_procs(void) {
-    if (!s_gl_fbo_init) {
-        s_gl_fbo_init = 1;
-        p_glGenFramebuffers = (PFN_glGenFramebuffers)wglGetProcAddress("glGenFramebuffers");
-        p_glBindFramebuffer = (PFN_glBindFramebuffer)wglGetProcAddress("glBindFramebuffer");
-        p_glFramebufferTexture2D = (PFN_glFramebufferTexture2D)wglGetProcAddress("glFramebufferTexture2D");
-        p_glBlitFramebuffer = (PFN_glBlitFramebuffer)wglGetProcAddress("glBlitFramebuffer");
-        if (p_glGenFramebuffers && p_glBindFramebuffer && p_glFramebufferTexture2D && p_glBlitFramebuffer) {
-            p_glGenFramebuffers(1, &s_avatar_fbo);
-        }
-    }
-    return s_avatar_fbo != 0;
-}
-
-static GLuint load_rgba_tex(const char* path, int w, int h) {
+static unsigned char* load_rgba_buf(const char* path, int w, int h) {
     FILE* f = fopen(path, "rb");
-    if (!f) return 0;
+    if (!f) return NULL;
     size_t sz = (size_t)w * (size_t)h * 4;
     unsigned char* pixels = (unsigned char*)malloc(sz);
-    if (!pixels) { fclose(f); return 0; }
+    if (!pixels) { fclose(f); return NULL; }
     size_t rd = fread(pixels, 1, sz, f);
     fclose(f);
-    if (rd != sz) { free(pixels); return 0; }
+    if (rd != sz) { free(pixels); return NULL; }
+    return pixels;
+}
 
-    GLuint tex = 0;
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    free(pixels);
-    return tex;
+static void blit_rgba_buf(const unsigned char* src, int sw, int sh, int dx, int dy, int dw, int dh) {
+    if (!s_lobby_canvas || !src || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
+    for (int j = 0; j < dh; ++j) {
+        int py = dy + j; if (py < 0 || py >= LOBBY_CH) continue;
+        int sy = sh - 1 - (j * sh / dh);
+        for (int i = 0; i < dw; ++i) {
+            int px = dx + i; if (px < 0 || px >= LOBBY_CW) continue;
+            int sx = i * sw / dw;
+            const unsigned char* p = src + ((size_t)sy * (size_t)sw + (size_t)sx) * 4;
+            unsigned a = p[3];
+            if (a < 8) continue;
+            if (a >= 248) {
+                s_lobby_canvas[py * LOBBY_CW + px] = 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
+            } else {
+                uint32_t d = s_lobby_canvas[py * LOBBY_CW + px];
+                unsigned dr = (d >> 16) & 0xFFu, dg = (d >> 8) & 0xFFu, db = d & 0xFFu;
+                unsigned r = (p[0] * a + dr * (255u - a)) / 255u;
+                unsigned g = (p[1] * a + dg * (255u - a)) / 255u;
+                unsigned b = (p[2] * a + db * (255u - a)) / 255u;
+                s_lobby_canvas[py * LOBBY_CW + px] = 0xFF000000u | (r << 16) | (g << 8) | b;
+            }
+        }
+    }
 }
 
 static int blit_ui_sprite(int idx, const Ps1Canvas* c, int win_h, float nx, float ny, float nw, float nh) {
-    if (idx < 0 || idx >= 5 || !init_fbo_procs()) return 0;
+    (void)win_h;
+    if (idx < 0 || idx >= 5) return 0;
     UiSpriteTex* sp = &s_ui_sprites[idx];
-    if (!sp->tex && !sp->tried) {
+    if (!sp->px && !sp->tried) {
         sp->tried = 1;
-        sp->tex = load_rgba_tex(sp->path, sp->w, sp->h);
+        sp->px = load_rgba_buf(sp->path, sp->w, sp->h);
     }
-    if (!sp->tex) return 0;
+    if (!sp->px) return 0;
     int x0 = c->ox + (int)(nx * c->cw);
     int y_top = c->oy + (int)(ny * c->ch);
     int pw = (int)(nw * c->cw);
     int ph = (int)(nh * c->ch);
-    int y0 = win_h - y_top - ph;
-    GLint prev_draw = 0, prev_read = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prev_draw);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_read);
-    glDisable(GL_SCISSOR_TEST);
-    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, s_avatar_fbo);
-    p_glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sp->tex, 0);
-    p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prev_draw);
-    p_glBlitFramebuffer(0, 0, sp->w, sp->h, x0, y0, x0 + pw, y0 + ph, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prev_read);
-    p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prev_draw);
-    glEnable(GL_SCISSOR_TEST);
+    blit_rgba_buf(sp->px, sp->w, sp->h, x0, y_top, pw, ph);
     return 1;
 }
 
 static int ensure_avatar_tex(int avatar_id) {
-    if (avatar_id < 0 || avatar_id >= BAG2_AVATAR_COUNT || !init_fbo_procs()) return 0;
-    if (s_avatar_tex[avatar_id]) return 1;
+    if (avatar_id < 0 || avatar_id >= BAG2_AVATAR_COUNT) return 0;
+    if (s_avatar_px[avatar_id]) return 1;
     if (s_avatar_tried[avatar_id]) return 0;
     s_avatar_tried[avatar_id] = 1;
     char path[128];
     snprintf(path, sizeof(path), "online_avatars/avatar_%d.rgba", avatar_id);
-    s_avatar_tex[avatar_id] = load_rgba_tex(path, AVATAR_TEX_W, AVATAR_TEX_H);
-    return s_avatar_tex[avatar_id] != 0;
+    s_avatar_px[avatar_id] = load_rgba_buf(path, AVATAR_TEX_W, AVATAR_TEX_H);
+    return s_avatar_px[avatar_id] != NULL;
 }
 
 static void draw_avatar_portrait(const Ps1Canvas* c, int win_h, float nx, float ny, float nw, float nh,
@@ -725,18 +782,7 @@ static void draw_avatar_portrait(const Ps1Canvas* c, int win_h, float nx, float 
         int y_top = c->oy + (int)(ny * c->ch) + 3;
         int pw = (int)(nw * c->cw) - 6;
         int ph = (int)(nh * c->ch) - 6;
-        int y0 = win_h - y_top - ph;
-        GLint prev_draw = 0, prev_read = 0;
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prev_draw);
-        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_read);
-        glDisable(GL_SCISSOR_TEST);
-        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, s_avatar_fbo);
-        p_glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_avatar_tex[avatar_id], 0);
-        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prev_draw);
-        p_glBlitFramebuffer(0, 0, AVATAR_TEX_W, AVATAR_TEX_H, x0, y0, x0 + pw, y0 + ph, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prev_read);
-        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prev_draw);
-        glEnable(GL_SCISSOR_TEST);
+        blit_rgba_buf(s_avatar_px[avatar_id], AVATAR_TEX_W, AVATAR_TEX_H, x0, y_top, pw, ph);
     } else {
         /* Fallback stylized silhouette */
         fill_c(c, win_h, nx + 0.012f, ny + nh * 0.68f, nw - 0.024f, nh * 0.28f, av->acc_r, av->acc_g, av->acc_b);
@@ -751,25 +797,14 @@ static void draw_avatar_portrait(const Ps1Canvas* c, int win_h, float nx, float 
 static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
     (void)ctx;
     if (s_mode == UI_CLOSED || fb_w <= 0 || fb_h <= 0) return;
+    if (!s_lobby_canvas) s_lobby_canvas = (uint32_t*)malloc((size_t)LOBBY_CW * LOBBY_CH * 4);
+    if (!s_lobby_canvas) return;
+    memset(s_lobby_canvas, 0, (size_t)LOBBY_CW * LOBBY_CH * 4);
 
     const LobbyClientState* st = bag2jp_lobby_state();
-    GLboolean scissor_was = glIsEnabled(GL_SCISSOR_TEST);
-    GLint prev_scissor[4];
-    GLfloat prev_clear[4];
-    glGetIntegerv(GL_SCISSOR_BOX, prev_scissor);
-    glGetFloatv(GL_COLOR_CLEAR_VALUE, prev_clear);
-    glEnable(GL_SCISSOR_TEST);
-
-    /* Center 4:3 PS1 canvas inside window */
-    Ps1Canvas c;
-    c.ch = fb_h;
-    c.cw = (fb_h * 4) / 3;
-    if (c.cw > fb_w) {
-        c.cw = fb_w;
-        c.ch = (fb_w * 3) / 4;
-    }
-    c.ox = (fb_w - c.cw) / 2;
-    c.oy = (fb_h - c.ch) / 2;
+    Ps1Canvas c = { 0, 0, LOBBY_CW, LOBBY_CH };
+    const int win_h = LOBBY_CH;
+    (void)win_h;
 
     int s_sm = c.ch / 260; if (s_sm < 2) s_sm = 2;
     int s_md = c.ch / 190; if (s_md < 2) s_md = 2;
@@ -858,7 +893,7 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
 
         /* Bottom white PS1 hotkey strip */
         fill_c(&c, fb_h, 0.0f, 0.930f, 1.0f, 0.070f, 0.94f, 0.96f, 0.98f);
-        draw_text_c(&c, fb_h, 0.06f, 0.950f, s_sm, "[C] CREATE  [R] REFRESH  [ENTER] JOIN  [ESC] BACK", 0.06f, 0.06f, 0.08f, 0, 0, 0, 0);
+        draw_hint_c(&c, fb_h, 0.08f, 0.948f, s_sm, "{S} CREATE   {T} REFRESH   {X} JOIN   {O} BACK", 0.06f, 0.06f, 0.08f);
     } else if (s_mode == UI_ROOM) {
         /* Exact Character Select split: Mustard-yellow (1P/HOST) | Sky-blue (2P/GUEST) */
         fill_c(&c, fb_h, 0.0f, 0.0f, 0.50f, 1.0f, 0.85f, 0.72f, 0.12f);
@@ -935,9 +970,9 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
 
         /* Bottom white PS1 hotkey strip */
         fill_c(&c, fb_h, 0.16f, 0.930f, 0.68f, 0.060f, 0.94f, 0.96f, 0.98f);
-        draw_text_c(&c, fb_h, 0.20f, 0.946f, s_sm,
-                    st->is_host ? "[F6] START [F7] KICK [F4] AVATAR [ESC] LEAVE" : "[F5] READY  [F4] AVATAR  [ESC] LEAVE",
-                    0.06f, 0.06f, 0.08f, 0, 0, 0, 0);
+        draw_hint_c(&c, fb_h, 0.14f, 0.946f, s_sm,
+                    st->is_host ? "{S} START   {T} AVATAR   {O} LEAVE" : "{S} READY   {T} AVATAR   {O} LEAVE",
+                    0.06f, 0.06f, 0.08f);
     }
 
     /* P3: Temporary red PS1 error/alert banner */
@@ -961,9 +996,7 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
         }
     }
 
-    glClearColor(prev_clear[0], prev_clear[1], prev_clear[2], prev_clear[3]);
-    glScissor(prev_scissor[0], prev_scissor[1], prev_scissor[2], prev_scissor[3]);
-    if (!scissor_was) glDisable(GL_SCISSOR_TEST);
+    gl_renderer_draw_host_movie(s_lobby_canvas, LOBBY_CW, LOBBY_CH, 1, fb_w, fb_h);
 }
 #endif
 
@@ -985,7 +1018,7 @@ void bag2jp_lobby_ui_init(const char* server_host, uint16_t server_port,
     if (env_name && env_name[0]) snprintf(s_player_name, sizeof(s_player_name), "%.23s", env_name);
 #ifdef _WIN32
     psx_host_set_input_sink(lobby_input_sink, NULL);
-    psx_host_overlay_set_draw_cb(lobby_draw_cb, NULL);
+    bag2jp_hud_add(lobby_draw_cb, NULL);
 #endif
 }
 

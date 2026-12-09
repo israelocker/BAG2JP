@@ -10,10 +10,12 @@
 #define ST_SYNC_MIN (-5000)
 #define ST_SYNC_MAX 5000
 #define ST_SYNC_STEP 10
-#define ST_SYNC_FAST_STEP 100
+#define ST_SYNC_FAST_STEP 20
 #define ST_SYNC_DELAY 18
-#define ST_SYNC_REPEAT 6
+#define ST_SYNC_REPEAT 4
+#define ST_SYNC_MED_AFTER 60
 #define ST_SYNC_FAST_AFTER 120
+#define ST_SYNC_TURBO_AFTER 180
 
 typedef struct { int dir, held; } StSyncRepeat;
 
@@ -22,7 +24,10 @@ static int st_sync_step(StSyncRepeat *r, int dir, int value) {
     if (dir != r->dir) { r->dir = dir; r->held = 0; }
     if (!dir) return value;
     if (r->held == 0) step = ST_SYNC_STEP;
-    else if (r->held >= ST_SYNC_FAST_AFTER) step = ST_SYNC_FAST_STEP;
+    else if (r->held >= ST_SYNC_TURBO_AFTER) step = ST_SYNC_FAST_STEP;
+    else if (r->held >= ST_SYNC_FAST_AFTER) step = ST_SYNC_STEP;
+    else if (r->held >= ST_SYNC_MED_AFTER && (r->held - ST_SYNC_MED_AFTER) % 2 == 0)
+        step = ST_SYNC_STEP;
     else if (r->held >= ST_SYNC_DELAY && (r->held - ST_SYNC_DELAY) % ST_SYNC_REPEAT == 0)
         step = ST_SYNC_STEP;
     r->held++;
