@@ -69,33 +69,24 @@ def find_head_nodes(model, slot_map: list[int]) -> set[int]:
     return heads
 
 
-def apply_big_head(world, posed, head_nodes: set[int], scale: float = 4.0):
+def apply_big_head(world, posed, head_nodes: set[int], scale: float = 4.0, neck_frac: float = 0.16):
     """Exact native BAG2 Capoeira big-head transform: scale head node + children around the
-    head bone's joint origin (posed[root].t) while keeping the body 100% untouched (1.0x)."""
+    chin pivot while keeping the body and welded neck vertices at 1.0x."""
     if not head_nodes:
         return world
     root = min(head_nodes)
     if root not in world.positions or len(world.positions[root]) == 0:
         return world
-    # Native bone joint origin from posed[root].t (fallback to bottom-center of head if absent)
-    np_root = posed[root]
     pts_root = world.positions[root]
     head_h = float(np.max(pts_root[:, 1]) - np.min(pts_root[:, 1]))
-    pivot = np.array(np_root.t, dtype=float) if hasattr(np_root, "t") else np.array([
-        float(np.mean(pts_root[:, 0])),
-        float(np.min(pts_root[:, 1])),
-        float(np.mean(pts_root[:, 2])),
-    ])
-    # Keep welded neck vertices (bottom 22% of head node, e.g. Heat/Strike) at ~1.0x
-    # and scale only the head above the chin to 4.0x around the chin pivot.
     min_y = float(np.min(pts_root[:, 1]))
-    chin_y = min_y + head_h * 0.22
+    chin_y = min_y + head_h * neck_frac
     pivot = np.array([float(np.mean(pts_root[:, 0])), chin_y, float(np.mean(pts_root[:, 2]))])
     for n in head_nodes:
         if n in world.positions and len(world.positions[n]) > 0:
             p = world.positions[n]
-            if n == root and head_h > 1e-3:
-                t = np.clip((p[:, 1] - min_y) / (head_h * 0.22), 0.0, 1.0)[:, None]
+            if n == root and head_h > 1e-3 and neck_frac > 0.0:
+                t = np.clip((p[:, 1] - min_y) / (head_h * neck_frac), 0.0, 1.0)[:, None]
                 s = 1.0 + (scale - 1.0) * t
                 world.positions[n] = pivot + (p - pivot) * s
             else:
@@ -133,8 +124,9 @@ def build_clip(char_idx: int, char_name: str, pose_idx: int, motion_id: int,
     for fi in frame_indices:
         smp = sample_motion(mot, fi)
         posed = pose_model(model, smp, slot_map)
+        nf = 0.22 if char_name == "heat" else (0.10 if char_name == "strike" else 0.14)
         w = world_meshes(model, posed)
-        w = apply_big_head(w, posed, head_nodes, scale=head_scale)
+        w = apply_big_head(w, posed, head_nodes, scale=head_scale, neck_frac=nf)
         worlds.append(w)
         for pts in w.positions.values():
             if len(pts) > 0:
