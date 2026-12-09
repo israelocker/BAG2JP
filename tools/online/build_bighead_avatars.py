@@ -27,7 +27,7 @@ from tools.move_viewer.model_codec import load_character  # noqa: E402
 from tools.move_viewer.pose import decode_motion, pose_model, sample_motion, world_meshes  # noqa: E402
 from tools.move_viewer.render_offline import BACKGROUND, character_slot_map, render_scene  # noqa: E402
 
-# 10 standard BAG2 dancers (matches s_avatars[] order in bag2jp_lobby_ui.c)
+# 12 BAG2 dancers (matches s_avatars[0..11] in bag2jp_lobby_ui.c)
 CHAR_SPECS: list[tuple[int, str, str]] = [
     (0, "heat", "heat"),
     (1, "hiro", "hiro"),
@@ -39,6 +39,8 @@ CHAR_SPECS: list[tuple[int, str, str]] = [
     (7, "bio", "bi_o"),       # Gas-O / Bi-O slot
     (8, "comet", "comet"),
     (9, "capoeira", "capoeira"),
+    (10, "roboz", "robo_z_gold"),
+    (11, "pander", "pander"),
 ]
 
 # 4 representative looping motions (motion indices in BAG2 001.bin character banks)
@@ -67,24 +69,42 @@ def find_head_nodes(model, slot_map: list[int]) -> set[int]:
     return heads
 
 
-def apply_big_head(world, model, head_nodes: set[int], scale: float = 2.5):
-    """Scale head node vertices around the primary head pivot (Capoeira Jammer big-head effect)."""
+def apply_big_head(world, model, head_nodes: set[int], scale: float = 3.2):
+    """Chibi / Capoeira Jammer big-head effect: huge head (~3.2x) seated on a compact chibi body."""
     if not head_nodes:
         return world
-    # Find primary head root (smallest index in head_nodes)
     root = min(head_nodes)
     if root not in world.positions or len(world.positions[root]) == 0:
         return world
+    # 1. Compact the body slightly around the feet (chibi proportions)
+    body_pts = [pts for n, pts in world.positions.items() if n not in head_nodes and len(pts) > 0]
+    if not body_pts:
+        return world
+    bcat = np.concatenate(body_pts, axis=0)
+    feet_y = float(np.min(bcat[:, 1]))
+    body_scale_y = 0.62
+    for n, pts in world.positions.items():
+        if n not in head_nodes and len(pts) > 0:
+            p = pts.copy()
+            p[:, 1] = feet_y + (p[:, 1] - feet_y) * body_scale_y
+            world.positions[n] = p
+    # 2. Scale head ~3.2x around its center and seat it directly on top of the shoulders (no long neck)
     pts = world.positions[root]
-    # Pivot near the bottom-center of the head (neck attachment)
-    pivot = np.array([
+    head_center = np.array([
         float(np.mean(pts[:, 0])),
-        float(np.min(pts[:, 1])),
+        float(np.mean(pts[:, 1])),
         float(np.mean(pts[:, 2])),
     ])
+    old_neck_y = float(np.min(pts[:, 1]))
+    new_neck_y = feet_y + (old_neck_y - feet_y) * body_scale_y - (float(np.max(pts[:, 1])) - old_neck_y) * 0.25
+    # After scaling around head_center, bottom of head moves to head_center[1] - (head_center[1] - old_neck_y) * scale
+    scaled_bottom_y = head_center[1] - (head_center[1] - old_neck_y) * scale
+    dy = new_neck_y - scaled_bottom_y
     for n in head_nodes:
         if n in world.positions and len(world.positions[n]) > 0:
-            world.positions[n] = pivot + (world.positions[n] - pivot) * scale
+            p = head_center + (world.positions[n] - head_center) * scale
+            p[:, 1] += dy
+            world.positions[n] = p
     return world
 
 
@@ -153,7 +173,7 @@ def main() -> int:
     ap.add_argument("--height", type=int, default=120)
     ap.add_argument("--frames", type=int, default=12)
     ap.add_argument("--fps", type=int, default=12)
-    ap.add_argument("--head-scale", type=float, default=2.5)
+    ap.add_argument("--head-scale", type=float, default=3.2)
     ap.add_argument("--preview", action="store_true")
     args = ap.parse_args()
 

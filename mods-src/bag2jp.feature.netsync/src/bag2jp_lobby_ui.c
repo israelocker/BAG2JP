@@ -60,7 +60,7 @@ static int s_player_avatar = 0;          /* small profile picture (0..11) */
 static int s_avatar_char = 0;            /* 3D big-head avatar character (0..9) */
 static int s_avatar_pose = 0;            /* 3D big-head avatar pose loop (0..3) */
 static int s_prof_row = 0;               /* UI_PROFILE cursor (0 name, 1 pic, 2 avatar, 3 pose) */
-#define BAG2_CLIP_CHARS 10
+#define BAG2_CLIP_CHARS 12
 #define BAG2_CLIP_POSES 4
 static const char* const s_pose_names[BAG2_CLIP_POSES] = { "IDLE", "GROOVE", "DANCE", "SPECIAL" };
 static char s_server_host[64] = "127.0.0.1";
