@@ -53,10 +53,10 @@ POSE_MOTIONS: list[tuple[int, str, int]] = [
 
 
 def find_head_nodes(model, slot_map: list[int]) -> set[int]:
-    """Identify head node(s): track 11 in BAG2 skeleton, plus any child of that node."""
+    """Identify head node(s): track 12 in BAG2 skeleton (track 11 is neck/collar), plus children."""
     heads: set[int] = set()
     for n, tr in enumerate(slot_map):
-        if tr == 11 and n < len(model.nodes):
+        if tr == 12 and n < len(model.nodes):
             heads.add(n)
     # Include children of head node (hair, hat, glasses, etc.)
     changed = True
