@@ -673,9 +673,19 @@ static void lobby_btn_icon(char code, int cx, int cy, int R) {
     }
 }
 
-static void draw_hint_c(const Ps1Canvas* c, int win_h, float nx, float ny, int scale,
-                        const char* text, float r, float g, float b) {
-    int cx = c->ox + (int)(nx * c->cw);
+static int hint_px_w(int scale, const char* text) {
+    int w = 0, R = scale * 4 + 1;
+    for (const char* p = text; *p; ) {
+        if (p[0] == '{' && p[1] && p[2] == '}') { w += R * 2 + scale * 2; p += 3; }
+        else { w += 6 * scale; ++p; }
+    }
+    return w;
+}
+
+static void draw_hint_centered(const Ps1Canvas* c, int win_h, float ny, int scale,
+                               const char* text, float r, float g, float b) {
+    int w = hint_px_w(scale, text);
+    int cx = c->ox + (c->cw - w) / 2;
     int y = c->oy + (int)(ny * c->ch);
     int R = scale * 4 + 1;
     int cy = y + (7 * scale) / 2;
@@ -899,18 +909,18 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
         if (!st->connected) {
             snprintf(info1, sizeof(info1), "DISCONNECTED: %.48s", st->last_error);
         } else if (st->room_count == 0) {
-            snprintf(info1, sizeof(info1), "NO ROOMS YET. PRESS [C] TO CREATE A 1V1 ROOM");
+            snprintf(info1, sizeof(info1), "NO ROOMS YET. PRESS {S} TO CREATE");
         } else if (total_pages > 1) {
-            snprintf(info1, sizeof(info1), "ROOMS: %d   PAGE %d/%d   [ENTER] JOIN", st->room_count, page + 1, total_pages);
+            snprintf(info1, sizeof(info1), "ROOMS: %d   PAGE %d/%d   {X} JOIN", st->room_count, page + 1, total_pages);
         } else {
-            snprintf(info1, sizeof(info1), "ROOMS: %d   PRESS [ENTER] TO JOIN SELECTED ROOM", st->room_count);
+            snprintf(info1, sizeof(info1), "ROOMS: %d   PRESS {X} TO JOIN ROOM", st->room_count);
         }
-        draw_text_c(&c, fb_h, 0.115f, 0.800f, s_sm, info1, 0.06f, 0.08f, 0.12f, 0, 0, 0, 0);
-        draw_text_c(&c, fb_h, 0.115f, 0.855f, s_sm, "[P] CHANGE AVATAR   [N] EDIT NAME", 0.12f, 0.22f, 0.36f, 0, 0, 0, 0);
+        draw_hint_centered(&c, fb_h, 0.800f, s_sm, info1, 0.06f, 0.08f, 0.12f);
+        draw_hint_centered(&c, fb_h, 0.855f, s_sm, "[P] CHANGE AVATAR   [N] EDIT NAME", 0.12f, 0.22f, 0.36f);
 
         /* Bottom white PS1 hotkey strip */
         fill_c(&c, fb_h, 0.0f, 0.930f, 1.0f, 0.070f, 0.94f, 0.96f, 0.98f);
-        draw_hint_c(&c, fb_h, 0.08f, 0.948f, s_sm, "{S} CREATE   {T} REFRESH   {X} JOIN   {O} BACK", 0.06f, 0.06f, 0.08f);
+        draw_hint_centered(&c, fb_h, 0.948f, s_sm, "{S} CREATE   {T} REFRESH   {X} JOIN   {O} BACK", 0.06f, 0.06f, 0.08f);
     } else if (s_mode == UI_ROOM) {
         /* Exact Character Select split: Mustard-yellow (1P/HOST) | Sky-blue (2P/GUEST) */
         fill_c(&c, fb_h, 0.0f, 0.0f, 0.50f, 1.0f, 0.85f, 0.72f, 0.12f);
@@ -987,9 +997,9 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
 
         /* Bottom white PS1 hotkey strip */
         fill_c(&c, fb_h, 0.16f, 0.930f, 0.68f, 0.060f, 0.94f, 0.96f, 0.98f);
-        draw_hint_c(&c, fb_h, 0.14f, 0.946f, s_sm,
-                    st->is_host ? "{S} START   {T} AVATAR   {O} LEAVE" : "{S} READY   {T} AVATAR   {O} LEAVE",
-                    0.06f, 0.06f, 0.08f);
+        draw_hint_centered(&c, fb_h, 0.946f, s_sm,
+                           st->is_host ? "{S} START   {T} AVATAR   {O} LEAVE" : "{S} READY   {T} AVATAR   {O} LEAVE",
+                           0.06f, 0.06f, 0.08f);
     }
 
     /* P3: Temporary red PS1 error/alert banner */
