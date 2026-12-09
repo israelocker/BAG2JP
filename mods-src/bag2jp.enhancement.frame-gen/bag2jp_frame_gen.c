@@ -12,21 +12,51 @@
  */
 #include "mod_plugins.h"
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 #define FG_PACKAGE "bag2jp.enhancement.frame-gen"
 #define FG_FEATURE "frame-gen"
-#define FG_DEFAULT "144"
+#define FG_DEFAULT "120"
+
+static int s_fg_desired = 0;
+static int s_fg_applied = -1;
+
+static int fg_window_focused(void) {
+#ifdef _WIN32
+    HWND fg = GetForegroundWindow();
+    if (!fg) return 0;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(fg, &pid);
+    return pid == GetCurrentProcessId();
+#else
+    return 1;
+#endif
+}
 
 static int fg_multiplier(const char* value) {
     if (!value) return 0;
     if (strcmp(value, "60") == 0) return 1;
-    if (strcmp(value, "120") == 0) return 2;
-    if (strcmp(value, "144") == 0) return 3;
+    if (strcmp(value, "120") == 0 || strcmp(value, "144") == 0) return 2;
     return 0;                                    /* "off" */
 }
 
 static void fg_apply(const char* value) {
-    (void)psx_mod_set_external_frame_gen(fg_multiplier(value));
+    s_fg_desired = fg_multiplier(value);
+    const int target = (s_fg_desired > 0 && !fg_window_focused()) ? 0 : s_fg_desired;
+    s_fg_applied = target;
+    (void)psx_mod_set_external_frame_gen(target);
+}
+
+static void bag2jp_frame_gen_vblank(void) {
+    if (s_fg_desired <= 0) return;
+    const int target = fg_window_focused() ? s_fg_desired : 0;
+    if (target != s_fg_applied) {
+        s_fg_applied = target;
+        (void)psx_mod_set_external_frame_gen(target);
+    }
 }
 
 static void bag2jp_frame_gen_activate(void) {
@@ -51,4 +81,6 @@ PSX_MOD_CONSTRUCTOR(bag2jp_register_frame_gen) {
                                              bag2jp_frame_gen_activate);
     (void)psx_mod_register_option_changed_plugin(
         "bag2jp.frame-gen", bag2jp_frame_gen_option_changed);
+    (void)psx_mod_register_vblank_plugin("bag2jp.frame-gen",
+                                         bag2jp_frame_gen_vblank);
 }

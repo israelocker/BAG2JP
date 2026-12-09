@@ -52,8 +52,7 @@
 #define MM_CURSOR        0x80191EBDu
 #define MM_FONT_TABLES   0x8005E2B8u
 #define MM_VIB_Y         143
-#define MM_MODS_Y        164
-#define MM_SOUNDTRACKS_Y (MM_MODS_Y + 20)       /* tighter pitch keeps both extra rows inside the panel (bottom ~y197) */
+#define MM_MODS_Y        172
 
 /* ------------------------------------------------------------------ menu model */
 typedef struct {
@@ -78,9 +77,10 @@ static MmItem s_items[] = {
     {"VS SCREEN",       REG, "vs_screen",       JPI, 1, 0},
     {"HD INTRO",        "bag2jp.enhancement.hd-intro", "hd-intro", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 1, 0},
     {"HD FONT",         "psx.enhancement.hd-textures", "hd-textures", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 0, 0},
-    {"FRAME GEN",       "bag2jp.enhancement.frame-gen", "frame-gen", "multiplier", 4, {"off", "60", "120", "144"}, {"OFF", "60 FPS", "120 FPS", "144 FPS"}, 3, 1},
+    {"FRAME GEN",       "bag2jp.enhancement.frame-gen", "frame-gen", "multiplier", 3, {"off", "60", "120"}, {"OFF", "60 FPS", "120 FPS"}, 2, 1},
     {"AUTOPLAY",        "bag2jp.feature.autoplay", "autoplay", "active", 2, {"false", "true"}, {"OFF", "ON"}, 1, 1},
     {"KEYBOARD",        "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 2},
+    {"SOUNDTRACKS",     "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 3},
 };
 #define MM_N ((int)(sizeof s_items / sizeof s_items[0]))
 
@@ -264,6 +264,8 @@ static uint8_t s_glyph[96][3], s_glyph_h;   /* font 1, copied from guest RAM whe
 static int s_have_glyphs;
 static uint32_t* s_canvas;
 static int st_open_flag;                    /* SOUNDTRACKS screen (bag2jp_soundtracks.inc) */
+static atomic_int st_blackout;              /* black curtain during TEST PLAY transitions */
+static atomic_int st_fade;                  /* 0 = clear, 1..15 = fade to black */
 static void st_compose(void);
 
 static int mm_load_png(const char* name, MmImg* im) {
@@ -359,6 +361,88 @@ static void cv_text(const char* s, double x, double y, int set, int row, double 
     }
 }
 
+static void cv_line(int x0, int y0, int x1, int y1, int thick, uint32_t c) {
+    const int dx = abs(x1 - x0), dy = abs(y1 - y0), n = dx > dy ? dx : dy;
+    if (n <= 0) return;
+    for (int i = 0; i <= n; ++i) {
+        const int x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+        cv_fill(x - thick, y - thick, x + thick + 1, y + thick + 1, c);
+    }
+}
+static void cv_btn_icon(char code, double cx, double cy, double r) {
+    const int X = (int)(cx * CV_SX), Y = (int)(cy * CV_SY);
+    const int R = (int)(r * CV_SY);
+    if (R < 4) return;
+    /* Compact PlayStation button badge matching the native OPTION MODE icons */
+    cv_dot(cx, cy, (double)R + 1.5, 0xFF586070u);
+    cv_dot(cx, cy, (double)R, 0xFF2E3036u);
+    const int t = R >= 10 ? 2 : 1;
+    const int ir = R * 72 / 100;
+    if (code == 'O') {
+        const int r2o = ir * ir, r2i = (ir - (t + 2)) * (ir - (t + 2));
+        for (int dy = -ir; dy <= ir; ++dy)
+            for (int dx = -ir; dx <= ir; ++dx) {
+                const int d2 = dx * dx + dy * dy;
+                if (d2 <= r2o && d2 >= r2i && Y + dy >= 0 && Y + dy < CV_H && X + dx >= 0 && X + dx < CV_W)
+                    s_canvas[(Y + dy) * CV_W + X + dx] = 0xFFE84860u;
+            }
+    } else if (code == 'X') {
+        const int d = ir * 72 / 100;
+        cv_line(X - d, Y - d, X + d, Y + d, t, 0xFF8898F8u);
+        cv_line(X + d, Y - d, X - d, Y + d, t, 0xFF8898F8u);
+    } else if (code == 'T') {
+        const int ax = X, ay = Y - ir, bx = X - ir * 88 / 100, by = Y + ir * 65 / 100, cx2 = X + ir * 88 / 100, cy2 = by;
+        cv_line(ax, ay, bx, by, t, 0xFF30D898u);
+        cv_line(bx, by, cx2, cy2, t, 0xFF30D898u);
+        cv_line(cx2, cy2, ax, ay, t, 0xFF30D898u);
+    } else if (code == 'S') {
+        const int d = ir * 72 / 100;
+        cv_line(X - d, Y - d, X + d, Y - d, t, 0xFFE878C0u);
+        cv_line(X + d, Y - d, X + d, Y + d, t, 0xFFE878C0u);
+        cv_line(X + d, Y + d, X - d, Y + d, t, 0xFFE878C0u);
+        cv_line(X - d, Y + d, X - d, Y - d, t, 0xFFE878C0u);
+    } else if (code == 'U' || code == 'D' || code == 'L' || code == 'R') {
+        const uint32_t col = 0xFFF0E060u;
+        const int d = ir * 85 / 100;
+        for (int j = -d; j <= d; ++j) {
+            const int py = Y + j; if (py < 0 || py >= CV_H) continue;
+            for (int i = -d; i <= d; ++i) {
+                const int px = X + i; if (px < 0 || px >= CV_W) continue;
+                int ok = 0;
+                if (code == 'U') ok = abs(i) * 2 * d <= (j + d) * d;
+                else if (code == 'D') ok = abs(i) * 2 * d <= (d - j) * d;
+                else if (code == 'L') ok = abs(j) * 2 * d <= (i + d) * d;
+                else if (code == 'R') ok = abs(j) * 2 * d <= (d - i) * d;
+                if (ok) s_canvas[py * CV_W + px] = col;
+            }
+        }
+    }
+}
+static double cv_hint_w(const char* s, double k) {
+    double w = 0; const double iw = s_glyph_h * k * 1.45;
+    for (const char* p = s; *p; ) {
+        if (p[0] == '{' && p[1] && p[2] == '}') { w += iw + 2.0; p += 3; }
+        else { char b[2] = { *p++, 0 }; w += cv_text_w(b, k); }
+    }
+    return w;
+}
+static void cv_hint(const char* s, double x, double y, int row, double k) {
+    const double r = s_glyph_h * k * 0.68, cy = y + s_glyph_h * k * 0.5, iw = s_glyph_h * k * 1.45;
+    double cx = x;
+    for (const char* p = s; *p; ) {
+        if (p[0] == '{' && p[1] && p[2] == '}') {
+            cv_btn_icon(p[1], cx + iw * 0.5, cy, r);
+            cx += iw + 2.0; p += 3;
+        } else {
+            char b[64]; int n = 0;
+            while (*p && !(p[0] == '{' && p[1] && p[2] == '}') && n < 63) b[n++] = *p++;
+            b[n] = 0;
+            cv_text(b, cx, y, 0, row, k);
+            cx += cv_text_w(b, k);
+        }
+    }
+}
+
 static void mm_compose_keyboard(void) {
     cv_text("KEYBOARD", 28, 8, 0, 6, 1.6);
     const double k = 0.72, row_h = (200.0 - 50) / KB_LEFT;
@@ -375,13 +459,14 @@ static void mm_compose_keyboard(void) {
         cv_text(v, x1 - cv_text_w(v, k), y, 0, row, k);
     }
     const char* foot = s_kb_wait ? "PRESS THE NEW KEY   ESC CANCEL"
-                     : s_kb_note[0] ? s_kb_note : "ARROWS MOVE   O CHANGE   X BACK";
-    cv_text(foot, 24, 218, 0, 5, 0.66);
+                     : s_kb_note[0] ? s_kb_note : "{U}{D}{L}{R} MOVE   {O} CHANGE   {X} BACK";
+    cv_hint(foot, 24, 218, 5, 0.66);
 }
 
 static void mm_compose(void) {
     if (!s_canvas) s_canvas = (uint32_t*)malloc((size_t)CV_W * CV_H * 4);
     if (!s_canvas) return;
+    if (atomic_load(&st_blackout)) { cv_fill(0, 0, CV_W, CV_H, 0xFF000000u); return; }
     /* background like OPTION MODE: light blue, white rounded panel */
     for (int y = 0; y < CV_H; ++y) {
         const unsigned t = (unsigned)(y * 40 / CV_H);
@@ -389,7 +474,21 @@ static void mm_compose(void) {
     }
     cv_round_rect(26, 44, 494, 212, 8, 0xFF9AA4B4u);     /* shadow */
     cv_round_rect(20, 38, 488, 206, 8, 0xFFF0F0F0u);
-    if (st_open_flag) { st_compose(); return; }
+    if (st_open_flag) {
+        st_compose();
+        const int f = atomic_load(&st_fade);
+        if (f > 0) {
+            const unsigned keep = f >= 15 ? 0u : (unsigned)(15 - f);
+            for (int i = 0; i < CV_W * CV_H; ++i) {
+                const uint32_t c = s_canvas[i];
+                const unsigned r = (((c >> 16) & 0xFFu) * keep) / 15u;
+                const unsigned g = (((c >> 8) & 0xFFu) * keep) / 15u;
+                const unsigned b = ((c & 0xFFu) * keep) / 15u;
+                s_canvas[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+            }
+        }
+        return;
+    }
     if (s_page == 1) { mm_compose_keyboard(); return; }
     cv_text("MODS", 28, 8, 0, 6, 1.6);
     /* rows fill the panel: the natural size (0.72) when they fit, smaller otherwise */
@@ -403,7 +502,7 @@ static void mm_compose(void) {
         const double cy = y + s_glyph_h * k * 0.5;
         if (sel) cv_dot(33, cy, 8.5, 0xFFD85840u);           /* the game's cursor dot */
         cv_text(it->label, 42, y, 0, row, k);
-        const char* v = it->kind == 1 ? s_code : it->kind == 2 ? "CHANGE KEYS" : it->names[it->cur];
+        const char* v = it->kind == 1 ? s_code : it->kind == 2 ? "CHANGE KEYS" : it->kind == 3 ? "SYNC & TEST" : it->names[it->cur];
         const double vw = cv_text_w(v, k);
         cv_text(v, 470 - vw, y, 0, row, k);
         if (it->kind == 1 && s_edit && sel) {                     /* underline the letter being changed */
@@ -415,9 +514,9 @@ static void mm_compose(void) {
         }
         if (!it->live && it->cur != it->boot) cv_dot(478, cy, 6.5, 0xFFE8A030u);   /* pending: next start */
     }
-    cv_text(s_edit ? "UP DOWN LETTER   LEFT RIGHT MOVE   O OK"
-                   : (s_items[s_sel].kind == 1 ? "O EDIT   X EXIT" : s_items[s_sel].kind == 2 ? "O OPEN   X EXIT"
-                                                                                      : "LEFT RIGHT CHANGE   X EXIT"), 24, 218, 0, 5, 0.66);
+    cv_hint(s_edit ? "{U}{D} LETTER   {L}{R} MOVE   {O} OK"
+                   : (s_items[s_sel].kind == 1 ? "{O} EDIT   {X} EXIT" : (s_items[s_sel].kind == 2 || s_items[s_sel].kind == 3) ? "{O} OPEN   {X} EXIT"
+                                                                                      : "{L}{R} CHANGE   {X} EXIT"), 24, 218, 5, 0.66);
     if (!s_edit) {
         const double nw = cv_text_w("APPLIES ON NEXT START", 0.66);
         cv_dot(488 - nw - 8, 218 + s_glyph_h * 0.33, 6.5, 0xFFE8A030u);
@@ -511,6 +610,7 @@ static int mm_pad(const PSXModPadFrame* in, PSXModPadOutput* out) {
         MmItem* it = &s_items[s_sel];
         if (it->kind == 1 && (press & 0x2000u)) { s_edit = 1; s_edit_pos = 0; }
         else if (it->kind == 2 && (press & 0x2000u)) { s_page = 1; s_kb_sel = 0; s_kb_wait = s_kb_hold = 0; s_kb_note[0] = 0; }
+        else if (it->kind == 3 && (press & 0x2000u)) { st_open(); }
         else if (it->kind && (press & (0x0020u | 0x0080u))) { /* text item: no left/right */ }
         else if (press & 0x0010u) s_sel = (s_sel + MM_N - 1) % MM_N;
         else if (press & 0x0040u) s_sel = (s_sel + 1) % MM_N;
@@ -535,9 +635,6 @@ static void mm_circle_hook(struct CPUState* cpu, uint32_t address) {
     if (cur == 3) {
         if (cpu->gpr[2] & 0x20u) mm_open();
         cpu->gpr[2] &= ~0x20u;                  /* the game must not start its sub-menu transition */
-    } else if (cur == 4) {
-        if (cpu->gpr[2] & 0x20u) st_open();
-        cpu->gpr[2] &= ~0x20u;
     }
 }
 
@@ -574,10 +671,8 @@ static void mm_text_fn(struct CPUState* cpu, uint32_t address) {
     }
     if (s_enabled) {
         static const uint32_t mods[] = {0x53444F4Du, 0};                            /* "MODS" */
-        static const uint32_t tracks[] = {0x4E554F53u, 0x41525444u, 0x00534B43u};   /* "SOUNDTRACKS" */
         const uint32_t args[4] = {a0, a1, a2, a3};
         const uint32_t v1 = mm_text_label(cpu, ra, sp, args, mods, 2, MM_MODS_Y, 3);
-        mm_text_label(cpu, ra, sp, args, tracks, 3, MM_SOUNDTRACKS_Y, 4);
         if (logged < 4) { logged++; mm_log("MODS call -> %u", v1); }
         st_guest(cpu, ra);
     }
@@ -589,9 +684,11 @@ static void mm_vblank(void) {
     song_sync_tick(song_sync_now_ms());
     st_vblank(psx_mod_read_word(0x8005D3D4u));
     if (psx_mod_read_word(MM_GUARD_ADDR) != MM_GUARD_WORD) {
-        if (s_open) mm_close();
+        if (s_open && !atomic_load(&st_blackout)) mm_close();
         if (st_open_flag) {                     /* module 002 gone: no guest context to stop music */
-            st_open_flag = 0; atomic_store(&s_visible, 0); bag2jp_bag1_music_preview(-1);
+            st_open_flag = 0;
+            if (!atomic_load(&st_blackout)) atomic_store(&s_visible, 0);
+            bag2jp_bag1_music_preview(-1);
             st_menu_restart(1);
             mm_log("soundtracks: option module unloaded, closed");
         }
@@ -600,11 +697,9 @@ static void mm_vblank(void) {
     const uint32_t call = psx_mod_read_word(MM_CALL_SITE);
     if (call == MM_CALL_WORD) {
         psx_mod_write_code_word(MM_CALL_SITE, MM_CALL_PATCHED);
-        psx_mod_write_byte(MM_LIMIT, 4);
+        psx_mod_write_byte(MM_LIMIT, 3);
         psx_mod_write_half(MM_CURSOR_POS3, 70);
         psx_mod_write_half(MM_CURSOR_POS3 + 4u, MM_MODS_Y - 2);
-        psx_mod_write_half(MM_CURSOR_POS4, 70);
-        psx_mod_write_half(MM_CURSOR_POS4 + 4u, MM_SOUNDTRACKS_Y - 2);
         mm_log("option menu patched");
     }
 }

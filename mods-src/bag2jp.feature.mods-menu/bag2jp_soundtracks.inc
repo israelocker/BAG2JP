@@ -16,11 +16,12 @@
 #define ST_FN_PLAY      0x800358BCu
 #define ST_FN_STOP      0x80035A10u
 #define ST_FN_MIX       0x80035AE8u
+#define ST_FN_SFX       0x8002E478u
 #define ST_SONG         0x800892E8u
 #define ST_LOOP         0x800892E0u
 #define ST_BASE_VOL     0x800892F4u
 #define ST_VOL_STEPS    10
-#define ST_ROWS         5                      /* song, volume, play, sync, test play */
+#define ST_ROWS         4                      /* song, volume, sync, test play */
 
 /* TEST PLAY: the native 2P path a character-select confirm uses (007 0x80090D64):
  * mode 2, module slot 0 (005.dbi), next root 0x12; 0x8009D3B4 then starts the battle,
@@ -66,10 +67,12 @@ extern void bag2jp_bag1_set_version(int chr, int side, int version);
 
 enum { ST_CMD_NONE, ST_CMD_PLAY, ST_CMD_STOP, ST_CMD_VOL, ST_CMD_CLOSE, ST_CMD_TESTPLAY };
 static int st_open_flag, st_row, st_song, st_vol = ST_VOL_STEPS, st_sync, st_playing, st_cmd;
+static atomic_uint st_pending_sfx;
+static int st_fade_dir;                           /* +1 fading out to TEST PLAY, -1 fading in */
 static int st_ret, st_ret_seen;                  /* TEST PLAY return to SOUNDTRACKS */
 static uint32_t st_ret_frames;
 static atomic_uint st_inject;                     /* buttons pressed for the game (active-high) */
-static int st_match_p1 = -1, st_saved_ver, st_saved_p1 = -1, st_saved_p2 = -1, st_saved_act = -1;
+static int st_match_p1 = -1, st_saved_ver, st_match_p2 = -1, st_saved_ver_p2, st_saved_p1 = -1, st_saved_p2 = -1, st_saved_act = -1;
 static int st_menu_song = -1, st_menu_loop, st_entered;
 static StSyncRepeat st_rep;
 static MmImg st_thumb[64];
@@ -89,6 +92,10 @@ static void st_menu_restart(int allow) {
     else if (w != ST_RESTART_ORIG && w != ST_RESTART_SKIP) mm_log("soundtracks: restart guard %08X", w);
 }
 
+static int st_song_has_stage(int i) {
+    int xa = -1;
+    return bag2jp_bag1_song_info(i, NULL, &xa, NULL) && xa >= 0 && xa < ST_MAX_STAGE;
+}
 static const char* st_name(int i) {
     const char* n = NULL; return bag2jp_bag1_song_info(i, &n, NULL, NULL) ? n : "";
 }
@@ -100,15 +107,15 @@ static void st_label(int i, char* out, size_t n) {
 static void st_select_song(int i) {
     st_song = i;
     st_sync = song_sync_get(st_name(i));
-    if (st_playing || st_cmd == ST_CMD_PLAY) st_cmd = ST_CMD_STOP;   /* changing song stops the preview */
+    st_cmd = ST_CMD_PLAY;   /* changing song immediately previews the new song */
 }
 
 static void st_open(void) {
     if (st_open_flag) return;
     mm_read_glyphs();
-    st_open_flag = 1; st_entered = 0; st_row = 0; st_cmd = ST_CMD_NONE;
+    st_open_flag = 1; st_entered = 0; st_row = 0; st_cmd = ST_CMD_PLAY;
     st_rep.dir = st_rep.held = 0;
-    if (st_song >= bag2jp_bag1_song_count()) st_song = 0;
+    if (st_song >= bag2jp_bag1_song_count() || !st_song_has_stage(st_song)) st_song = 0;
     st_sync = song_sync_get(st_name(st_song));
     s_swallow = 1;
     atomic_store(&s_dirty, 1); atomic_store(&s_visible, 1);
@@ -133,6 +140,10 @@ static int st_ap_write(const char* id, int on) {
 /* Emulation thread, inside the option menu text hook: performs the queued command. */
 static void st_guest(struct CPUState* cpu, uint32_t ra) {
     if (!st_open_flag) return;
+    const unsigned sfx = atomic_exchange(&st_pending_sfx, 0);
+    for (unsigned i = 0; i < 3; ++i)
+        if (sfx & (1u << i))
+            psx_mod_call_guest(cpu, ST_FN_SFX, ra, 0x200u + i, ~0u, ~0u, ~0u);
     if (!st_entered) {                         /* stop the menu song, remember it for the exit */
         st_entered = 1;
         st_menu_song = st_song_now();
@@ -168,13 +179,18 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
         } else {
             song_sync_flush();
             st_menu_restart(1);
-            st_open_flag = 0; atomic_store(&s_visible, 0);
-            /* P1 keeps the stage owner in its own version; the rival is BAG2-native. */
+            s_open = 0; st_open_flag = 0;
+            atomic_store(&st_blackout, 1); atomic_store(&s_visible, 1); atomic_store(&s_dirty, 1);
+            /* P1 keeps the stage owner in its own version; the rival is a standard BAG2 dancer (0..9,
+             * excluding bosses 10 Pander / 11 Robo-Z Gold which can hang the 2P VS loader). */
             int rival;
-            do { rival = rand() % ST_MAX_STAGE; } while (rival == xa);
+            do { rival = rand() % 10; } while (rival == xa);
             st_match_p1 = xa;
             st_saved_ver = bag2jp_bag1_get_version(xa, 0);
             if (st_saved_ver < 0) st_saved_ver = 0;
+            st_match_p2 = rival;
+            st_saved_ver_p2 = bag2jp_bag1_get_version(rival, 1);
+            if (st_saved_ver_p2 < 0) st_saved_ver_p2 = 0;
             bag2jp_bag1_set_version(xa, 0, bag1 ? 1 : 0);
             bag2jp_bag1_set_version(rival, 1, 0);
             st_saved_p1 = st_ap_read(ST_AP_OPT_P1);
@@ -207,7 +223,9 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
         st_menu_restart(1);
         if (st_menu_song != -1) psx_mod_call_guest(cpu, ST_FN_PLAY, ra, (uint32_t)st_menu_song,
                                                    (uint32_t)st_menu_loop & 1u, 0, 0);
-        st_open_flag = 0; atomic_store(&s_visible, 0);
+        st_open_flag = 0;
+        atomic_store(&s_visible, s_open ? 1 : 0);
+        atomic_store(&s_dirty, 1);
         mm_log("soundtracks: close, menu song %d restarted -> %d", st_menu_song, st_song_now());
     }
     const int playing = st_song_now() != -1;
@@ -220,12 +238,23 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
  * natively returns to the title prompt (root 6), then main menu (7) -> OPTIONS (0x14). */
 static void st_restore_session(void) {
     if (st_match_p1 >= 0) bag2jp_bag1_set_version(st_match_p1, 0, st_saved_ver);
+    if (st_match_p2 >= 0) bag2jp_bag1_set_version(st_match_p2, 1, st_saved_ver_p2);
     if (st_saved_p1 >= 0) st_ap_write(ST_AP_OPT_P1, st_saved_p1);
     if (st_saved_p2 >= 0) st_ap_write(ST_AP_OPT_P2, st_saved_p2);
     if (st_saved_act >= 0) st_ap_write(ST_AP_OPT_ACTIVE, st_saved_act);
-    st_match_p1 = -1; st_saved_p1 = st_saved_p2 = st_saved_act = -1;
+    st_match_p1 = st_match_p2 = -1; st_saved_p1 = st_saved_p2 = st_saved_act = -1;
 }
 static void st_vblank(uint32_t root) {
+    if (st_fade_dir != 0) {
+        int f = atomic_load(&st_fade) + st_fade_dir;
+        if (st_fade_dir > 0 && f >= 15) {
+            f = 15; st_fade_dir = 0; st_cmd = ST_CMD_TESTPLAY;
+        } else if (st_fade_dir < 0 && f <= 0) {
+            f = 0; st_fade_dir = 0;
+        }
+        atomic_store(&st_fade, f);
+        atomic_store(&s_dirty, 1);
+    }
     if (st_ret && root == ST_VS_ROOT) {
         /* The 1P VS screen loads only the human side (0xFF on the other) and then waits
          * for a voice of 0xFF forever in 2P mode. Give it both dancers and restart its
@@ -246,13 +275,16 @@ static void st_vblank(uint32_t root) {
     if (st_ret == 1) {
         /* Native VS screen (root 0x13, 005.dbi) shows NOW LOADING and runs the song. */
         atomic_store(&st_inject, 0);
-        if (root == ST_VS_ROOT && !st_ret_seen) { st_ret = 2; st_ret_frames = 0; mm_log("soundtracks: vs screen up"); }
+        if (root == ST_VS_ROOT && !st_ret_seen) {
+            atomic_store(&st_blackout, 0); atomic_store(&s_visible, 0);
+            st_ret = 2; st_ret_frames = 0; mm_log("soundtracks: vs screen up");
+        }
         else if (st_ret_seen && root == ST_MENU_ROOT) {       /* title prompt: START */
             ++st_ret_frames;
             atomic_store(&st_inject, pulse ? ST_PAD_START : 0u);
         } else if (st_ret_seen && root == ST_MAIN_MENU_ROOT) {
             /* Same as 002's own OPTIONS entry (0x80099E4C): root 0x14, once the menu is up. */
-            if (++st_ret_frames >= 60) {
+            if (++st_ret_frames >= 15) {
                 psx_mod_write_word(ST_ROOT, ST_ENTER_OPTIONS);
                 st_ret = 3; st_ret_frames = 0;
                 mm_log("soundtracks: match over, entering options");
@@ -270,23 +302,28 @@ static void st_vblank(uint32_t root) {
                     atomic_store(&st_inject, pulse ? ST_PAD_START : 0u);
                 }
             }
-        } else if (st_ret_seen) {
-            /* 2P exit 0x8009D1A0 has done its cleanup and queued the VS menu (slot 2,
-             * root 0x10); send it to the title prompt like the 1P exit instead. */
+        } else {
+            /* Match ended (results or Pause -> QUIT): 2P exit queues VS menu (slot 2,
+             * root 0x10); redirect it to the title prompt so we return to SOUNDTRACKS. */
             if (root == ST_TRANSITION && psx_mod_read_byte(ST_NEXT_SLOT) == ST_VS_MENU_SLOT &&
                 psx_mod_read_word(ST_NEXT_ROOT) == ST_VS_MENU_ROOT) {
                 psx_mod_write_byte(ST_NEXT_SLOT, ST_TITLE_SLOT);
                 psx_mod_write_word(ST_NEXT_ROOT, ST_MENU_ROOT);
             }
             atomic_store(&st_inject, 0);
-            st_ret = 1; st_ret_frames = 0;
-            mm_log("soundtracks: results left (root %u)", root);
+            atomic_store(&st_blackout, 1); atomic_store(&s_visible, 1); atomic_store(&s_dirty, 1);
+            st_ret_seen = 1; st_ret = 1; st_ret_frames = 0;
+            mm_log("soundtracks: match left (root %u)", root);
         }
     } else if (st_ret == 3) {
         if (root == ST_OPTIONS_ROOT) {
-            psx_mod_write_byte(ST_CURSOR, 4);
-            if (++st_ret_frames >= 10) {
+            psx_mod_write_byte(ST_CURSOR, 3);
+            if (++st_ret_frames >= 2) {
+                atomic_store(&st_blackout, 0);
+                atomic_store(&st_fade, 15);
+                st_fade_dir = -1;
                 st_restore_session();
+                mm_open();
                 st_open();
                 st_ret = 0;
                 mm_log("soundtracks: reopened after test play");
@@ -300,16 +337,25 @@ static void st_pad(uint32_t press, uint32_t down) {
     if (!st_open_flag || st_cmd == ST_CMD_CLOSE) return;
     const int n = bag2jp_bag1_song_count();
     const int lr = (press & 0x0080u) ? -1 : (press & 0x0020u) ? 1 : 0;
-    if (press & 0x0010u) st_row = (st_row + ST_ROWS - 1) % ST_ROWS;
-    else if (press & 0x0040u) st_row = (st_row + 1) % ST_ROWS;
-    else if (press & 0x4000u) { st_cmd = ST_CMD_CLOSE; mm_log("soundtracks: exit"); }
-    else if (st_row == 0 && lr && n > 0) st_select_song((st_song + n + lr) % n);
+    if (press & 0x0010u) { st_row = (st_row + ST_ROWS - 1) % ST_ROWS; atomic_fetch_or(&st_pending_sfx, 1u); }
+    else if (press & 0x0040u) { st_row = (st_row + 1) % ST_ROWS; atomic_fetch_or(&st_pending_sfx, 1u); }
+    else if (press & 0x4000u) { st_cmd = ST_CMD_CLOSE; atomic_fetch_or(&st_pending_sfx, 4u); mm_log("soundtracks: exit"); }
+    else if (press & 0x1000u) { st_cmd = st_playing ? ST_CMD_STOP : ST_CMD_PLAY; }
+    else if (st_row == 0 && lr && n > 0) {
+        int next = st_song;
+        for (int k = 0; k < n; ++k) {
+            next = (next + n + lr) % n;
+            if (st_song_has_stage(next)) { st_select_song(next); break; }
+        }
+    }
     else if (st_row == 1 && lr) {
         const int v = st_vol + lr;
         if (v >= 0 && v <= ST_VOL_STEPS) { st_vol = v; if (st_playing) st_cmd = ST_CMD_VOL; }
-    } else if (st_row == 2 && (press & 0x2000u)) st_cmd = st_playing ? ST_CMD_STOP : ST_CMD_PLAY;
-    else if (st_row == 4 && (press & 0x2000u)) st_cmd = ST_CMD_TESTPLAY;
-    if (st_row == 3) {
+    } else if (st_row == 3 && (press & 0x2000u) && st_fade_dir == 0) {
+        atomic_fetch_or(&st_pending_sfx, 2u);
+        st_fade_dir = 1; atomic_store(&st_fade, 1); atomic_store(&s_dirty, 1);
+    }
+    if (st_row == 2) {
         const int dir = (down & 0x0080u) ? -1 : (down & 0x0020u) ? 1 : 0;
         const int v = st_sync_step(&st_rep, dir, st_sync);
         if (v != st_sync) {
@@ -346,41 +392,79 @@ static void cv_image(const MmImg* im, double px, double py, double pw, double ph
         }
     }
 }
-static void st_bar(double x0, double x1, double y, double frac, double mid, int sel) {
-    const uint32_t track = 0xFFB8C0CCu, fill = sel ? 0xFFD85840u : 0xFF5878A8u;
-    cv_fill((int)(x0 * CV_SX), (int)((y - 1.5) * CV_SY), (int)(x1 * CV_SX), (int)((y + 1.5) * CV_SY), track);
-    const double a = mid >= 0 ? x0 + (x1 - x0) * mid : x0, b = x0 + (x1 - x0) * frac;
-    const double l = a < b ? a : b, r = a < b ? b : a;
-    cv_fill((int)(l * CV_SX), (int)((y - 1.5) * CV_SY), (int)(r * CV_SX + 1), (int)((y + 1.5) * CV_SY), fill);
-    if (mid >= 0) cv_fill((int)(a * CV_SX), (int)((y - 4) * CV_SY), (int)(a * CV_SX + 3), (int)((y + 4) * CV_SY), track);
-    cv_dot(b, y, 7.5, fill);
-}
-static void st_compose(void) {
-    cv_text("SOUNDTRACKS", 28, 8, 0, 6, 1.6);
-    const MmImg* im = st_thumbnail(st_song);
-    cv_round_rect(161, 44, 351, 106, 2, 0xFF404858u);
-    if (im) cv_image(im, 163, 45, 186, 60);
-    else cv_fill((int)(163 * CV_SX), (int)(45 * CV_SY), (int)(349 * CV_SX), (int)(105 * CV_SY), 0xFF283040u);
-    const double k = 0.72, top = 112, row_h = 18.5, lx = 42, vx = 470;
-    char name[48], v[48];
-    st_label(st_song, name, sizeof name);
-    static const char* const labels[ST_ROWS] = {"SONG", "VOLUME", "", "SYNC", "TEST PLAY"};
-    for (int r = 0; r < ST_ROWS; ++r) {
-        const int sel = r == st_row, row = sel ? 6 : 5;
-        const double y = top + r * row_h, cy = y + s_glyph_h * k * 0.5;
-        if (sel) cv_dot(33, cy, 8.5, 0xFFD85840u);
-        cv_text(r == 2 ? (st_playing ? "STOP" : "PLAY") : labels[r], lx, y, 0, row, k);
-        if (r == 0) {
-            snprintf(v, sizeof v, "<  %s  >", name);
-            cv_text(v, vx - cv_text_w(v, k), y, 0, row, k);
-        } else if (r == 1) {
-            st_bar(250, vx - 8, cy, (double)st_vol / ST_VOL_STEPS, -1, sel);
-        } else if (r == 3) {
-            snprintf(v, sizeof v, "%+d MS", st_sync);
-            cv_text(v, vx - cv_text_w(v, k), y, 0, row, k);
-            st_bar(160, 360, cy, (double)(st_sync - ST_SYNC_MIN) / (ST_SYNC_MAX - ST_SYNC_MIN), 0.5, sel);
+static void st_tri(double cx, double cy, double sz, int dir, uint32_t col, uint32_t out) {
+    const int x0 = (int)((cx - sz) * CV_SX), x1 = (int)((cx + sz) * CV_SX);
+    const int y0 = (int)((cy - sz) * CV_SY), y1 = (int)((cy + sz) * CV_SY);
+    const int h = y1 - y0, w = x1 - x0;
+    if (h <= 0 || w <= 0) return;
+    for (int j = 0; j < h; ++j) {
+        const int py = y0 + j; if (py < 0 || py >= CV_H) continue;
+        const double t = 1.0 - fabs((j + 0.5) / h * 2.0 - 1.0);
+        const int span = (int)(t * w);
+        const int a = dir > 0 ? x0 : x1 - span, b = dir > 0 ? x0 + span : x1;
+        for (int px = a; px < b; ++px) {
+            if (px < 0 || px >= CV_W) continue;
+            const int edge = px == a || px == b - 1 || j == 0 || j == h - 1;
+            s_canvas[py * CV_W + px] = edge ? out : col;
         }
     }
-    cv_text(st_row == 3 ? "LEFT RIGHT HOLD TO SPEED UP   X EXIT"
-          : st_row == 2 || st_row == 4 ? "O SELECT   X EXIT" : "LEFT RIGHT CHANGE   X EXIT", 24, 218, 0, 5, 0.66);
+}
+static void st_bar(double x0, double x1, double y, double frac, double mid, int sel) {
+    const uint32_t track = 0xFF241242u, fill = sel ? 0xFF28E030u : 0xFF18A848u;
+    const uint32_t knob = sel ? 0xFFF8E020u : 0xFFD0D8E0u;
+    cv_fill((int)(x0 * CV_SX), (int)((y - 2.0) * CV_SY), (int)(x1 * CV_SX), (int)((y + 2.0) * CV_SY), track);
+    const double a = mid >= 0 ? x0 + (x1 - x0) * mid : x0, b = x0 + (x1 - x0) * frac;
+    const double l = a < b ? a : b, r = a < b ? b : a;
+    cv_fill((int)(l * CV_SX), (int)((y - 2.0) * CV_SY), (int)(r * CV_SX + 1), (int)((y + 2.0) * CV_SY), fill);
+    if (mid >= 0) cv_fill((int)(a * CV_SX), (int)((y - 4.5) * CV_SY), (int)(a * CV_SX + 3), (int)((y + 4.5) * CV_SY), 0xFF8878B0u);
+    cv_dot(b, y, 8.5, 0xFFFFFFFFu);
+    cv_dot(b, y, 6.5, knob);
+}
+static void st_compose(void) {
+    /* Header band + bright cyan background matching the reference layout */
+    cv_fill(0, 0, CV_W, (int)(30 * CV_SY), 0xFFAAD8FAu);
+    cv_fill(0, (int)(30 * CV_SY), CV_W, CV_H, 0xFF28B4E8u);
+    const double tw = cv_text_w("SOUNDTRACKS", 1.35);
+    cv_text("SOUNDTRACKS", (512.0 - tw) * 0.5, 6, 0, 6, 1.35);
+
+    /* Centered stage thumbnail with bright frame */
+    const MmImg* im = st_thumbnail(st_song);
+    cv_fill((int)(156 * CV_SX), (int)(33 * CV_SY), (int)(356 * CV_SX), (int)(97 * CV_SY), 0xFFD8F8E0u);
+    if (im) cv_image(im, 158, 35, 196, 60);
+    else cv_fill((int)(158 * CV_SX), (int)(35 * CV_SY), (int)(354 * CV_SX), (int)(95 * CV_SY), 0xFF202838u);
+
+    /* Centered song name + left/right arrows below thumbnail */
+    char name[48], v[48];
+    st_label(st_song, name, sizeof name);
+    const int song_sel = (st_row == 0);
+    const double nw = cv_text_w(name, 0.92);
+    cv_text(name, (512.0 - nw) * 0.5, 100, 0, song_sel ? 6 : 5, 0.92);
+    st_tri(162, 105, 5.5, -1, song_sel ? 0xFFF8D020u : 0xFFC0A030u, 0xFF803008u);
+    st_tri(350, 105, 5.5,  1, song_sel ? 0xFFF8D020u : 0xFFC0A030u, 0xFF803008u);
+
+    /* Centered dark-purple rounded panel for controls (VOLUME, SYNC, TEST PLAY) */
+    cv_round_rect(96, 120, 416, 212, 6, 0xFF3A1E68u);
+    const double k = 0.74, top = 132, row_h = 26.0, lx = 118, vx = 400;
+    static const char* const labels[ST_ROWS] = {"", "VOLUME", "SYNC", "TEST PLAY"};
+    for (int r = 1; r < ST_ROWS; ++r) {
+        const int sel = (r == st_row), row = sel ? 6 : 5;
+        const double y = top + (r - 1) * row_h, cy = y + s_glyph_h * k * 0.5;
+        if (sel) cv_dot(108, cy, 8.5, 0xFFF8D020u);
+        cv_text(labels[r], lx, y, 0, row, k);
+        if (r == 1) {
+            st_bar(210, vx - 8, cy, (double)st_vol / ST_VOL_STEPS, -1, sel);
+        } else if (r == 2) {
+            snprintf(v, sizeof v, "%+d MS", st_sync);
+            cv_text(v, vx - cv_text_w(v, k), y, 0, row, k);
+            st_bar(178, 316, cy, (double)(st_sync - ST_SYNC_MIN) / (ST_SYNC_MAX - ST_SYNC_MIN), 0.5, sel);
+        } else if (r == 3) {
+            const char* hint = "{O} START";
+            cv_hint(hint, vx - cv_hint_w(hint, 0.66), y + 0.5, row, 0.66);
+        }
+    }
+    const char* ps = st_playing ? "{T} STOP" : "{T} PLAY";
+    char foot[96];
+    if (st_row == 2) snprintf(foot, sizeof foot, "{L}{R} HOLD FAST   %s   {X} EXIT", ps);
+    else snprintf(foot, sizeof foot, "%s   {X} EXIT", ps);
+    cv_hint(foot, (512.0 - cv_hint_w(foot, 0.66)) * 0.5, 221, 5, 0.66);
 }

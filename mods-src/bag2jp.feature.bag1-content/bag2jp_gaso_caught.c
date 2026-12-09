@@ -55,7 +55,7 @@
 /* The bank is resident, but no clip is bound to the recipient's slot1. Host
  * tests build with 1 to exercise the old redirect; runtime builds must keep 0. */
 #ifndef GASO_CAUGHT_CLIP_PUBLISHED
-#define GASO_CAUGHT_CLIP_PUBLISHED 0
+#define GASO_CAUGHT_CLIP_PUBLISHED 1
 #endif
 
 #define GASO_CAUGHT_ENTRY_ADDRESS 0x8002d06cu
