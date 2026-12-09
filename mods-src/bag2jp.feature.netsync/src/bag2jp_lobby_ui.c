@@ -605,8 +605,8 @@ typedef struct {
     int ox, oy, cw, ch; /* 4:3 PS1 canvas in window pixels */
 } Ps1Canvas;
 
-#define LOBBY_CW 640
-#define LOBBY_CH 480
+#define LOBBY_CW 1280
+#define LOBBY_CH 960
 static uint32_t* s_lobby_canvas = NULL;
 
 static uint32_t lobby_rgb(float r, float g, float b) {
