@@ -69,42 +69,24 @@ def find_head_nodes(model, slot_map: list[int]) -> set[int]:
     return heads
 
 
-def apply_big_head(world, model, head_nodes: set[int], scale: float = 3.2):
-    """Chibi / Capoeira Jammer big-head effect: huge head (~3.2x) seated on a compact chibi body."""
+def apply_big_head(world, posed, head_nodes: set[int], scale: float = 3.5):
+    """Exact native BAG2 Capoeira big-head transform: scale head node + children around the
+    head bone's joint origin (posed[root].t) while keeping the body 100% untouched (1.0x)."""
     if not head_nodes:
         return world
     root = min(head_nodes)
     if root not in world.positions or len(world.positions[root]) == 0:
         return world
-    # 1. Compact the body slightly around the feet (chibi proportions)
-    body_pts = [pts for n, pts in world.positions.items() if n not in head_nodes and len(pts) > 0]
-    if not body_pts:
-        return world
-    bcat = np.concatenate(body_pts, axis=0)
-    feet_y = float(np.min(bcat[:, 1]))
-    body_scale_y = 0.62
-    for n, pts in world.positions.items():
-        if n not in head_nodes and len(pts) > 0:
-            p = pts.copy()
-            p[:, 1] = feet_y + (p[:, 1] - feet_y) * body_scale_y
-            world.positions[n] = p
-    # 2. Scale head ~3.2x around its center and seat it directly on top of the shoulders (no long neck)
-    pts = world.positions[root]
-    head_center = np.array([
-        float(np.mean(pts[:, 0])),
-        float(np.mean(pts[:, 1])),
-        float(np.mean(pts[:, 2])),
+    # Native bone joint origin from posed[root].t (fallback to bottom-center of head if absent)
+    np_root = posed[root]
+    pivot = np.array(np_root.t, dtype=float) if hasattr(np_root, "t") else np.array([
+        float(np.mean(world.positions[root][:, 0])),
+        float(np.min(world.positions[root][:, 1])),
+        float(np.mean(world.positions[root][:, 2])),
     ])
-    old_neck_y = float(np.min(pts[:, 1]))
-    new_neck_y = feet_y + (old_neck_y - feet_y) * body_scale_y - (float(np.max(pts[:, 1])) - old_neck_y) * 0.25
-    # After scaling around head_center, bottom of head moves to head_center[1] - (head_center[1] - old_neck_y) * scale
-    scaled_bottom_y = head_center[1] - (head_center[1] - old_neck_y) * scale
-    dy = new_neck_y - scaled_bottom_y
     for n in head_nodes:
         if n in world.positions and len(world.positions[n]) > 0:
-            p = head_center + (world.positions[n] - head_center) * scale
-            p[:, 1] += dy
-            world.positions[n] = p
+            world.positions[n] = pivot + (world.positions[n] - pivot) * scale
     return world
 
 
@@ -139,7 +121,7 @@ def build_clip(char_idx: int, char_name: str, pose_idx: int, motion_id: int,
         smp = sample_motion(mot, fi)
         posed = pose_model(model, smp, slot_map)
         w = world_meshes(model, posed)
-        w = apply_big_head(w, model, head_nodes, scale=head_scale)
+        w = apply_big_head(w, posed, head_nodes, scale=head_scale)
         worlds.append(w)
         for pts in w.positions.values():
             if len(pts) > 0:
@@ -173,7 +155,7 @@ def main() -> int:
     ap.add_argument("--height", type=int, default=120)
     ap.add_argument("--frames", type=int, default=12)
     ap.add_argument("--fps", type=int, default=12)
-    ap.add_argument("--head-scale", type=float, default=3.2)
+    ap.add_argument("--head-scale", type=float, default=3.5)
     ap.add_argument("--preview", action="store_true")
     args = ap.parse_args()
 
