@@ -98,7 +98,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
     else:
         head_nodes = find_head_nodes(model, slot_map)
     head_root = min(head_nodes) if head_nodes else -1
-    neck_frac = 0.0
+    neck_frac = 0.14 if folder in ("kitty_n", "bi_o", "comet") else 0.0
 
     # Decode unique (texture_slot, clut_row) RGBA textures
     tex_map: dict[tuple[int, int], int] = {}

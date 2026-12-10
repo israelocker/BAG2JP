@@ -199,23 +199,11 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
         }
     }
 
-    /* Live per-frame bounding box so no character/pose ever drifts off-screen or zooms in */
-    float bminx = 1e30f, bmaxx = -1e30f, bminy = 1e30f, bmaxy = -1e30f, bminz = 1e30f, bmaxz = -1e30f;
-    for (int ni = 0; ni < m->n_nodes; ++ni) {
-        const B2Node* nd = &m->nodes[ni];
-        for (uint32_t vi = 0; vi < nd->n_verts; ++vi) {
-            float x = nd->wpos[vi * 3 + 0], y = nd->wpos[vi * 3 + 1], z = nd->wpos[vi * 3 + 2];
-            if (x < bminx) bminx = x; if (x > bmaxx) bmaxx = x;
-            if (y < bminy) bminy = y; if (y > bmaxy) bmaxy = y;
-            if (z < bminz) bminz = z; if (z > bmaxz) bmaxz = z;
-        }
-    }
-    float cx = (bminx + bmaxx) * 0.5f, cy = (bminy + bmaxy) * 0.5f, cz = (bminz + bmaxz) * 0.5f;
-    float sx = bmaxx - bminx, sy = bmaxy - bminy;
-    float span = (sx > sy ? sx : sy) * 1.15f;
-    if (span < 1.0f) span = m->span > 1.0f ? m->span : 100.0f;
+    /* Static camera center & span from the model's precomputed bounds (no camera chasing) */
+    float cx = m->cx, cy = m->cy, cz = m->cz;
+    float span = m->span > 1.0f ? m->span * 1.05f : 100.0f;
 
-    /* Orthographic projection (yaw 180 deg = facing camera: x' = -x, y' = y, depth = +z) */
+    /* Orthographic projection (yaw 180 deg = facing camera: x' = -x, y' = y, depth = -z) */
     float pscale = (float)(dw < dh ? dw : dh) / span;
     float hcx = (float)dw * 0.5f, hcy = (float)dh * 0.5f;
 
