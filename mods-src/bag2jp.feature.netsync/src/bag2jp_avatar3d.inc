@@ -168,24 +168,36 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
     }
 
     /* Apply exact native 4.0x Capoeira big-head transform + welded-neck blend */
-    {
-        float min_y = 1e30f, max_y = -1e30f, sum_x = 0.0f, sum_z = 0.0f;
-        uint32_t head_verts = 0;
-        for (int ni = 0; ni < m->n_nodes; ++ni) {
-            const B2Node* nd = &m->nodes[ni];
-            if (!nd->is_head || nd->n_verts == 0) continue;
-            for (uint32_t vi = 0; vi < nd->n_verts; ++vi) {
-                float x = nd->wpos[vi * 3 + 0], y = nd->wpos[vi * 3 + 1], z = nd->wpos[vi * 3 + 2];
+    if (m->head_node >= 0 && m->head_node < m->n_nodes) {
+        const B2Node* hn = &m->nodes[m->head_node];
+        float px = 0.0f, py = 0.0f, pz = 0.0f, min_y = 0.0f, head_h = 0.0f;
+        int valid = 0;
+        if (hn->n_verts > 0) {
+            /* BAG1 / BAG2: pivot from the skull/face node ONLY (never hanging hair/pigtails) */
+            min_y = 1e30f;
+            float max_y = -1e30f, sum_x = 0.0f, sum_z = 0.0f;
+            for (uint32_t vi = 0; vi < hn->n_verts; ++vi) {
+                float x = hn->wpos[vi * 3 + 0], y = hn->wpos[vi * 3 + 1], z = hn->wpos[vi * 3 + 2];
                 if (y < min_y) min_y = y;
                 if (y > max_y) max_y = y;
                 sum_x += x; sum_z += z;
-                head_verts++;
             }
+            head_h = max_y - min_y;
+            px = sum_x / (float)hn->n_verts;
+            py = min_y + head_h * m->neck_frac;
+            pz = sum_z / (float)hn->n_verts;
+            valid = 1;
+        } else {
+            /* BAG3: head_node is a transform-only bone; pivot at its exact world joint translation */
+            const float* a0 = m0_base + (size_t)m->head_node * 12u;
+            const float* a1 = m1_base + (size_t)m->head_node * 12u;
+            px = a0[0] + (a1[0] - a0[0]) * alpha;
+            py = a0[1] + (a1[1] - a0[1]) * alpha;
+            pz = a0[2] + (a1[2] - a0[2]) * alpha;
+            valid = 1;
         }
-        if (head_verts > 0) {
-            float head_h = max_y - min_y;
+        if (valid) {
             float nf = m->neck_frac;
-            float px = sum_x / (float)head_verts, py = min_y + head_h * nf, pz = sum_z / (float)head_verts;
             const float scale = 4.0f;
             for (int ni = 0; ni < m->n_nodes; ++ni) {
                 B2Node* nd = &m->nodes[ni];
