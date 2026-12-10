@@ -1051,7 +1051,7 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
 
         fill_c(&c, fb_h, 0.0f, 0.930f, 1.0f, 0.070f, 0.94f, 0.96f, 0.98f);
         draw_hint_centered(&c, fb_h, 0.948f, s_sm,
-                           s_editing_name ? "TYPE NAME   {X} CONFIRM" : "{X} EDIT   {O} SAVE & BACK",
+                           s_editing_name ? "TYPE NAME   {X} CONFIRM" : "{X} EDIT   {O} SAVE / BACK",
                            0.06f, 0.06f, 0.08f);
     } else if (s_mode == UI_ROOM) {
         /* Exact Character Select split: Mustard-yellow (1P/HOST) | Sky-blue (2P/GUEST) */
@@ -1083,11 +1083,43 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
             draw_text_c(&c, fb_h, 0.785f, 0.315f, s_sm, "READY!", 0.04f, 0.12f, 0.04f, 0, 0, 0, 0);
         }
 
-        /* Character Portraits (Host left, Guest right) with user name labels */
+        /* Character 3D Avatars (Host left + top-left profile pic, Guest right + top-right profile pic) */
         const char* hname = st->host_name[0] ? st->host_name : s_player_name;
         const char* gname = has_guest ? st->guest_name : "WAITING...";
-        draw_avatar_portrait(&c, fb_h, 0.11f, 0.355f, 0.24f, 0.365f, st->host_avatar, 0, hname);
-        draw_avatar_portrait(&c, fb_h, 0.65f, 0.355f, 0.24f, 0.365f, st->guest_avatar, !has_guest, gname);
+        int h_pic = st->is_host ? s_player_avatar : st->host_avatar;
+        int h_3d  = st->is_host ? s_avatar_char   : (st->host_avatar % BAG2_CLIP_CHARS);
+        int h_pos = st->is_host ? s_avatar_pose   : 0;
+        /* Host (1P) card */
+        fill_c(&c, fb_h, 0.11f + 0.010f, 0.355f + 0.014f, 0.24f, 0.365f, 0.24f, 0.26f, 0.30f);
+        draw_box_c(&c, fb_h, 0.11f, 0.355f, 0.24f, 0.365f, 3, 0.10f, 0.07f, 0.22f, 0.06f, 0.06f, 0.08f);
+        draw_anim_avatar(&c, 0.116f, 0.362f, 0.228f, 0.295f, h_3d, h_pos);
+        fill_c(&c, fb_h, 0.118f, 0.355f + 0.365f - 0.055f, 0.224f, 0.048f, 0.08f, 0.08f, 0.12f);
+        draw_text_c(&c, fb_h, 0.132f, 0.355f + 0.365f - 0.045f, s_sm, hname, 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
+        if (ensure_avatar_tex(h_pic)) {
+            draw_box_c(&c, fb_h, 0.082f, 0.330f, 0.074f, 0.098f, 2, 0.10f, 0.10f, 0.14f, 1.0f, 1.0f, 1.0f);
+            blit_rgba_buf(s_avatar_px[h_pic], AVATAR_TEX_W, AVATAR_TEX_H,
+                          (int)(0.085f * LOBBY_CW), (int)(0.334f * LOBBY_CH),
+                          (int)(0.068f * LOBBY_CW), (int)(0.090f * LOBBY_CH));
+        }
+        /* Guest (2P) card */
+        if (!has_guest) {
+            draw_avatar_portrait(&c, fb_h, 0.65f, 0.355f, 0.24f, 0.365f, st->guest_avatar, 1, gname);
+        } else {
+            int g_pic = !st->is_host ? s_player_avatar : st->guest_avatar;
+            int g_3d  = !st->is_host ? s_avatar_char   : (st->guest_avatar % BAG2_CLIP_CHARS);
+            int g_pos = !st->is_host ? s_avatar_pose   : 0;
+            fill_c(&c, fb_h, 0.65f + 0.010f, 0.355f + 0.014f, 0.24f, 0.365f, 0.24f, 0.26f, 0.30f);
+            draw_box_c(&c, fb_h, 0.65f, 0.355f, 0.24f, 0.365f, 3, 0.10f, 0.07f, 0.22f, 0.06f, 0.06f, 0.08f);
+            draw_anim_avatar(&c, 0.656f, 0.362f, 0.228f, 0.295f, g_3d, g_pos);
+            fill_c(&c, fb_h, 0.658f, 0.355f + 0.365f - 0.055f, 0.224f, 0.048f, 0.08f, 0.08f, 0.12f);
+            draw_text_c(&c, fb_h, 0.672f, 0.355f + 0.365f - 0.045f, s_sm, gname, 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
+            if (ensure_avatar_tex(g_pic)) {
+                draw_box_c(&c, fb_h, 0.844f, 0.330f, 0.074f, 0.098f, 2, 0.10f, 0.10f, 0.14f, 1.0f, 1.0f, 1.0f);
+                blit_rgba_buf(s_avatar_px[g_pic], AVATAR_TEX_W, AVATAR_TEX_H,
+                              (int)(0.847f * LOBBY_CW), (int)(0.334f * LOBBY_CH),
+                              (int)(0.068f * LOBBY_CW), (int)(0.090f * LOBBY_CH));
+            }
+        }
 
         /* Center VS emblem + START / READY button */
         if (!blit_ui_sprite(2, &c, fb_h, 0.41f, 0.400f, 0.18f, 0.125f)) {
