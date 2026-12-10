@@ -222,22 +222,29 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         h_pose = pose_model(model)[h_ni]
         R_inv = np.linalg.inv(h_pose.draw)
         t_h = h_pose.translation
+        # Back-only curved hood wall (strictly behind cz_h, sin(ang) <= 0, so it NEVER touches the face in front!)
         cx_h, cy_h, cz_h = float(h_all[:, 0].mean()), float(h_all[:, 1].min()), float(h_all[:, 2].mean())
-        rx_h = max(1.6, float(h_all[:, 0].max() - h_all[:, 0].min()) * 0.24)
-        rz_h = max(1.6, float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.22)
-        cz_back = cz_h - float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.12
+        hh = float(h_all[:, 1].max() - cy_h)
+        rx_h = max(2.2, float(h_all[:, 0].max() - h_all[:, 0].min()) * 0.36)
+        rz_h = max(2.2, float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.32)
+        y_bot, y_top = cy_h + 0.5, cy_h + hh * 0.65
         base_v = len(model.nodes[h_ni].mesh.vertices)
-        cap_world = [(cx_h, cy_h + 0.8, cz_back)]
-        for k in range(8):
-            ang = 2.0 * np.pi * k / 8.0
-            cap_world.append((cx_h + rx_h * np.cos(ang), cy_h + 0.8, cz_back + rz_h * np.sin(ang)))
+        # 7 points along the back semicircle (ang = pi .. 2*pi => cos = -1..+1, sin = 0..-1..0)
+        cap_world = [(cx_h, y_bot, cz_h - 0.5)]
+        for k in range(7):
+            ang = np.pi + np.pi * k / 6.0
+            cap_world.append((cx_h + rx_h * np.cos(ang), y_bot, cz_h - 0.5 + rz_h * np.sin(ang)))
+        for k in range(7):
+            ang = np.pi + np.pi * k / 6.0
+            cap_world.append((cx_h + rx_h * 0.92 * np.cos(ang), y_top, cz_h - 0.5 + rz_h * 0.92 * np.sin(ang)))
         extra_hood_verts[h_ni] = [tuple((np.array(pt) - t_h) @ R_inv.T) for pt in cap_world]
-        cr, cg, cb = (12, 12, 16) if "dancer_0" in folder else ((115, 8, 8) if "dancer_1" in folder else (10, 38, 110))
-        for k in range(8):
-            k2 = (k + 1) % 8
-            b0, b1 = base_v + 1 + k, base_v + 1 + k2
-            tris_data.extend(struct.pack("<hHHHHHH6f8B", -1, h_ni, base_v, h_ni, b0, h_ni, b1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cr, cg, cb, 255, 0, 0, 0, 0))
-            n_tris += 1
+        cr, cg, cb = (18, 18, 22) if "dancer_0" in folder else ((180, 12, 12) if "dancer_1" in folder else (14, 56, 155))
+        for k in range(6):
+            b0, b1 = base_v + 1 + k, base_v + 2 + k
+            t0, t1 = base_v + 8 + k, base_v + 9 + k
+            for va, vb, vc in ((base_v, b0, b1), (b0, t0, b1), (b1, t0, t1)):
+                tris_data.extend(struct.pack("<hHHHHHH6f8B", -1, h_ni, va, h_ni, vb, h_ni, vc, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cr, cg, cb, 255, 0, 0, 0, 0))
+                n_tris += 1
 
     # Pre-pose rest & 4 animations to compute stable bounding box and export per-frame node transforms
     # To keep the C engine ultra-simple and 100% exact to pose_model(), export per-frame world (t, R) per node!
