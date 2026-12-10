@@ -6,8 +6,7 @@
   const FRAME_GEN_DESC = {
     off: 'Sin generación: deja el ritmo configurado por el lanzador.',
     '60': '60 FPS estables sincronizados a la pantalla, sin interpolar.',
-    '120': 'Duplica: dos imágenes por fotograma del juego.',
-    '144': 'Triplica: tres imágenes por fotograma (un panel de 144 Hz lo recorta).'
+    '120': 'Duplica: dos imágenes por fotograma del juego (120 FPS).'
   };
 
   const state = {
@@ -19,7 +18,7 @@
       preset: 'ultra',
       renderer: 'vulkan',
       external_frame_gen: false,
-      frame_gen_multiplier: '144',
+      frame_gen_multiplier: '120',
       mods: null,
       render_thread: true
     },
@@ -454,14 +453,14 @@
       el.vulkanWarningBox.classList.add('hidden');
     }
 
-    const fgMult = state.current.frame_gen_multiplier || '144';
+    const fgMult = (state.current.frame_gen_multiplier === '144') ? '120' : (state.current.frame_gen_multiplier || '120');
     for (const btn of el.fgButtons) {
       const on = btn.dataset.fg === fgMult;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
     }
     if (el.frameGenDesc) {
-      el.frameGenDesc.textContent = FRAME_GEN_DESC[fgMult] || FRAME_GEN_DESC['144'];
+      el.frameGenDesc.textContent = FRAME_GEN_DESC[fgMult] || FRAME_GEN_DESC['120'];
     }
 
     const hzHint = state.recommendation && state.recommendation.monitor_hz_hint;
@@ -623,7 +622,8 @@
         state.recommendation = msg.auto_recommendation || null;
         state.gameExeFound = msg.game_exe_found !== false;
         const cfg = msg.config_state || {};
-        const fgMult = cfg.frame_gen_multiplier || (cfg.external_frame_gen ? '144' : 'off');
+        const rawFg = cfg.frame_gen_multiplier || (cfg.external_frame_gen ? '120' : 'off');
+        const fgMult = (rawFg === '144') ? '120' : rawFg;
         state.current = {
           preset: cfg.effective_preset || 'ultra',
           renderer: cfg.renderer || 'opengl',
