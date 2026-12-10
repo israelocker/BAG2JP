@@ -85,10 +85,18 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         model, bank, tims = load_character(base / "model_a_p1", base / "pack_a_p1")
         slot_map = character_slot_map(base / "pack_a_p1", costume=0)
 
-    if folder.startswith("bag3:"):
-        # In BAG3 skeletons, bone 10 is the head root (bone 8 for hipm); all head/face/hair/hat meshes descend from it.
-        head_bone = 8 if folder == "bag3:hipm" else 10
-        head_nodes = {head_bone}
+    # Compute rest world_meshes once: ONLY nodes in rest_world.positions are visible (skips hidden props!)
+    rest_world = world_meshes(model, pose_model(model))
+
+    if folder == "bag3:hipm":
+        # HIP-M has no separate head bone: his hood/head meshes sit directly on torso bone 8 (y_max >= 43.6).
+        head_nodes = {8} | {
+            i for i, node in enumerate(model.nodes)
+            if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].max()) >= 43.6
+        }
+    elif folder.startswith("bag3:"):
+        # In BAG3 skeletons, bone 10 is the head root; all head/face/hair/hat meshes descend from it.
+        head_nodes = {10}
         changed = True
         while changed:
             changed = False
@@ -99,7 +107,13 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
     else:
         head_nodes = find_head_nodes(model, slot_map)
     head_root = min(head_nodes) if head_nodes else -1
-    neck_frac = 0.14 if folder in ("kitty_n", "bag1:heat", "bag1:kitty_n") else 0.0
+    neck_frac = {
+        "kitty_n": 0.14,
+        "bag1:heat": 0.14,
+        "bag1:kitty_n": 0.28,
+        "comet": 0.26,
+        "bi_o": 0.25,
+    }.get(folder, 0.0)
 
     # Decode unique (texture_slot, clut_row) RGBA textures
     tex_map: dict[tuple[int, int], int] = {}
@@ -117,9 +131,6 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             tex_map[key] = len(tex_list)
             tex_list.append((w, h, rgba.tobytes()))
         return tex_map[key]
-
-    # Compute rest world_meshes once: ONLY nodes in rest_world.positions are visible (skips hidden props!)
-    rest_world = world_meshes(model, pose_model(model))
 
     # Build global export table (gidx -> (src_node, src_vert)) in draw order, matching pose.py world_meshes()
     exported: dict[int, tuple[int, int]] = {}
