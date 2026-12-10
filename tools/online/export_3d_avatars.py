@@ -119,7 +119,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             y_cut = best_ymax - 12.0
             head_nodes = {8} | {
                 i for i, node in enumerate(model.nodes)
-                if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].max()) >= y_cut
+                if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].min()) >= y_cut
             }
     else:
         head_nodes = find_head_nodes(model, slot_map)

@@ -145,7 +145,7 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
 
     /* Smooth 60 FPS playback: 30 native keyframes/sec for BAG1/BAG2; BAG3 motions have 105-535 frames compressed to 60 */
     int is_bag3 = (m->head_node >= 0 && m->head_node < m->n_nodes && m->nodes[m->head_node].n_verts == 0);
-    double kps = is_bag3 ? ((pose_id == 1 || pose_id == 3) ? 0.005 : 0.016) : 0.030;
+    double kps = is_bag3 ? ((pose_id == 1 || pose_id == 3) ? 0.009 : 0.022) : 0.030;
     double fpos = fmod((double)SDL_GetTicks() * kps, (double)an->n_frames);
     int f0 = (int)fpos % an->n_frames;
     int f1 = (f0 + 1) % an->n_frames;
