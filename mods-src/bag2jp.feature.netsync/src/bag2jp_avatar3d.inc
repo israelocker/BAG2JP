@@ -168,33 +168,40 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
     }
 
     /* Apply exact native 4.0x Capoeira big-head transform + welded-neck blend */
-    if (m->head_node >= 0 && m->head_node < m->n_nodes && m->nodes[m->head_node].n_verts > 0) {
-        const B2Node* hn = &m->nodes[m->head_node];
+    {
         float min_y = 1e30f, max_y = -1e30f, sum_x = 0.0f, sum_z = 0.0f;
-        for (uint32_t vi = 0; vi < hn->n_verts; ++vi) {
-            float x = hn->wpos[vi * 3 + 0], y = hn->wpos[vi * 3 + 1], z = hn->wpos[vi * 3 + 2];
-            if (y < min_y) min_y = y;
-            if (y > max_y) max_y = y;
-            sum_x += x; sum_z += z;
-        }
-        float head_h = max_y - min_y;
-        float nf = m->neck_frac;
-        float px = sum_x / (float)hn->n_verts, py = min_y + head_h * nf, pz = sum_z / (float)hn->n_verts;
-        const float scale = 4.0f;
+        uint32_t head_verts = 0;
         for (int ni = 0; ni < m->n_nodes; ++ni) {
-            B2Node* nd = &m->nodes[ni];
+            const B2Node* nd = &m->nodes[ni];
             if (!nd->is_head || nd->n_verts == 0) continue;
             for (uint32_t vi = 0; vi < nd->n_verts; ++vi) {
                 float x = nd->wpos[vi * 3 + 0], y = nd->wpos[vi * 3 + 1], z = nd->wpos[vi * 3 + 2];
-                float s = scale;
-                if (ni == m->head_node && head_h > 1e-3f && nf > 0.0f) {
-                    float t = (y - min_y) / (head_h * nf);
-                    if (t < 0.0f) t = 0.0f; else if (t > 1.0f) t = 1.0f;
-                    s = 1.0f + (scale - 1.0f) * t;
+                if (y < min_y) min_y = y;
+                if (y > max_y) max_y = y;
+                sum_x += x; sum_z += z;
+                head_verts++;
+            }
+        }
+        if (head_verts > 0) {
+            float head_h = max_y - min_y;
+            float nf = m->neck_frac;
+            float px = sum_x / (float)head_verts, py = min_y + head_h * nf, pz = sum_z / (float)head_verts;
+            const float scale = 4.0f;
+            for (int ni = 0; ni < m->n_nodes; ++ni) {
+                B2Node* nd = &m->nodes[ni];
+                if (!nd->is_head || nd->n_verts == 0) continue;
+                for (uint32_t vi = 0; vi < nd->n_verts; ++vi) {
+                    float x = nd->wpos[vi * 3 + 0], y = nd->wpos[vi * 3 + 1], z = nd->wpos[vi * 3 + 2];
+                    float s = scale;
+                    if (ni == m->head_node && head_h > 1e-3f && nf > 0.0f) {
+                        float t = (y - min_y) / (head_h * nf);
+                        if (t < 0.0f) t = 0.0f; else if (t > 1.0f) t = 1.0f;
+                        s = 1.0f + (scale - 1.0f) * t;
+                    }
+                    nd->wpos[vi * 3 + 0] = px + (x - px) * s;
+                    nd->wpos[vi * 3 + 1] = py + (y - py) * s;
+                    nd->wpos[vi * 3 + 2] = pz + (z - pz) * s;
                 }
-                nd->wpos[vi * 3 + 0] = px + (x - px) * s;
-                nd->wpos[vi * 3 + 1] = py + (y - py) * s;
-                nd->wpos[vi * 3 + 2] = pz + (z - pz) * s;
             }
         }
     }
