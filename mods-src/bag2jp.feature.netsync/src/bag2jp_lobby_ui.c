@@ -5,6 +5,7 @@
 
 #include <SDL3/SDL.h>
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -865,61 +866,7 @@ static void draw_avatar_portrait(const Ps1Canvas* c, int win_h, float nx, float 
     draw_text_c(c, win_h, nx + 0.022f, ny + nh - 0.045f, s, (label && label[0]) ? label : "PLAYER", 0.98f, 0.95f, 0.25f, 0, 0, 0, 0);
 }
 
-typedef struct {
-    int char_id, pose_id;
-    int w, h, frames, fps;
-    unsigned char* data;
-} AnimClip;
-static AnimClip s_clip_cache = { -1, -1, 0, 0, 0, 12, NULL };
-
-static const AnimClip* get_anim_clip(int char_id, int pose_id) {
-    if (char_id < 0 || char_id >= BAG2_CLIP_CHARS) char_id = 0;
-    if (pose_id < 0 || pose_id >= BAG2_CLIP_POSES) pose_id = 0;
-    if (s_clip_cache.char_id == char_id && s_clip_cache.pose_id == pose_id && s_clip_cache.data)
-        return &s_clip_cache;
-    free(s_clip_cache.data);
-    s_clip_cache.data = NULL;
-    s_clip_cache.char_id = char_id;
-    s_clip_cache.pose_id = pose_id;
-    char path[160];
-    snprintf(path, sizeof(path), "online_avatars/clips/c%d_p%d.bin", char_id, pose_id);
-    FILE* f = fopen(path, "rb");
-    if (!f) return NULL;
-    unsigned char hdr[16];
-    if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "B2AV", 4) != 0) { fclose(f); return NULL; }
-    int w = hdr[4] | (hdr[5] << 8);
-    int h = hdr[6] | (hdr[7] << 8);
-    int nf = hdr[8] | (hdr[9] << 8);
-    int fps = hdr[10] | (hdr[11] << 8);
-    if (w <= 0 || h <= 0 || nf <= 0 || fps <= 0) { fclose(f); return NULL; }
-    size_t sz = (size_t)w * (size_t)h * (size_t)nf * 4u;
-    unsigned char* buf = (unsigned char*)malloc(sz);
-    if (!buf || fread(buf, 1, sz, f) != sz) { free(buf); fclose(f); return NULL; }
-    fclose(f);
-    s_clip_cache.w = w; s_clip_cache.h = h; s_clip_cache.frames = nf; s_clip_cache.fps = fps;
-    s_clip_cache.data = buf;
-    return &s_clip_cache;
-}
-
-static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, float nh, int char_id, int pose_id) {
-    const AnimClip* cl = get_anim_clip(char_id, pose_id);
-    if (!cl || !cl->data || !s_lobby_canvas) return;
-    int fi = (int)((SDL_GetTicks() * (uint64_t)cl->fps / 1000u) % (uint64_t)cl->frames);
-    const unsigned char* src = cl->data + (size_t)fi * (size_t)cl->w * (size_t)cl->h * 4u;
-    int dx = c->ox + (int)(nx * c->cw), dy = c->oy + (int)(ny * c->ch);
-    int dw = (int)(nw * c->cw), dh = (int)(nh * c->ch);
-    for (int j = 0; j < dh; ++j) {
-        int py = dy + j; if (py < 0 || py >= LOBBY_CH) continue;
-        int sy = j * cl->h / dh;
-        for (int i = 0; i < dw; ++i) {
-            int px = dx + i; if (px < 0 || px >= LOBBY_CW) continue;
-            int sx = i * cl->w / dw;
-            const unsigned char* p = src + ((size_t)sy * (size_t)cl->w + (size_t)sx) * 4u;
-            if (p[3] < 16) continue;
-            s_lobby_canvas[py * LOBBY_CW + px] = 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
-        }
-    }
-}
+#include "bag2jp_avatar3d.inc"
 
 static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
     (void)ctx;
