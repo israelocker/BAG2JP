@@ -185,8 +185,9 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
                 sum_x += x; sum_z += z;
             }
             head_h = max_y - min_y;
+            float nf_abs = fabsf(m->neck_frac);
             px = sum_x / (float)hn->n_verts;
-            py = min_y + head_h * m->neck_frac;
+            py = min_y + head_h * nf_abs;
             pz = sum_z / (float)hn->n_verts;
             valid = 1;
         } else {
