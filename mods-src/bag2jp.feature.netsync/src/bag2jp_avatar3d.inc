@@ -190,12 +190,31 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
             py = min_y + head_h * nf_abs;
             pz = sum_z / (float)hn->n_verts;
             valid = 1;
+        } else if (m->neck_frac > 0.0f) {
+            /* BAG3 merged torso+hood (Bat, Meat, Duck): pivot at head vertices' (mean_x, min_y, mean_z) so 4x stays centered 360 deg */
+            float h_min_y = 1e30f, h_sx = 0.0f, h_sz = 0.0f;
+            uint32_t h_cnt = 0;
+            for (int ni = 0; ni < m->n_nodes; ++ni) {
+                const B2Node* nd = &m->nodes[ni];
+                if (!nd->is_head || nd->n_verts == 0) continue;
+                for (uint32_t vi = 0; vi < nd->n_verts; ++vi) {
+                    float x = nd->wpos[vi * 3 + 0], y = nd->wpos[vi * 3 + 1], z = nd->wpos[vi * 3 + 2];
+                    if (y < h_min_y) h_min_y = y;
+                    h_sx += x; h_sz += z; h_cnt++;
+                }
+            }
+            if (h_cnt > 0) {
+                px = h_sx / (float)h_cnt;
+                py = h_min_y;
+                pz = h_sz / (float)h_cnt;
+                valid = 1;
+            }
         } else {
-            /* BAG3: head_node is a transform-only bone; pivot at its exact world joint translation (+ optional Y offset) */
+            /* BAG3 dedicated head bone: pivot at its exact world joint translation */
             const float* a0 = m0_base + (size_t)m->head_node * 12u;
             const float* a1 = m1_base + (size_t)m->head_node * 12u;
             px = a0[0] + (a1[0] - a0[0]) * alpha;
-            py = a0[1] + (a1[1] - a0[1]) * alpha + m->neck_frac;
+            py = a0[1] + (a1[1] - a0[1]) * alpha;
             pz = a0[2] + (a1[2] - a0[2]) * alpha;
             valid = 1;
         }
@@ -221,8 +240,21 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
         }
     }
 
-    /* Static camera center & span from the model's precomputed bounds (no camera chasing) */
-    float cx = m->cx, cy = m->cy, cz = m->cz;
+    /* Keep camera centered on the character each frame while keeping span fixed (no zoom pulsing) */
+    float min_bx = 1e30f, max_bx = -1e30f, min_by = 1e30f, max_by = -1e30f, min_bz = 1e30f, max_bz = -1e30f;
+    for (int ni = 0; ni < m->n_nodes; ++ni) {
+        const B2Node* nd = &m->nodes[ni];
+        for (uint32_t vi = 0; vi < nd->n_verts; ++vi) {
+            float x = nd->wpos[vi * 3 + 0], y = nd->wpos[vi * 3 + 1], z = nd->wpos[vi * 3 + 2];
+            if (x < min_bx) min_bx = x; if (x > max_bx) max_bx = x;
+            if (y < min_by) min_by = y; if (y > max_by) max_by = y;
+            if (z < min_bz) min_bz = z; if (z > max_bz) max_bz = z;
+        }
+    }
+    if (min_by < -2.0f) min_by = 0.0f;
+    float cx = (min_bx < max_bx) ? (min_bx + max_bx) * 0.5f : m->cx;
+    float cy = (min_by < max_by) ? (min_by + max_by) * 0.5f : m->cy;
+    float cz = (min_bz < max_bz) ? (min_bz + max_bz) * 0.5f : m->cz;
     float span = m->span > 1.0f ? m->span * 1.05f : 100.0f;
 
     /* Orthographic projection (yaw 180 deg = facing camera: x' = -x, y' = y, depth = -z) */
