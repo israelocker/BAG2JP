@@ -197,8 +197,24 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
         }
     }
 
-    /* Orthographic projection (yaw 180 deg = facing camera: x' = -x, y' = y, z' = -z) */
-    float pscale = (float)(dw < dh ? dw : dh) / m->span;
+    /* Live per-frame bounding box so no character/pose ever drifts off-screen or zooms in */
+    float bminx = 1e30f, bmaxx = -1e30f, bminy = 1e30f, bmaxy = -1e30f, bminz = 1e30f, bmaxz = -1e30f;
+    for (int ni = 0; ni < m->n_nodes; ++ni) {
+        const B2Node* nd = &m->nodes[ni];
+        for (uint32_t vi = 0; vi < nd->n_verts; ++vi) {
+            float x = nd->wpos[vi * 3 + 0], y = nd->wpos[vi * 3 + 1], z = nd->wpos[vi * 3 + 2];
+            if (x < bminx) bminx = x; if (x > bmaxx) bmaxx = x;
+            if (y < bminy) bminy = y; if (y > bmaxy) bmaxy = y;
+            if (z < bminz) bminz = z; if (z > bmaxz) bmaxz = z;
+        }
+    }
+    float cx = (bminx + bmaxx) * 0.5f, cy = (bminy + bmaxy) * 0.5f, cz = (bminz + bmaxz) * 0.5f;
+    float sx = bmaxx - bminx, sy = bmaxy - bminy;
+    float span = (sx > sy ? sx : sy) * 1.15f;
+    if (span < 1.0f) span = m->span > 1.0f ? m->span : 100.0f;
+
+    /* Orthographic projection (yaw 180 deg = facing camera: x' = -x, y' = y, depth = +z) */
+    float pscale = (float)(dw < dh ? dw : dh) / span;
     float hcx = (float)dw * 0.5f, hcy = (float)dh * 0.5f;
 
     for (uint32_t ti = 0; ti < m->n_tris; ++ti) {
@@ -208,9 +224,9 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
         const float* p1 = nd->wpos + (size_t)tr->v1 * 3u;
         const float* p2 = nd->wpos + (size_t)tr->v2 * 3u;
 
-        float x0 = hcx - (p0[0] - m->cx) * pscale, y0 = hcy - (p0[1] - m->cy) * pscale, z0 = -(p0[2] - m->cz);
-        float x1 = hcx - (p1[0] - m->cx) * pscale, y1 = hcy - (p1[1] - m->cy) * pscale, z1 = -(p1[2] - m->cz);
-        float x2 = hcx - (p2[0] - m->cx) * pscale, y2 = hcy - (p2[1] - m->cy) * pscale, z2 = -(p2[2] - m->cz);
+        float x0 = hcx - (p0[0] - cx) * pscale, y0 = hcy - (p0[1] - cy) * pscale, z0 = (p0[2] - cz);
+        float x1 = hcx - (p1[0] - cx) * pscale, y1 = hcy - (p1[1] - cy) * pscale, z1 = (p1[2] - cz);
+        float x2 = hcx - (p2[0] - cx) * pscale, y2 = hcy - (p2[1] - cy) * pscale, z2 = (p2[2] - cz);
 
         float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
         if (fabsf(area) < 0.25f) continue;
