@@ -86,8 +86,9 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         slot_map = character_slot_map(base / "pack_a_p1", costume=0)
 
     if folder.startswith("bag3:"):
-        # In BAG3 skeletons, bone 10 is the head root; all head/face/hair/hat meshes descend from it.
-        head_nodes = {10}
+        # In BAG3 skeletons, bone 10 is the head root (bone 8 for hipm); all head/face/hair/hat meshes descend from it.
+        head_bone = 8 if folder == "bag3:hipm" else 10
+        head_nodes = {head_bone}
         changed = True
         while changed:
             changed = False
@@ -98,7 +99,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
     else:
         head_nodes = find_head_nodes(model, slot_map)
     head_root = min(head_nodes) if head_nodes else -1
-    neck_frac = 0.14 if folder in ("kitty_n", "bag1:heat", "bag1:kitty_n", "bag1:shorty") else 0.0
+    neck_frac = 0.14 if folder in ("kitty_n", "bag1:heat", "bag1:kitty_n") else 0.0
 
     # Decode unique (texture_slot, clut_row) RGBA textures
     tex_map: dict[tuple[int, int], int] = {}
@@ -200,7 +201,13 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             smp = sample_motion(mot, fi)
             posed = pose_model(model, smp, slot_map)
             w = world_meshes(model, posed)
-            w = apply_big_head(w, posed, head_nodes, scale=4.0, neck_frac=neck_frac)
+            if folder.startswith("bag3:") and head_root in posed:
+                piv = posed[head_root].translation
+                for hi_node in head_nodes:
+                    if hi_node in w.positions and len(w.positions[hi_node]) > 0:
+                        w.positions[hi_node] = piv + (w.positions[hi_node] - piv) * 4.0
+            else:
+                w = apply_big_head(w, posed, head_nodes, scale=4.0, neck_frac=neck_frac)
             if pid == 0 and fi in (f_ids[0], f_ids[len(f_ids) // 2]):
                 for pts in w.positions.values():
                     if len(pts) > 0:
@@ -222,6 +229,9 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
     lo, hi = cat.min(axis=0), cat.max(axis=0)
     center = (lo + hi) * 0.5
     span = float(max(hi[0] - lo[0], hi[1] - lo[1])) * 1.10
+    if folder == "bag1:shorty":
+        center[1] += span * 0.06
+        span *= 1.12
 
     out = bytearray()
     out.extend(struct.pack("<4sHIHHhf4f", b"B2M1", n_nodes, n_tris, len(tex_list), len(POSE_MOTIONS),
