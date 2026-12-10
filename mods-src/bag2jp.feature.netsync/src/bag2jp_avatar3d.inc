@@ -188,11 +188,11 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
             pz = sum_z / (float)hn->n_verts;
             valid = 1;
         } else {
-            /* BAG3: head_node is a transform-only bone; pivot at its exact world joint translation */
+            /* BAG3: head_node is a transform-only bone; pivot at its exact world joint translation (+ optional Y offset) */
             const float* a0 = m0_base + (size_t)m->head_node * 12u;
             const float* a1 = m1_base + (size_t)m->head_node * 12u;
             px = a0[0] + (a1[0] - a0[0]) * alpha;
-            py = a0[1] + (a1[1] - a0[1]) * alpha;
+            py = a0[1] + (a1[1] - a0[1]) * alpha + m->neck_frac;
             pz = a0[2] + (a1[2] - a0[2]) * alpha;
             valid = 1;
         }

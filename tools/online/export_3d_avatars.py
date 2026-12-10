@@ -43,6 +43,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from tools.move_viewer.bag3_to_bag2 import BAG3_DANCER_NAMES  # noqa: E402
 from tools.move_viewer.model_codec import clut_to_rgba, load_character, parse_model, parse_tim  # noqa: E402
 from tools.move_viewer.pose import decode_motion, pose_model, sample_motion, world_meshes  # noqa: E402
 from tools.move_viewer.render_offline import character_slot_map  # noqa: E402
@@ -61,10 +62,12 @@ ALL_ROSTER: list[tuple[str, str]] = [
     ("BAG1 KELLY", "bag1:kelly"), ("BAG1 SHORTY", "bag1:shorty"), ("BAG1 PINKY", "bag1:pinky"),
     ("BAG1 HAMM", "bag1:hamm"), ("BAG1 CAPOEIRA", "bag1:capoeira"), ("BAG1 ROBO-Z", "bag1:robo_z"),
     ("BAG1 COLUMBO", "bag1:columbo"), ("BAG1 BURGER DOG", "bag1:burger_dog"),
-    # BAG3 (8)
-    ("BAG3 AFRI", "bag3:afri"), ("BAG3 BREAK", "bag3:break"), ("BAG3 CAPO", "bag3:capo"),
-    ("BAG3 DISCO", "bag3:disco"), ("BAG3 HIP-M", "bag3:hipm"), ("BAG3 HIP-W", "bag3:hipw"),
-    ("BAG3 HOUSE", "bag3:house"), ("BAG3 JAZZ", "bag3:jazz"),
+    # BAG3 (32 official dancers with real names)
+    *[
+        (f"{dname.upper()} (BAG3)", f"bag3:{team}/dancer_{idx}")
+        for team in ("afri", "break", "capo", "disco", "hipm", "hipw", "house", "jazz")
+        for idx, dname in enumerate(BAG3_DANCER_NAMES[team])
+    ],
 ]
 
 
@@ -74,7 +77,8 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         if kind == "bag1":
             base = ROOT / "_work" / "move-viewer" / "bag1_characters" / slug / "a"
         else:
-            base = ROOT / "_work" / "move-viewer" / "bag3_characters" / slug / "dancer_0"
+            team, dancer = slug.split("/", 1) if "/" in slug else (slug, "dancer_0")
+            base = ROOT / "_work" / "move-viewer" / "bag3_characters" / team / dancer
         meta = json.loads((base / "meta.json").read_text(encoding="utf-8"))
         model = parse_model((base / "model.bin").read_bytes())
         bank = (base / "motions_bag2.bin").read_bytes()
@@ -88,32 +92,37 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
     # Compute rest world_meshes once: ONLY nodes in rest_world.positions are visible (skips hidden props!)
     rest_world = world_meshes(model, pose_model(model))
 
-    if folder == "bag3:hipm":
-        # HIP-M has no separate head bone: his hood/head meshes sit directly on torso bone 8 (y_max >= 43.6).
-        head_nodes = {8} | {
-            i for i, node in enumerate(model.nodes)
-            if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].max()) >= 43.6
-        }
-    elif folder.startswith("bag3:"):
-        # In BAG3 skeletons, bone 10 is the head root; all head/face/hair/hat meshes descend from it.
-        head_nodes = {10}
-        changed = True
-        while changed:
-            changed = False
-            for i, node in enumerate(model.nodes):
-                if i not in head_nodes and node.parent in head_nodes:
-                    head_nodes.add(i)
-                    changed = True
+    bag3_hipm_torso_head = False
+    if folder.startswith("bag3:"):
+        # Most BAG3 dancers use bone 10 as head root; some (like hipm/Bat) attach hood/head meshes directly to torso bone 8.
+        b10_children = [i for i, n in enumerate(model.nodes) if n.parent == 10 and i in rest_world.positions]
+        if b10_children and max(float(rest_world.positions[i][:, 1].max()) for i in b10_children) >= 52.0:
+            head_nodes = {10}
+            changed = True
+            while changed:
+                changed = False
+                for i, node in enumerate(model.nodes):
+                    if i not in head_nodes and node.parent in head_nodes:
+                        head_nodes.add(i)
+                        changed = True
+        else:
+            bag3_hipm_torso_head = True
+            head_nodes = {8} | {
+                i for i, node in enumerate(model.nodes)
+                if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].max()) >= 43.6
+            }
     else:
         head_nodes = find_head_nodes(model, slot_map)
     head_root = min(head_nodes) if head_nodes else -1
-    neck_frac = {
-        "kitty_n": 0.14,
-        "bag1:heat": 0.14,
-        "bag1:kitty_n": 0.28,
-        "comet": 0.26,
-        "bi_o": 0.25,
-    }.get(folder, 0.0)
+    if bag3_hipm_torso_head:
+        neck_frac = 8.5  # Y offset from torso bone 8 up to collar so head sits glued to body
+    else:
+        neck_frac = {
+            "kitty_n": 0.14,
+            "bag1:heat": 0.14,
+            "bag1:kitty_n": 0.28,
+            "comet": 0.26,
+        }.get(folder, 0.0)
 
     # Decode unique (texture_slot, clut_row) RGBA textures
     tex_map: dict[tuple[int, int], int] = {}
@@ -213,7 +222,8 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             posed = pose_model(model, smp, slot_map)
             w = world_meshes(model, posed)
             if folder.startswith("bag3:") and head_root in posed:
-                piv = posed[head_root].translation
+                piv = posed[head_root].translation.copy()
+                piv[1] += float(neck_frac)
                 for hi_node in head_nodes:
                     if hi_node in w.positions and len(w.positions[hi_node]) > 0:
                         w.positions[hi_node] = piv + (w.positions[hi_node] - piv) * 4.0
