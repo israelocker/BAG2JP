@@ -21,6 +21,7 @@ typedef struct {
     uint16_t n0, v0, n1, v1, n2, v2;
     float u0, vv0, u1, vv1, u2, vv2;
     uint8_t r, g, b, a;
+    uint8_t br, bg, bb, has_base;
 } B2Tri;
 
 typedef struct {
@@ -105,7 +106,7 @@ static const B2Model* b2m_get(int char_id) {
             fread(&t->n0, 2, 1, f) != 1 || fread(&t->v0, 2, 1, f) != 1 ||
             fread(&t->n1, 2, 1, f) != 1 || fread(&t->v1, 2, 1, f) != 1 ||
             fread(&t->n2, 2, 1, f) != 1 || fread(&t->v2, 2, 1, f) != 1 ||
-            fread(&t->u0, 4, 6, f) != 6 || fread(&t->r, 1, 4, f) != 4) {
+            fread(&t->u0, 4, 6, f) != 6 || fread(&t->r, 1, 8, f) != 8) {
             fclose(f); b2m_free(&s_b2m); return NULL;
         }
     }
@@ -259,10 +260,14 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
                     if (tu < 0) tu = 0; else if (tu >= tx->w) tu = tx->w - 1;
                     if (tv < 0) tv = 0; else if (tv >= tx->h) tv = tx->h - 1;
                     const uint8_t* tp = tx->px + ((size_t)tv * (size_t)tx->w + (size_t)tu) * 4u;
-                    if (tp[3] < 16) continue;
-                    rr = (tp[0] * rr) >> 7; if (rr > 255) rr = 255;
-                    gg = (tp[1] * gg) >> 7; if (gg > 255) gg = 255;
-                    bb = (tp[2] * bb) >> 7; if (bb > 255) bb = 255;
+                    if (tp[3] < 16) {
+                        if (tr->has_base) { rr = tr->br; gg = tr->bg; bb = tr->bb; }
+                        else continue;
+                    } else {
+                        rr = (tp[0] * rr) >> 7; if (rr > 255) rr = 255;
+                        gg = (tp[1] * gg) >> 7; if (gg > 255) gg = 255;
+                        bb = (tp[2] * bb) >> 7; if (bb > 255) bb = 255;
+                    }
                 }
                 s_b2_zbuf[zi] = z;
                 s_lobby_canvas[cy_canv * LOBBY_CW + cx_canv] = 0xFF000000u | (rr << 16) | (gg << 8) | bb;

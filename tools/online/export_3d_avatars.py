@@ -160,7 +160,13 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                 r, g, b = int(np.clip(c[0], 0, 255)), int(np.clip(c[1], 0, 255)), int(np.clip(c[2], 0, 255))
                 if ti >= 0 and r == 0 and g == 0 and b == 0:
                     r = g = b = 128
-                tris_data.extend(struct.pack("<hHHHHHH6f4B", ti, n0, v0, n1, v1, n2, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255))
+                if p.base_colors is not None:
+                    bcols = [rest_world.colors[p.base_colors[i]] if p.base_colors[i] < len(rest_world.colors) else (128, 128, 128) for i in tri]
+                    bc = np.mean(bcols, axis=0)
+                    br, bg, bb, hb = int(np.clip(bc[0], 0, 255)), int(np.clip(bc[1], 0, 255)), int(np.clip(bc[2], 0, 255)), 1
+                else:
+                    br = bg = bb = hb = 0
+                tris_data.extend(struct.pack("<hHHHHHH6f8B", ti, n0, v0, n1, v1, n2, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255, br, bg, bb, hb))
                 n_tris += 1
 
     # Pre-pose rest & 4 animations to compute stable bounding box and export per-frame node transforms
