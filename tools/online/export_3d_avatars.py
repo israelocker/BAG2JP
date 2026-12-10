@@ -109,20 +109,39 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
     # Compute rest world_meshes once: ONLY nodes in rest_world.positions are visible (skips hidden props!)
     rest_world = world_meshes(model, pose_model(model))
 
-    # Collect triangles ONLY for visible nodes in rest_world.positions
-    tris_data = bytearray()
-    n_tris = 0
-    for ni, node in enumerate(model.nodes):
+    # Build global export table (gidx -> (src_node, src_vert)) in draw order, matching pose.py world_meshes()
+    exported: dict[int, tuple[int, int]] = {}
+    node_vmap: dict[int, dict[int, tuple[int, int]]] = {}
+    for ni in model.walk():
+        node = model.nodes[ni]
         if node.mesh is None or ni not in rest_world.positions:
             continue
         nv = len(node.mesh.vertices)
+        vmap: dict[int, tuple[int, int]] = {i: (ni, i) for i in range(nv)}
+        for slot, gidx in node.mesh.exports:
+            if slot < nv:
+                exported[gidx] = (ni, slot)
+        for gidx, slot in node.mesh.imports:
+            if gidx in exported:
+                vmap[slot] = exported[gidx]
+        node_vmap[ni] = vmap
+
+    # Collect triangles ONLY for visible nodes, resolving imported joint vertices to their source bone!
+    tris_data = bytearray()
+    n_tris = 0
+    for ni in model.walk():
+        node = model.nodes[ni]
+        if node.mesh is None or ni not in node_vmap:
+            continue
+        vmap = node_vmap[ni]
         for p in node.mesh.primitives:
             corners = [(0, 1, 2), (1, 3, 2)] if p.quad else [(0, 1, 2)]
             ti = get_tex(p.texture_slot, p.clut_row) if p.uvs else -1
             for tri in corners:
-                v0, v1, v2 = p.vertices[tri[0]], p.vertices[tri[1]], p.vertices[tri[2]]
-                if max(v0, v1, v2) >= nv:
+                i0, i1, i2 = p.vertices[tri[0]], p.vertices[tri[1]], p.vertices[tri[2]]
+                if i0 not in vmap or i1 not in vmap or i2 not in vmap:
                     continue
+                (n0, v0), (n1, v1), (n2, v2) = vmap[i0], vmap[i1], vmap[i2]
                 if p.uvs:
                     u0, vv0 = float(p.uvs[tri[0]][0]), float(p.uvs[tri[0]][1])
                     u1, vv1 = float(p.uvs[tri[1]][0]), float(p.uvs[tri[1]][1])
@@ -141,7 +160,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                 r, g, b = int(np.clip(c[0], 0, 255)), int(np.clip(c[1], 0, 255)), int(np.clip(c[2], 0, 255))
                 if ti >= 0 and r == 0 and g == 0 and b == 0:
                     r = g = b = 128
-                tris_data.extend(struct.pack("<HhHHH6f4B", ni, ti, v0, v1, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255))
+                tris_data.extend(struct.pack("<hHHHHHH6f4B", ti, n0, v0, n1, v1, n2, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255))
                 n_tris += 1
 
     # Pre-pose rest & 4 animations to compute stable bounding box and export per-frame node transforms
