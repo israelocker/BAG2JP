@@ -116,7 +116,8 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                         changed = True
         else:
             bag3_hipm_torso_head = True
-            y_cut = best_ymax - 12.0
+            b8_y = float(pose_model(model)[8].translation[1])
+            y_cut = b8_y + 1.0
             head_nodes = {8} | {
                 i for i, node in enumerate(model.nodes)
                 if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].min()) >= y_cut
