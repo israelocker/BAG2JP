@@ -27,8 +27,8 @@ const std::vector<PresetSpec>& get_all_presets() {
                 false,      // pgxp_enabled
                 false,      // pgxp_culling
                 false,      // pgxp_cpu_mode
-                false,      // hd_textures_enabled
-                false,      // hd_textures_replacements
+                true,       // hd_textures_enabled
+                true,       // hd_textures_replacements
                 "sharp",    // smoothing
                 "nearest",  // texture_filtering
                 "nearest",  // fmv_filtering
@@ -37,7 +37,7 @@ const std::vector<PresetSpec>& get_all_presets() {
             960,
             false,
             "1× (240p)",
-            "Sin HD",
+            "HD (1×)",
             "Nearest",
             "PC antigua / Dual-Core / 4 GB RAM"
         },
@@ -50,8 +50,8 @@ const std::vector<PresetSpec>& get_all_presets() {
                 true,       // pgxp_enabled
                 false,      // pgxp_culling
                 false,      // pgxp_cpu_mode
-                false,      // hd_textures_enabled
-                false,      // hd_textures_replacements
+                true,       // hd_textures_enabled
+                true,       // hd_textures_replacements
                 "smooth",   // smoothing
                 "bilinear", // texture_filtering
                 "bilinear", // fmv_filtering
@@ -60,7 +60,7 @@ const std::vector<PresetSpec>& get_all_presets() {
             1280,
             true,
             "720p (3×)",
-            "PGXP",
+            "PGXP + HD",
             "Bilinear",
             "iGPU estándar / 6–8 GB RAM"
         },
