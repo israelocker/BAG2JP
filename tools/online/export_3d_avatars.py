@@ -84,6 +84,9 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             tex_list.append((w, h, rgba.tobytes()))
         return tex_map[key]
 
+    # Compute rest world_meshes once to get exact PS1 vertex colors (world.colors[p.colors[i]])
+    rest_world = world_meshes(model, pose_model(model))
+
     # Collect triangles
     tris_data = bytearray()
     n_tris = 0
@@ -108,6 +111,9 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                     c = np.mean([p.vertex_rgb[tri[0]], p.vertex_rgb[tri[1]], p.vertex_rgb[tri[2]]], axis=0)
                 elif p.rgb is not None:
                     c = p.rgb
+                elif p.colors is not None:
+                    cols = [rest_world.colors[p.colors[i]] if p.colors[i] < len(rest_world.colors) else (128, 128, 128) for i in tri]
+                    c = np.mean(cols, axis=0)
                 else:
                     c = (128, 128, 128)
                 r, g, b = int(np.clip(c[0], 0, 255)), int(np.clip(c[1], 0, 255)), int(np.clip(c[2], 0, 255))
