@@ -17,9 +17,8 @@ typedef struct {
 } B2Node;
 
 typedef struct {
-    uint16_t node;
     int16_t tex;
-    uint16_t v0, v1, v2;
+    uint16_t n0, v0, n1, v1, n2, v2;
     float u0, vv0, u1, vv1, u2, vv2;
     uint8_t r, g, b, a;
 } B2Tri;
@@ -102,8 +101,10 @@ static const B2Model* b2m_get(int char_id) {
     s_b2m.tris = (B2Tri*)calloc(s_b2m.n_tris ? s_b2m.n_tris : 1, sizeof(B2Tri));
     for (uint32_t i = 0; i < s_b2m.n_tris; ++i) {
         B2Tri* t = &s_b2m.tris[i];
-        if (fread(&t->node, 2, 1, f) != 1 || fread(&t->tex, 2, 1, f) != 1 ||
-            fread(&t->v0, 2, 1, f) != 1 || fread(&t->v1, 2, 1, f) != 1 || fread(&t->v2, 2, 1, f) != 1 ||
+        if (fread(&t->tex, 2, 1, f) != 1 ||
+            fread(&t->n0, 2, 1, f) != 1 || fread(&t->v0, 2, 1, f) != 1 ||
+            fread(&t->n1, 2, 1, f) != 1 || fread(&t->v1, 2, 1, f) != 1 ||
+            fread(&t->n2, 2, 1, f) != 1 || fread(&t->v2, 2, 1, f) != 1 ||
             fread(&t->u0, 4, 6, f) != 6 || fread(&t->r, 1, 4, f) != 4) {
             fclose(f); b2m_free(&s_b2m); return NULL;
         }
@@ -219,10 +220,9 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
 
     for (uint32_t ti = 0; ti < m->n_tris; ++ti) {
         const B2Tri* tr = &m->tris[ti];
-        const B2Node* nd = &m->nodes[tr->node];
-        const float* p0 = nd->wpos + (size_t)tr->v0 * 3u;
-        const float* p1 = nd->wpos + (size_t)tr->v1 * 3u;
-        const float* p2 = nd->wpos + (size_t)tr->v2 * 3u;
+        const float* p0 = m->nodes[tr->n0].wpos + (size_t)tr->v0 * 3u;
+        const float* p1 = m->nodes[tr->n1].wpos + (size_t)tr->v1 * 3u;
+        const float* p2 = m->nodes[tr->n2].wpos + (size_t)tr->v2 * 3u;
 
         float x0 = hcx - (p0[0] - cx) * pscale, y0 = hcy - (p0[1] - cy) * pscale, z0 = -(p0[2] - cz);
         float x1 = hcx - (p1[0] - cx) * pscale, y1 = hcy - (p1[1] - cy) * pscale, z1 = -(p1[2] - cz);
