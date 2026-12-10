@@ -224,9 +224,9 @@ static void draw_anim_avatar(const Ps1Canvas* c, float nx, float ny, float nw, f
         const float* p1 = nd->wpos + (size_t)tr->v1 * 3u;
         const float* p2 = nd->wpos + (size_t)tr->v2 * 3u;
 
-        float x0 = hcx - (p0[0] - cx) * pscale, y0 = hcy - (p0[1] - cy) * pscale, z0 = (p0[2] - cz);
-        float x1 = hcx - (p1[0] - cx) * pscale, y1 = hcy - (p1[1] - cy) * pscale, z1 = (p1[2] - cz);
-        float x2 = hcx - (p2[0] - cx) * pscale, y2 = hcy - (p2[1] - cy) * pscale, z2 = (p2[2] - cz);
+        float x0 = hcx - (p0[0] - cx) * pscale, y0 = hcy - (p0[1] - cy) * pscale, z0 = -(p0[2] - cz);
+        float x1 = hcx - (p1[0] - cx) * pscale, y1 = hcy - (p1[1] - cy) * pscale, z1 = -(p1[2] - cz);
+        float x2 = hcx - (p2[0] - cx) * pscale, y2 = hcy - (p2[1] - cy) * pscale, z2 = -(p2[2] - cz);
 
         float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
         if (fabsf(area) < 0.25f) continue;

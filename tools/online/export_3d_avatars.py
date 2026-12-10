@@ -106,11 +106,14 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             tex_list.append((w, h, rgba.tobytes()))
         return tex_map[key]
 
-    # Collect triangles
+    # Compute rest world_meshes once: ONLY nodes in rest_world.positions are visible (skips hidden props!)
+    rest_world = world_meshes(model, pose_model(model))
+
+    # Collect triangles ONLY for visible nodes in rest_world.positions
     tris_data = bytearray()
     n_tris = 0
     for ni, node in enumerate(model.nodes):
-        if node.mesh is None:
+        if node.mesh is None or ni not in rest_world.positions:
             continue
         nv = len(node.mesh.vertices)
         for p in node.mesh.primitives:
@@ -130,9 +133,14 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                     c = np.mean([p.vertex_rgb[tri[0]], p.vertex_rgb[tri[1]], p.vertex_rgb[tri[2]]], axis=0)
                 elif p.rgb is not None:
                     c = p.rgb
+                elif p.colors is not None:
+                    cols = [rest_world.colors[p.colors[i]] if p.colors[i] < len(rest_world.colors) else (128, 128, 128) for i in tri]
+                    c = np.mean(cols, axis=0)
                 else:
                     c = (128, 128, 128)
                 r, g, b = int(np.clip(c[0], 0, 255)), int(np.clip(c[1], 0, 255)), int(np.clip(c[2], 0, 255))
+                if ti >= 0 and r == 0 and g == 0 and b == 0:
+                    r = g = b = 128
                 tris_data.extend(struct.pack("<HhHHH6f4B", ni, ti, v0, v1, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255))
                 n_tris += 1
 
@@ -188,7 +196,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         out.extend(px)
     for ni, node in enumerate(model.nodes):
         is_h = 1 if ni in head_nodes else 0
-        verts = node.mesh.vertices if node.mesh is not None else []
+        verts = node.mesh.vertices if (node.mesh is not None and ni in rest_world.positions) else []
         out.extend(struct.pack("<hBBI", int(node.parent), is_h, 0, len(verts)))
         for v in verts:
             out.extend(struct.pack("<3f", float(v[0]), float(v[1]), float(v[2])))
