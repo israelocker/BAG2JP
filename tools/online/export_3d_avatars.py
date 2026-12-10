@@ -223,28 +223,21 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         R_inv = np.linalg.inv(h_pose.draw)
         t_h = h_pose.translation
         cx_h, cy_h, cz_h = float(h_all[:, 0].mean()), float(h_all[:, 1].min()), float(h_all[:, 2].mean())
-        hh = float(h_all[:, 1].max() - cy_h)
-        rx_h = max(2.8, float(h_all[:, 0].max() - h_all[:, 0].min()) * 0.42)
-        rz_h = max(2.8, float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.38)
-        cz_back = cz_h - float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.14
-        top_y = cy_h + hh * 0.68
+        rx_h = max(1.6, float(h_all[:, 0].max() - h_all[:, 0].min()) * 0.24)
+        rz_h = max(1.6, float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.22)
+        cz_back = cz_h - float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.12
         base_v = len(model.nodes[h_ni].mesh.vertices)
-        cap_world = [(cx_h, cy_h + 0.2, cz_back), (cx_h, top_y, cz_back)]
+        cap_world = [(cx_h, cy_h + 0.8, cz_back)]
         for k in range(8):
             ang = 2.0 * np.pi * k / 8.0
-            cap_world.append((cx_h + rx_h * np.cos(ang), cy_h + 0.2, cz_back + rz_h * np.sin(ang)))
-        for k in range(8):
-            ang = 2.0 * np.pi * k / 8.0
-            cap_world.append((cx_h + rx_h * 0.92 * np.cos(ang), top_y, cz_back + rz_h * 0.92 * np.sin(ang)))
+            cap_world.append((cx_h + rx_h * np.cos(ang), cy_h + 0.8, cz_back + rz_h * np.sin(ang)))
         extra_hood_verts[h_ni] = [tuple((np.array(pt) - t_h) @ R_inv.T) for pt in cap_world]
-        cr, cg, cb = (20, 20, 24) if "dancer_0" in folder else ((170, 12, 12) if "dancer_1" in folder else (16, 60, 165))
+        cr, cg, cb = (12, 12, 16) if "dancer_0" in folder else ((115, 8, 8) if "dancer_1" in folder else (10, 38, 110))
         for k in range(8):
             k2 = (k + 1) % 8
-            b0, b1 = base_v + 2 + k, base_v + 2 + k2
-            t0, t1 = base_v + 10 + k, base_v + 10 + k2
-            for va, vb, vc in ((base_v, b0, b1), (base_v + 1, t1, t0), (b0, t0, b1), (b1, t0, t1)):
-                tris_data.extend(struct.pack("<hHHHHHH6f8B", -1, h_ni, va, h_ni, vb, h_ni, vc, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cr, cg, cb, 255, 0, 0, 0, 0))
-                n_tris += 1
+            b0, b1 = base_v + 1 + k, base_v + 1 + k2
+            tris_data.extend(struct.pack("<hHHHHHH6f8B", -1, h_ni, base_v, h_ni, b0, h_ni, b1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cr, cg, cb, 255, 0, 0, 0, 0))
+            n_tris += 1
 
     # Pre-pose rest & 4 animations to compute stable bounding box and export per-frame node transforms
     # To keep the C engine ultra-simple and 100% exact to pose_model(), export per-frame world (t, R) per node!
