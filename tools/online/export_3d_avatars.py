@@ -46,13 +46,35 @@ sys.path.insert(0, str(ROOT))
 from tools.move_viewer.model_codec import clut_to_rgba, load_character, parse_model, parse_tim  # noqa: E402
 from tools.move_viewer.pose import decode_motion, pose_model, sample_motion, world_meshes  # noqa: E402
 from tools.move_viewer.render_offline import character_slot_map  # noqa: E402
-from tools.online.build_bighead_avatars import CHAR_SPECS, POSE_MOTIONS, apply_big_head, find_head_nodes  # noqa: E402
+from tools.online.build_bighead_avatars import POSE_MOTIONS, apply_big_head, find_head_nodes  # noqa: E402
+
+ALL_ROSTER: list[tuple[str, str]] = [
+    # BAG2 (18)
+    ("HEAT", "heat"), ("HIRO", "hiro"), ("KITTY-N", "kitty_n"), ("KELLY", "kelly"),
+    ("STRIKE", "strike"), ("TSUTOMU", "tsutomu"), ("SHORTY", "shorty"), ("BI-O", "bi_o"),
+    ("COMET", "comet"), ("CAPOEIRA", "capoeira"), ("ROBO-Z GOLD", "robo_z_gold"), ("PANDER", "pander"),
+    ("CHICHI SALLY", "chichi_sally"), ("COLUMBO", "columbo"), ("HUSTLE KONG", "hustle_kong"),
+    ("MCLOAD", "mcload"), ("MICHAEL DOI", "michael_doi"), ("SUSHI BOY", "sushi_boy"),
+    # BAG1 (14)
+    ("BAG1 HEAT", "bag1:heat"), ("BAG1 STRIKE", "bag1:strike"), ("BAG1 GAS-O", "bag1:gas_o"),
+    ("BAG1 FRIDA", "bag1:frida"), ("BAG1 HIRO", "bag1:hiro"), ("BAG1 KITTY-N", "bag1:kitty_n"),
+    ("BAG1 KELLY", "bag1:kelly"), ("BAG1 SHORTY", "bag1:shorty"), ("BAG1 PINKY", "bag1:pinky"),
+    ("BAG1 HAMM", "bag1:hamm"), ("BAG1 CAPOEIRA", "bag1:capoeira"), ("BAG1 ROBO-Z", "bag1:robo_z"),
+    ("BAG1 COLUMBO", "bag1:columbo"), ("BAG1 BURGER DOG", "bag1:burger_dog"),
+    # BAG3 (8)
+    ("BAG3 AFRI", "bag3:afri"), ("BAG3 BREAK", "bag3:break"), ("BAG3 CAPO", "bag3:capo"),
+    ("BAG3 DISCO", "bag3:disco"), ("BAG3 HIP-M", "bag3:hipm"), ("BAG3 HIP-W", "bag3:hipw"),
+    ("BAG3 HOUSE", "bag3:house"), ("BAG3 JAZZ", "bag3:jazz"),
+]
 
 
 def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
-    if folder.startswith("bag1:"):
-        slug = folder.split(":", 1)[1]
-        base = ROOT / "_work" / "move-viewer" / "bag1_characters" / slug / "a"
+    if folder.startswith("bag1:") or folder.startswith("bag3:"):
+        kind, slug = folder.split(":", 1)
+        if kind == "bag1":
+            base = ROOT / "_work" / "move-viewer" / "bag1_characters" / slug / "a"
+        else:
+            base = ROOT / "_work" / "move-viewer" / "bag3_characters" / slug / "dancer_0"
         meta = json.loads((base / "meta.json").read_text(encoding="utf-8"))
         model = parse_model((base / "model.bin").read_bytes())
         bank = (base / "motions_bag2.bin").read_bytes()
@@ -76,7 +98,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
     else:
         head_nodes = find_head_nodes(model, slot_map)
     head_root = min(head_nodes) if head_nodes else -1
-    neck_frac = 0.0
+    neck_frac = 0.14 if folder in ("kitty_n", "comet") else 0.0
 
     # Decode unique (texture_slot, clut_row) RGBA textures
     tex_map: dict[tuple[int, int], int] = {}
@@ -95,23 +117,42 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             tex_list.append((w, h, rgba.tobytes()))
         return tex_map[key]
 
-    # Compute rest world_meshes once to get exact PS1 vertex colors (world.colors[p.colors[i]])
+    # Compute rest world_meshes once: ONLY nodes in rest_world.positions are visible (skips hidden props!)
     rest_world = world_meshes(model, pose_model(model))
 
-    # Collect triangles
-    tris_data = bytearray()
-    n_tris = 0
-    for ni, node in enumerate(model.nodes):
-        if node.mesh is None:
+    # Build global export table (gidx -> (src_node, src_vert)) in draw order, matching pose.py world_meshes()
+    exported: dict[int, tuple[int, int]] = {}
+    node_vmap: dict[int, dict[int, tuple[int, int]]] = {}
+    for ni in model.walk():
+        node = model.nodes[ni]
+        if node.mesh is None or ni not in rest_world.positions:
             continue
         nv = len(node.mesh.vertices)
+        vmap: dict[int, tuple[int, int]] = {i: (ni, i) for i in range(nv)}
+        for slot, gidx in node.mesh.exports:
+            if slot < nv:
+                exported[gidx] = (ni, slot)
+        for gidx, slot in node.mesh.imports:
+            if gidx in exported:
+                vmap[slot] = exported[gidx]
+        node_vmap[ni] = vmap
+
+    # Collect triangles ONLY for visible nodes, resolving imported joint vertices to their source bone!
+    tris_data = bytearray()
+    n_tris = 0
+    for ni in model.walk():
+        node = model.nodes[ni]
+        if node.mesh is None or ni not in node_vmap:
+            continue
+        vmap = node_vmap[ni]
         for p in node.mesh.primitives:
             corners = [(0, 1, 2), (1, 3, 2)] if p.quad else [(0, 1, 2)]
             ti = get_tex(p.texture_slot, p.clut_row) if p.uvs else -1
             for tri in corners:
-                v0, v1, v2 = p.vertices[tri[0]], p.vertices[tri[1]], p.vertices[tri[2]]
-                if max(v0, v1, v2) >= nv:
+                i0, i1, i2 = p.vertices[tri[0]], p.vertices[tri[1]], p.vertices[tri[2]]
+                if i0 not in vmap or i1 not in vmap or i2 not in vmap:
                     continue
+                (n0, v0), (n1, v1), (n2, v2) = vmap[i0], vmap[i1], vmap[i2]
                 if p.uvs:
                     u0, vv0 = float(p.uvs[tri[0]][0]), float(p.uvs[tri[0]][1])
                     u1, vv1 = float(p.uvs[tri[1]][0]), float(p.uvs[tri[1]][1])
@@ -128,7 +169,15 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                 else:
                     c = (128, 128, 128)
                 r, g, b = int(np.clip(c[0], 0, 255)), int(np.clip(c[1], 0, 255)), int(np.clip(c[2], 0, 255))
-                tris_data.extend(struct.pack("<HhHHH6f4B", ni, ti, v0, v1, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255))
+                if ti >= 0 and r == 0 and g == 0 and b == 0:
+                    r = g = b = 128
+                if p.base_colors is not None:
+                    bcols = [rest_world.colors[p.base_colors[i]] if p.base_colors[i] < len(rest_world.colors) else (128, 128, 128) for i in tri]
+                    bc = np.mean(bcols, axis=0)
+                    br, bg, bb, hb = int(np.clip(bc[0], 0, 255)), int(np.clip(bc[1], 0, 255)), int(np.clip(bc[2], 0, 255)), 1
+                else:
+                    br = bg = bb = hb = 0
+                tris_data.extend(struct.pack("<hHHHHHH6f8B", ti, n0, v0, n1, v1, n2, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255, br, bg, bb, hb))
                 n_tris += 1
 
     # Pre-pose rest & 4 animations to compute stable bounding box and export per-frame node transforms
@@ -183,7 +232,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         out.extend(px)
     for ni, node in enumerate(model.nodes):
         is_h = 1 if ni in head_nodes else 0
-        verts = node.mesh.vertices if node.mesh is not None else []
+        verts = node.mesh.vertices if (node.mesh is not None and ni in rest_world.positions) else []
         out.extend(struct.pack("<hBBI", int(node.parent), is_h, 0, len(verts)))
         for v in verts:
             out.extend(struct.pack("<3f", float(v[0]), float(v[1]), float(v[2])))
@@ -201,13 +250,22 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
     total_bytes = 0
-    for cid, cname, folder in CHAR_SPECS:
-        p = export_character(cid, cname, folder, out_dir)
-        sz = p.stat().st_size
-        total_bytes += sz
-        print(f"OK {p.name} ({cname}: {sz // 1024} KB)")
-    print(f"Exported {len(CHAR_SPECS)} 3D models ({total_bytes / (1024*1024):.2f} MB total) to {out_dir}")
+    roster_lines: list[str] = []
+    cid = 0
+    for cname, folder in ALL_ROSTER:
+        try:
+            p = export_character(cid, cname, folder, out_dir)
+            sz = p.stat().st_size
+            total_bytes += sz
+            roster_lines.append(f"{cid}|{cname}")
+            print(f"OK c{cid}.b2m ({cname}: {sz // 1024} KB)")
+            cid += 1
+        except Exception as e:
+            print(f"SKIP {cname} ({folder}): {e}")
+    (out_dir / "roster.txt").write_text("\n".join(roster_lines) + "\n", encoding="utf-8")
+    print(f"Exported {cid} 3D models ({total_bytes / (1024*1024):.2f} MB total) to {out_dir}")
     return 0
 
 
