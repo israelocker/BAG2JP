@@ -46,13 +46,35 @@ sys.path.insert(0, str(ROOT))
 from tools.move_viewer.model_codec import clut_to_rgba, load_character, parse_model, parse_tim  # noqa: E402
 from tools.move_viewer.pose import decode_motion, pose_model, sample_motion, world_meshes  # noqa: E402
 from tools.move_viewer.render_offline import character_slot_map  # noqa: E402
-from tools.online.build_bighead_avatars import CHAR_SPECS, POSE_MOTIONS, apply_big_head, find_head_nodes  # noqa: E402
+from tools.online.build_bighead_avatars import POSE_MOTIONS, apply_big_head, find_head_nodes  # noqa: E402
+
+ALL_ROSTER: list[tuple[str, str]] = [
+    # BAG2 (18)
+    ("HEAT", "heat"), ("HIRO", "hiro"), ("KITTY-N", "kitty_n"), ("KELLY", "kelly"),
+    ("STRIKE", "strike"), ("TSUTOMU", "tsutomu"), ("SHORTY", "shorty"), ("BI-O", "bi_o"),
+    ("COMET", "comet"), ("CAPOEIRA", "capoeira"), ("ROBO-Z GOLD", "robo_z_gold"), ("PANDER", "pander"),
+    ("CHICHI SALLY", "chichi_sally"), ("COLUMBO", "columbo"), ("HUSTLE KONG", "hustle_kong"),
+    ("MCLOAD", "mcload"), ("MICHAEL DOI", "michael_doi"), ("SUSHI BOY", "sushi_boy"),
+    # BAG1 (14)
+    ("BAG1 HEAT", "bag1:heat"), ("BAG1 STRIKE", "bag1:strike"), ("BAG1 GAS-O", "bag1:gas_o"),
+    ("BAG1 FRIDA", "bag1:frida"), ("BAG1 HIRO", "bag1:hiro"), ("BAG1 KITTY-N", "bag1:kitty_n"),
+    ("BAG1 KELLY", "bag1:kelly"), ("BAG1 SHORTY", "bag1:shorty"), ("BAG1 PINKY", "bag1:pinky"),
+    ("BAG1 HAMM", "bag1:hamm"), ("BAG1 CAPOEIRA", "bag1:capoeira"), ("BAG1 ROBO-Z", "bag1:robo_z"),
+    ("BAG1 COLUMBO", "bag1:columbo"), ("BAG1 BURGER DOG", "bag1:burger_dog"),
+    # BAG3 (8)
+    ("BAG3 AFRI", "bag3:afri"), ("BAG3 BREAK", "bag3:break"), ("BAG3 CAPO", "bag3:capo"),
+    ("BAG3 DISCO", "bag3:disco"), ("BAG3 HIP-M", "bag3:hipm"), ("BAG3 HIP-W", "bag3:hipw"),
+    ("BAG3 HOUSE", "bag3:house"), ("BAG3 JAZZ", "bag3:jazz"),
+]
 
 
 def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
-    if folder.startswith("bag1:"):
-        slug = folder.split(":", 1)[1]
-        base = ROOT / "_work" / "move-viewer" / "bag1_characters" / slug / "a"
+    if folder.startswith("bag1:") or folder.startswith("bag3:"):
+        kind, slug = folder.split(":", 1)
+        if kind == "bag1":
+            base = ROOT / "_work" / "move-viewer" / "bag1_characters" / slug / "a"
+        else:
+            base = ROOT / "_work" / "move-viewer" / "bag3_characters" / slug / "dancer_0"
         meta = json.loads((base / "meta.json").read_text(encoding="utf-8"))
         model = parse_model((base / "model.bin").read_bytes())
         bank = (base / "motions_bag2.bin").read_bytes()
@@ -190,13 +212,22 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
     total_bytes = 0
-    for cid, cname, folder in CHAR_SPECS:
-        p = export_character(cid, cname, folder, out_dir)
-        sz = p.stat().st_size
-        total_bytes += sz
-        print(f"OK {p.name} ({cname}: {sz // 1024} KB)")
-    print(f"Exported {len(CHAR_SPECS)} 3D models ({total_bytes / (1024*1024):.2f} MB total) to {out_dir}")
+    roster_lines: list[str] = []
+    cid = 0
+    for cname, folder in ALL_ROSTER:
+        try:
+            p = export_character(cid, cname, folder, out_dir)
+            sz = p.stat().st_size
+            total_bytes += sz
+            roster_lines.append(f"{cid}|{cname}")
+            print(f"OK c{cid}.b2m ({cname}: {sz // 1024} KB)")
+            cid += 1
+        except Exception as e:
+            print(f"SKIP {cname} ({folder}): {e}")
+    (out_dir / "roster.txt").write_text("\n".join(roster_lines) + "\n", encoding="utf-8")
+    print(f"Exported {cid} 3D models ({total_bytes / (1024*1024):.2f} MB total) to {out_dir}")
     return 0
 
 

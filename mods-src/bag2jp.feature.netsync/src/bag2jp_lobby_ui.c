@@ -65,7 +65,29 @@ static int s_player_avatar = 0;          /* small profile picture (0..11) */
 static int s_avatar_char = 0;            /* 3D big-head avatar character (0..9) */
 static int s_avatar_pose = 0;            /* 3D big-head avatar pose loop (0..3) */
 static int s_prof_row = 0;               /* UI_PROFILE cursor (0 name, 1 pic, 2 avatar, 3 pose) */
-#define BAG2_CLIP_CHARS 16
+#define BAG2_MAX_CLIP_CHARS 64
+static int s_clip_char_count = 16;
+static char s_clip_char_names[BAG2_MAX_CLIP_CHARS][32] = {
+    "HEAT", "HIRO", "KITTY-N", "KELLY", "STRIKE", "TSUTOMU", "SHORTY", "BI-O",
+    "COMET", "CAPOEIRA", "ROBO-Z GOLD", "PANDER",
+    "BAG1 HEAT", "BAG1 STRIKE", "BAG1 GAS-O", "BAG1 FRIDA"
+};
+static void roster_load(void) {
+    FILE* f = fopen("online_avatars/models/roster.txt", "r");
+    if (!f) return;
+    char line[96]; int n = 0;
+    while (fgets(line, sizeof(line), f) && n < BAG2_MAX_CLIP_CHARS) {
+        char* sep = strchr(line, '|');
+        if (!sep) continue;
+        char* name = sep + 1;
+        size_t len = strlen(name);
+        while (len > 0 && (name[len - 1] == '\r' || name[len - 1] == '\n')) name[--len] = '\0';
+        if (len > 0) { snprintf(s_clip_char_names[n], sizeof(s_clip_char_names[n]), "%s", name); n++; }
+    }
+    fclose(f);
+    if (n > 0) s_clip_char_count = n;
+}
+#define BAG2_CLIP_CHARS (s_clip_char_count)
 #define BAG2_CLIP_POSES 4
 static const char* const s_pose_names[BAG2_CLIP_POSES] = { "IDLE", "GROOVE", "DANCE", "SPECIAL" };
 static char s_server_host[64] = "127.0.0.1";
@@ -1013,7 +1035,8 @@ static void lobby_draw_cb(int fb_w, int fb_h, void* ctx) {
         char rvals[4][40];
         snprintf(rvals[0], sizeof(rvals[0]), "%s%s", s_player_name, s_editing_name ? "_" : "");
         snprintf(rvals[1], sizeof(rvals[1]), "< %s >", s_avatars[s_player_avatar].name);
-        snprintf(rvals[2], sizeof(rvals[2]), "< %s >", s_avatars[s_avatar_char].name);
+        snprintf(rvals[2], sizeof(rvals[2]), "< %s >",
+                 (s_avatar_char >= 0 && s_avatar_char < s_clip_char_count) ? s_clip_char_names[s_avatar_char] : "HEAT");
         snprintf(rvals[3], sizeof(rvals[3]), "< %s >", s_pose_names[s_avatar_pose]);
         for (int r = 0; r < 4; ++r) {
             float ry = 0.32f + r * 0.115f;
@@ -1142,6 +1165,7 @@ void bag2jp_lobby_ui_init(const char* server_host, uint16_t server_port,
     if (server_host && server_host[0]) snprintf(s_server_host, sizeof(s_server_host), "%s", server_host);
     if (server_port > 0) s_server_port = server_port;
     if (player_name && player_name[0]) snprintf(s_player_name, sizeof(s_player_name), "%.23s", player_name);
+    roster_load();
     profile_load();
     const char* env_host = getenv("BAG2JP_LOBBY_HOST");
     if (env_host && env_host[0]) snprintf(s_server_host, sizeof(s_server_host), "%s", env_host);
