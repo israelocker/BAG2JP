@@ -220,7 +220,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         h_all = np.concatenate([rest_world.positions[i] for i in head_nodes if i in rest_world.positions and len(rest_world.positions[i]) > 0], axis=0)
         # Convert world-space hood-base cap into h_ni's local space
         h_pose = pose_model(model)[h_ni]
-        R_inv = h_pose.draw.T
+        R_inv = np.linalg.inv(h_pose.draw)
         t_h = h_pose.translation
         cx_h, cy_h, cz_h = float(h_all[:, 0].mean()), float(h_all[:, 1].min()), float(h_all[:, 2].mean())
         hh = float(h_all[:, 1].max() - cy_h)
