@@ -94,10 +94,19 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
 
     bag3_hipm_torso_head = False
     if folder.startswith("bag3:"):
-        # Most BAG3 dancers use bone 10 as head root; some (like hipm/Bat) attach hood/head meshes directly to torso bone 8.
-        b10_children = [i for i, n in enumerate(model.nodes) if n.parent == 10 and i in rest_world.positions]
-        if b10_children and max(float(rest_world.positions[i][:, 1].max()) for i in b10_children) >= 52.0:
-            head_nodes = {10}
+        # Pick the centered bone in (8, 9, 10) whose direct child meshes reach the highest Y (never an arm bone).
+        best_bone, best_ymax = 10, -1e9
+        for cand in (10, 9, 8):
+            ch = [i for i, n in enumerate(model.nodes) if n.parent == cand and i in rest_world.positions and len(rest_world.positions[i]) > 0]
+            if not ch:
+                continue
+            mean_x = float(np.mean([rest_world.positions[i][:, 0].mean() for i in ch]))
+            ymax = max(float(rest_world.positions[i][:, 1].max()) for i in ch)
+            if abs(mean_x) < 2.5 and ymax > best_ymax:
+                best_ymax = ymax
+                best_bone = cand
+        if best_bone in (9, 10):
+            head_nodes = {best_bone}
             changed = True
             while changed:
                 changed = False
@@ -107,9 +116,10 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                         changed = True
         else:
             bag3_hipm_torso_head = True
+            y_cut = best_ymax - 12.0
             head_nodes = {8} | {
                 i for i, node in enumerate(model.nodes)
-                if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].max()) >= 43.6
+                if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].max()) >= y_cut
             }
     else:
         head_nodes = find_head_nodes(model, slot_map)
@@ -122,6 +132,7 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
             "bag1:heat": 0.14,
             "bag1:kitty_n": 0.28,
             "comet": 0.26,
+            "bi_o": -0.22,  # negative = shift pivot up to neck without pinching jaw/face
         }.get(folder, 0.0)
 
     # Decode unique (texture_slot, clut_row) RGBA textures
@@ -248,6 +259,8 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
 
     cat = np.concatenate(all_pts, axis=0)
     lo, hi = cat.min(axis=0), cat.max(axis=0)
+    if lo[1] < -2.0:
+        lo[1] = 0.0  # ignore hanging ponytails/hair below floor (e.g. Dragon)
     center = (lo + hi) * 0.5
     span = float(max(hi[0] - lo[0], hi[1] - lo[1])) * 1.10
     if folder == "bag1:shorty":
