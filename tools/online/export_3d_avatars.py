@@ -63,9 +63,20 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         model, bank, tims = load_character(base / "model_a_p1", base / "pack_a_p1")
         slot_map = character_slot_map(base / "pack_a_p1", costume=0)
 
-    head_nodes = find_head_nodes(model, slot_map)
+    if folder.startswith("bag3:"):
+        # In BAG3 skeletons, bone 10 is the head root; all head/face/hair/hat meshes descend from it.
+        head_nodes = {10}
+        changed = True
+        while changed:
+            changed = False
+            for i, node in enumerate(model.nodes):
+                if i not in head_nodes and node.parent in head_nodes:
+                    head_nodes.add(i)
+                    changed = True
+    else:
+        head_nodes = find_head_nodes(model, slot_map)
     head_root = min(head_nodes) if head_nodes else -1
-    neck_frac = 0.22 if folder == "heat" else (0.10 if folder == "strike" else 0.14)
+    neck_frac = 0.0
 
     # Decode unique (texture_slot, clut_row) RGBA textures
     tex_map: dict[tuple[int, int], int] = {}
