@@ -1,0 +1,1150 @@
+{
+  "schema": "shorty-dbi-patch-spec/1",
+  "status": "experimental",
+  "target_slot": {
+    "character": "shorty",
+    "char_id": 5
+  },
+  "desired": {
+    "init_map_stores": [
+      [
+        "0x7cc",
+        0
+      ],
+      [
+        "0x7cd",
+        1
+      ],
+      [
+        "0x7ce",
+        2
+      ],
+      [
+        "0x7cf",
+        3
+      ],
+      [
+        "0x7d0",
+        4
+      ],
+      [
+        "0x7d1",
+        5
+      ],
+      [
+        "0x7d2",
+        6
+      ],
+      [
+        "0x7d3",
+        7
+      ],
+      [
+        "0x7d4",
+        8
+      ],
+      [
+        "0x7d5",
+        9
+      ],
+      [
+        "0x7d6",
+        10
+      ],
+      [
+        "0x7d7",
+        11
+      ],
+      [
+        "0x7d8",
+        12
+      ],
+      [
+        "0x7d9",
+        255
+      ],
+      [
+        "0x7da",
+        255
+      ],
+      [
+        "0x7db",
+        13
+      ],
+      [
+        "0x7dc",
+        14
+      ],
+      [
+        "0x7dd",
+        15
+      ],
+      [
+        "0x7de",
+        16
+      ],
+      [
+        "0x7df",
+        17
+      ],
+      [
+        "0x7e0",
+        18
+      ],
+      [
+        "0x7e1",
+        255
+      ],
+      [
+        "0x7e2",
+        255
+      ],
+      [
+        "0x7e3",
+        255
+      ],
+      [
+        "0x7e4",
+        255
+      ],
+      [
+        "0x7e5",
+        255
+      ],
+      [
+        "0x7e6",
+        255
+      ],
+      [
+        "0x7e7",
+        255
+      ],
+      [
+        "0x7e8",
+        255
+      ],
+      [
+        "0x7e9",
+        255
+      ],
+      [
+        "0x7ea",
+        0
+      ],
+      [
+        "0x7eb",
+        1
+      ],
+      [
+        "0x7ec",
+        3
+      ],
+      [
+        "0x7ed",
+        2
+      ],
+      [
+        "0x7ee",
+        6
+      ],
+      [
+        "0x7ef",
+        4
+      ],
+      [
+        "0x7f0",
+        8
+      ],
+      [
+        "0x7f1",
+        18
+      ],
+      [
+        "0x7f2",
+        15
+      ],
+      [
+        "0x7f3",
+        11
+      ],
+      [
+        "0x7f4",
+        13
+      ],
+      [
+        "0x7f5",
+        14
+      ],
+      [
+        "0x7f6",
+        16
+      ],
+      [
+        "0x7f7",
+        19
+      ],
+      [
+        "0x7f8",
+        255
+      ],
+      [
+        "0x80A",
+        12
+      ],
+      [
+        "0x80B",
+        8
+      ],
+      [
+        "0x80C",
+        7
+      ],
+      [
+        "0x80D",
+        5
+      ]
+    ]
+  },
+  "variants": {
+    "a_p1": {
+      "path": "assets/archive/characters/shorty/pack_a_p1/001.dbi",
+      "size": 20904,
+      "sha256": "7d6a43ffd5613099aad768653dcf58f7b85a15f5efab04b20ca9a71f3d5428f9",
+      "load_base": "0x801CC084",
+      "header": "4442495f9c51000090020000",
+      "routines": {
+        "init": {
+          "off": "0x258C",
+          "addr": "0x801ce610",
+          "len": 520,
+          "sha256": "77066df9f1a6df497ceea4cff64c3239d71dd642dae1a488a542ee016c7b49c8"
+        }
+      },
+      "patches": [
+        {
+          "kind": "replace_routine",
+          "what": "init: Shorty BAG1 slot_map (0..12, 13=255, 14=255, 15..20->13..18), costume-independent",
+          "off": "0x258C",
+          "len": 520,
+          "orig_sha256": "77066df9f1a6df497ceea4cff64c3239d71dd642dae1a488a542ee016c7b49c8",
+          "verified": "SLPM_862.19 0x800535DC[5] = 0x801CE610 (P1) / 0x801D5D50 (P2), len=520B"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A L-hand 18->17",
+          "off": "0x4470",
+          "orig": "0x24020012",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A R-hand 21->20",
+          "off": "0x447C",
+          "orig": "0x24020015",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B L-hand 19->17",
+          "off": "0x44A8",
+          "orig": "0x24020013",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B R-hand 22->20",
+          "off": "0x44B4",
+          "orig": "0x24020016",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair1 15->14",
+          "off": "0x44C0",
+          "orig": "0x2402000F",
+          "new": "0x2402000E"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair2 16->13",
+          "off": "0x44CC",
+          "orig": "0x24020010",
+          "new": "0x2402000D"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B head 14->12",
+          "off": "0x44D8",
+          "orig": "0x2402000E",
+          "new": "0x2402000C"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2A18",
+          "off": "0x2A18",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B08",
+          "off": "0x2B08",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B84",
+          "off": "0x2B84",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2C74",
+          "off": "0x2C74",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2D1C",
+          "off": "0x2D1C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2DCC",
+          "off": "0x2DCC",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2E7C",
+          "off": "0x2E7C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F04",
+          "off": "0x2F04",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F88",
+          "off": "0x2F88",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A sibling b15 onto b14 (0xa34)",
+          "off": "0x30A0",
+          "orig": "0xAC620A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A shadow flag write (0x18b0)",
+          "off": "0x30AC",
+          "orig": "0xAC6218B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B sibling b13 onto b12 (0x8d8)",
+          "off": "0x30B0",
+          "orig": "0xAC6208D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B shadow flag write (0x1800)",
+          "off": "0x30BC",
+          "orig": "0xAC621800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A sibling clear (0xa34)",
+          "off": "0x30D0",
+          "orig": "0xAC600A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A shadow flag clear (0x18b0)",
+          "off": "0x30D8",
+          "orig": "0xAC6018B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B sibling clear (0x8d8)",
+          "off": "0x30DC",
+          "orig": "0xAC6008D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B shadow flag clear (0x1800)",
+          "off": "0x30E4",
+          "orig": "0xAC601800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vx b15->b22 (0x0A90->0x0F60)",
+          "off": "0x2398",
+          "orig": "0x8C420A90",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vy b15->b22 (0x0A94->0x0F64)",
+          "off": "0x23AC",
+          "orig": "0x8C420A94",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vz b15->b22 (0x0A98->0x0F68)",
+          "off": "0x23C0",
+          "orig": "0x8C420A98",
+          "new": "0x8C420F68"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vx b13->b22 (0x0930->0x0F60)",
+          "off": "0x23D4",
+          "orig": "0x8C420930",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vy b13->b22 (0x0934->0x0F64)",
+          "off": "0x23E8",
+          "orig": "0x8C420934",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vz b13->b22 (0x0938->0x0F68)",
+          "off": "0x23FC",
+          "orig": "0x8C420938",
+          "new": "0x8C420F68"
+        }
+      ]
+    },
+    "a_p2": {
+      "path": "assets/archive/characters/shorty/pack_a_p2/000.dbi",
+      "size": 20904,
+      "sha256": "0ad4ea50846ebae9be8f4fa58529f0bc6c9814e79e498d904086eb1621c4a959",
+      "load_base": "0x801D37C4",
+      "header": "4442495f9c51000090020000",
+      "routines": {
+        "init": {
+          "off": "0x258C",
+          "addr": "0x801d5d50",
+          "len": 520,
+          "sha256": "74caa38ffcab6c12295a4a61215aceab7a8ccf5fec590a15eac3d9eaa91e6a4f"
+        }
+      },
+      "patches": [
+        {
+          "kind": "replace_routine",
+          "what": "init: Shorty BAG1 slot_map (0..12, 13=255, 14=255, 15..20->13..18), costume-independent",
+          "off": "0x258C",
+          "len": 520,
+          "orig_sha256": "74caa38ffcab6c12295a4a61215aceab7a8ccf5fec590a15eac3d9eaa91e6a4f",
+          "verified": "SLPM_862.19 0x800535DC[5] = 0x801CE610 (P1) / 0x801D5D50 (P2), len=520B"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A L-hand 18->17",
+          "off": "0x4470",
+          "orig": "0x24020012",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A R-hand 21->20",
+          "off": "0x447C",
+          "orig": "0x24020015",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B L-hand 19->17",
+          "off": "0x44A8",
+          "orig": "0x24020013",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B R-hand 22->20",
+          "off": "0x44B4",
+          "orig": "0x24020016",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair1 15->14",
+          "off": "0x44C0",
+          "orig": "0x2402000F",
+          "new": "0x2402000E"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair2 16->13",
+          "off": "0x44CC",
+          "orig": "0x24020010",
+          "new": "0x2402000D"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B head 14->12",
+          "off": "0x44D8",
+          "orig": "0x2402000E",
+          "new": "0x2402000C"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2A18",
+          "off": "0x2A18",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B08",
+          "off": "0x2B08",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B84",
+          "off": "0x2B84",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2C74",
+          "off": "0x2C74",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2D1C",
+          "off": "0x2D1C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2DCC",
+          "off": "0x2DCC",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2E7C",
+          "off": "0x2E7C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F04",
+          "off": "0x2F04",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F88",
+          "off": "0x2F88",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A sibling b15 onto b14 (0xa34)",
+          "off": "0x30A0",
+          "orig": "0xAC620A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A shadow flag write (0x18b0)",
+          "off": "0x30AC",
+          "orig": "0xAC6218B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B sibling b13 onto b12 (0x8d8)",
+          "off": "0x30B0",
+          "orig": "0xAC6208D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B shadow flag write (0x1800)",
+          "off": "0x30BC",
+          "orig": "0xAC621800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A sibling clear (0xa34)",
+          "off": "0x30D0",
+          "orig": "0xAC600A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A shadow flag clear (0x18b0)",
+          "off": "0x30D8",
+          "orig": "0xAC6018B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B sibling clear (0x8d8)",
+          "off": "0x30DC",
+          "orig": "0xAC6008D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B shadow flag clear (0x1800)",
+          "off": "0x30E4",
+          "orig": "0xAC601800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vx b15->b22 (0x0A90->0x0F60)",
+          "off": "0x2398",
+          "orig": "0x8C420A90",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vy b15->b22 (0x0A94->0x0F64)",
+          "off": "0x23AC",
+          "orig": "0x8C420A94",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vz b15->b22 (0x0A98->0x0F68)",
+          "off": "0x23C0",
+          "orig": "0x8C420A98",
+          "new": "0x8C420F68"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vx b13->b22 (0x0930->0x0F60)",
+          "off": "0x23D4",
+          "orig": "0x8C420930",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vy b13->b22 (0x0934->0x0F64)",
+          "off": "0x23E8",
+          "orig": "0x8C420934",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vz b13->b22 (0x0938->0x0F68)",
+          "off": "0x23FC",
+          "orig": "0x8C420938",
+          "new": "0x8C420F68"
+        }
+      ]
+    },
+    "b_p1": {
+      "path": "assets/archive/characters/shorty/pack_b_p1/001.dbi",
+      "size": 20904,
+      "sha256": "7d6a43ffd5613099aad768653dcf58f7b85a15f5efab04b20ca9a71f3d5428f9",
+      "load_base": "0x801CC084",
+      "header": "4442495f9c51000090020000",
+      "routines": {
+        "init": {
+          "off": "0x258C",
+          "addr": "0x801ce610",
+          "len": 520,
+          "sha256": "77066df9f1a6df497ceea4cff64c3239d71dd642dae1a488a542ee016c7b49c8"
+        }
+      },
+      "patches": [
+        {
+          "kind": "replace_routine",
+          "what": "init: Shorty BAG1 slot_map (0..12, 13=255, 14=255, 15..20->13..18), costume-independent",
+          "off": "0x258C",
+          "len": 520,
+          "orig_sha256": "77066df9f1a6df497ceea4cff64c3239d71dd642dae1a488a542ee016c7b49c8",
+          "verified": "SLPM_862.19 0x800535DC[5] = 0x801CE610 (P1) / 0x801D5D50 (P2), len=520B"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A L-hand 18->17",
+          "off": "0x4470",
+          "orig": "0x24020012",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A R-hand 21->20",
+          "off": "0x447C",
+          "orig": "0x24020015",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B L-hand 19->17",
+          "off": "0x44A8",
+          "orig": "0x24020013",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B R-hand 22->20",
+          "off": "0x44B4",
+          "orig": "0x24020016",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair1 15->14",
+          "off": "0x44C0",
+          "orig": "0x2402000F",
+          "new": "0x2402000E"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair2 16->13",
+          "off": "0x44CC",
+          "orig": "0x24020010",
+          "new": "0x2402000D"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B head 14->12",
+          "off": "0x44D8",
+          "orig": "0x2402000E",
+          "new": "0x2402000C"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2A18",
+          "off": "0x2A18",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B08",
+          "off": "0x2B08",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B84",
+          "off": "0x2B84",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2C74",
+          "off": "0x2C74",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2D1C",
+          "off": "0x2D1C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2DCC",
+          "off": "0x2DCC",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2E7C",
+          "off": "0x2E7C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F04",
+          "off": "0x2F04",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F88",
+          "off": "0x2F88",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A sibling b15 onto b14 (0xa34)",
+          "off": "0x30A0",
+          "orig": "0xAC620A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A shadow flag write (0x18b0)",
+          "off": "0x30AC",
+          "orig": "0xAC6218B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B sibling b13 onto b12 (0x8d8)",
+          "off": "0x30B0",
+          "orig": "0xAC6208D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B shadow flag write (0x1800)",
+          "off": "0x30BC",
+          "orig": "0xAC621800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A sibling clear (0xa34)",
+          "off": "0x30D0",
+          "orig": "0xAC600A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A shadow flag clear (0x18b0)",
+          "off": "0x30D8",
+          "orig": "0xAC6018B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B sibling clear (0x8d8)",
+          "off": "0x30DC",
+          "orig": "0xAC6008D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B shadow flag clear (0x1800)",
+          "off": "0x30E4",
+          "orig": "0xAC601800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vx b15->b22 (0x0A90->0x0F60)",
+          "off": "0x2398",
+          "orig": "0x8C420A90",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vy b15->b22 (0x0A94->0x0F64)",
+          "off": "0x23AC",
+          "orig": "0x8C420A94",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vz b15->b22 (0x0A98->0x0F68)",
+          "off": "0x23C0",
+          "orig": "0x8C420A98",
+          "new": "0x8C420F68"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vx b13->b22 (0x0930->0x0F60)",
+          "off": "0x23D4",
+          "orig": "0x8C420930",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vy b13->b22 (0x0934->0x0F64)",
+          "off": "0x23E8",
+          "orig": "0x8C420934",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vz b13->b22 (0x0938->0x0F68)",
+          "off": "0x23FC",
+          "orig": "0x8C420938",
+          "new": "0x8C420F68"
+        }
+      ]
+    },
+    "b_p2": {
+      "path": "assets/archive/characters/shorty/pack_b_p2/000.dbi",
+      "size": 20904,
+      "sha256": "0ad4ea50846ebae9be8f4fa58529f0bc6c9814e79e498d904086eb1621c4a959",
+      "load_base": "0x801D37C4",
+      "header": "4442495f9c51000090020000",
+      "routines": {
+        "init": {
+          "off": "0x258C",
+          "addr": "0x801d5d50",
+          "len": 520,
+          "sha256": "74caa38ffcab6c12295a4a61215aceab7a8ccf5fec590a15eac3d9eaa91e6a4f"
+        }
+      },
+      "patches": [
+        {
+          "kind": "replace_routine",
+          "what": "init: Shorty BAG1 slot_map (0..12, 13=255, 14=255, 15..20->13..18), costume-independent",
+          "off": "0x258C",
+          "len": 520,
+          "orig_sha256": "74caa38ffcab6c12295a4a61215aceab7a8ccf5fec590a15eac3d9eaa91e6a4f",
+          "verified": "SLPM_862.19 0x800535DC[5] = 0x801CE610 (P1) / 0x801D5D50 (P2), len=520B"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A L-hand 18->17",
+          "off": "0x4470",
+          "orig": "0x24020012",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model A R-hand 21->20",
+          "off": "0x447C",
+          "orig": "0x24020015",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B L-hand 19->17",
+          "off": "0x44A8",
+          "orig": "0x24020013",
+          "new": "0x24020011"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B R-hand 22->20",
+          "off": "0x44B4",
+          "orig": "0x24020016",
+          "new": "0x24020014"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair1 15->14",
+          "off": "0x44C0",
+          "orig": "0x2402000F",
+          "new": "0x2402000E"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B hair2 16->13",
+          "off": "0x44CC",
+          "orig": "0x24020010",
+          "new": "0x2402000D"
+        },
+        {
+          "kind": "word",
+          "what": "post_model B head 14->12",
+          "off": "0x44D8",
+          "orig": "0x2402000E",
+          "new": "0x2402000C"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2A18",
+          "off": "0x2A18",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B08",
+          "off": "0x2B08",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2B84",
+          "off": "0x2B84",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2C74",
+          "off": "0x2C74",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2D1C",
+          "off": "0x2D1C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2DCC",
+          "off": "0x2DCC",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2E7C",
+          "off": "0x2E7C",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F04",
+          "off": "0x2F04",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "stub MoveImage (Shorty BAG2 face swap) at 0x2F88",
+          "off": "0x2F88",
+          "orig": "0x0C011B1F",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A sibling b15 onto b14 (0xa34)",
+          "off": "0x30A0",
+          "orig": "0xAC620A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach A shadow flag write (0x18b0)",
+          "off": "0x30AC",
+          "orig": "0xAC6218B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B sibling b13 onto b12 (0x8d8)",
+          "off": "0x30B0",
+          "orig": "0xAC6208D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head attach B shadow flag write (0x1800)",
+          "off": "0x30BC",
+          "orig": "0xAC621800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A sibling clear (0xa34)",
+          "off": "0x30D0",
+          "orig": "0xAC600A34",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach A shadow flag clear (0x18b0)",
+          "off": "0x30D8",
+          "orig": "0xAC6018B0",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B sibling clear (0x8d8)",
+          "off": "0x30DC",
+          "orig": "0xAC6008D8",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "NOP Colombo-on-head detach B shadow flag clear (0x1800)",
+          "off": "0x30E4",
+          "orig": "0xAC601800",
+          "new": "0x00000000"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vx b15->b22 (0x0A90->0x0F60)",
+          "off": "0x2398",
+          "orig": "0x8C420A90",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vy b15->b22 (0x0A94->0x0F64)",
+          "off": "0x23AC",
+          "orig": "0x8C420A94",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump A spawn pos.vz b15->b22 (0x0A98->0x0F68)",
+          "off": "0x23C0",
+          "orig": "0x8C420A98",
+          "new": "0x8C420F68"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vx b13->b22 (0x0930->0x0F60)",
+          "off": "0x23D4",
+          "orig": "0x8C420930",
+          "new": "0x8C420F60"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vy b13->b22 (0x0934->0x0F64)",
+          "off": "0x23E8",
+          "orig": "0x8C420934",
+          "new": "0x8C420F64"
+        },
+        {
+          "kind": "word",
+          "what": "Colombo jump B spawn pos.vz b13->b22 (0x0938->0x0F68)",
+          "off": "0x23FC",
+          "orig": "0x8C420938",
+          "new": "0x8C420F68"
+        }
+      ]
+    }
+  }
+}

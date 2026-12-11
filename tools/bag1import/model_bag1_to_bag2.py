@@ -175,3 +175,53 @@ def check_bag2(data):
         else: raise ValueError(f'bone {b}: type {t}')
         i += 40
     return len(data) - i
+
+
+def pad_colombo_24_to_26(data):
+    """Pad converted 24-bone BAG1 Colombo to 26 bones matching BAG2 002.bin/003.bin."""
+    w = list(struct.unpack('<%di' % (len(data) // 4), data[:len(data) // 4 * 4]))
+    if w[0] != 24:
+        raise ValueError(f'Expected 24-bone Colombo model, got {w[0]}')
+    links24 = [list(w[1 + 4 * b : 5 + 4 * b]) for b in range(24)]
+    blocks = {}
+    i = (1 + 4 * 24) * 4
+    for b in walk_order(links24):
+        start = i
+        wi = i // 4
+        t = w[wi]
+        if t == 0: i += 4
+        elif t == 2: i += 8
+        elif t == 3: i += (3 + w[wi + 2] * 2) * 4
+        elif t == 4:
+            hi = struct.unpack('<hh', struct.pack('<i', w[wi + 5]))
+            i += (0x13 + w[wi + 4] * 2 + hi[0] * 2 + hi[1] * 2) * 4
+        elif t == 1: i += mesh_len_bag2(w, wi)
+        else: raise ValueError(f'bone {b}: type {t}')
+        i += 40
+        blocks[b] = data[start:i]
+    if i != len(data):
+        raise ValueError(f'Unparsed trailing bytes in 24-bone Colombo: {len(data) - i}')
+
+    bmap = {b: (b if b <= 13 else b + 1 if b == 14 else b + 2) for b in range(24)}
+    links26 = [None] * 26
+    for b in range(24):
+        links26[bmap[b]] = [bmap[x] if x >= 0 else -1 for x in links24[b]]
+    if links26[13][2] != -1 or links26[15][2] != -1:
+        raise ValueError('Unexpected child links on Colombo bones 13/15')
+    links26[13][2] = 14
+    links26[14] = [13, -1, -1, -1]
+    links26[15][2] = 16
+    links26[16] = [15, -1, -1, -1]
+
+    empty_t0 = struct.pack('<6i4i', 0, 0, 0, 4096, 4096, 4096, 0, 0, 0, 0) + struct.pack('<i', 0)
+    blocks26 = {bmap[b]: blocks[b] for b in range(24)}
+    blocks26[14] = empty_t0
+    blocks26[16] = empty_t0
+    out = bytearray(struct.pack('<i', 26))
+    for l in links26:
+        out.extend(struct.pack('<4i', *l))
+    for b in walk_order(links26):
+        out.extend(blocks26[b])
+    if check_bag2(out) != 0:
+        raise ValueError('Padded 26-bone Colombo failed check_bag2()')
+    return bytes(out)

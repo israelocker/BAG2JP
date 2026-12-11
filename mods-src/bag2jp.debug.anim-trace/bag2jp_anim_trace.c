@@ -268,6 +268,21 @@ static void at_vblank(void) {
         psx_mod_write_byte(0x8004E2F7u + (uint32_t)view_char, 1);
     if (s_skill == -1) { const char* k = getenv("BAG2JP_CPU_SKILL"); s_skill = (k && *k) ? atoi(k) : -2; }
     if (s_skill >= 0 && psx_mod_read_byte(0x8005E661u) != (uint32_t)s_skill) psx_mod_write_byte(0x8005E661u, (uint8_t)s_skill);
+    /* Test-only BAG2JP_TEST_P1_ROW7=1: the slot comes from row+bar, not the request (row 6 bar 7 = 47,
+     * row 7 bar 7 = 46, anim_remap.py B2_ROWS), so a P1 row-6 slot (27/37/39/41/47) at frame 0..1
+     * becomes 46 (Colombo jump 0x5dc); autoplay rarely reaches bar 7 itself. */
+    static int row7 = -1;
+    if (row7 < 0) { const char* e = getenv("BAG2JP_TEST_P1_ROW7"); row7 = (e && e[0] == '1' && !e[1]); }
+    if (row7 && s_log) {
+        const uint32_t d = psx_mod_read_word(0x8005F808u);
+        const uint32_t slot = (d >= 0x80000000u && d < 0x80800000u) ? psx_mod_read_word(d + 0x154Cu) : 0u;
+        if ((slot == 27u || slot == 37u || slot == 39u || slot == 41u || slot == 47u)
+            && psx_mod_read_word(d + 0x1554u) <= 1u) {
+            psx_mod_write_word(d + 0x154Cu, 46u);
+            fprintf(s_log, "test fixture: P1 motion slot %u -> 46 (row 7); not natural play\n", slot);
+            fflush(s_log);
+        }
+    }
     /* Test-only first campaign rival: jp005 FUN_800962a0 takes the rival (and the stage,
      * 0x8005E666) from 0x80051334[route * 0x11 + progress]; progress 0 is the first match.
      * Rewrites slot 0 of the four routes only while it still holds the stock opponent. */
