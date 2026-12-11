@@ -4,7 +4,6 @@
  * The package mods/preloaded/packages/bag2jp.enhancement.widescreen enables it. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
-#include <stdio.h>
 #include <stdlib.h>
 
 static void bag2jp_widescreen_activate(void) {
@@ -224,16 +223,9 @@ static void ap_judge_hook(struct CPUState* cpu, uint32_t address) {
     } else if (!ap2_on() || !(ap_2p_mask & (1u << p))) {
         return;
     }
-    static unsigned s_hits, s_blocked;
-    ++s_hits;
     if ((int32_t)cpu->gpr[3] < (int32_t)cpu->gpr[2]) {
         cpu->gpr[3] = cpu->gpr[2];
-        ++s_blocked;
         psx_mod_counter_add("bag2jp.autoplay.miss_blocked", 1);
-    }
-    if (s_hits <= 4 || (s_hits % 32) == 0 || s_blocked <= 8) {
-        FILE* f = fopen("bag2jp_autoplay.log", "a");
-        if (f) { fprintf(f, "judge p%u mode %d hits %u blocked %u\n", p, mode, s_hits, s_blocked); fclose(f); }
     }
 }
 
