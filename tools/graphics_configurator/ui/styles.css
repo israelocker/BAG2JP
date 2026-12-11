@@ -649,9 +649,12 @@ html, body {
   border: 2px solid var(--ink);
 }
 
-/* Four FRAME GEN choices (OFF / 60 / 120 / 144). */
+/* FRAME GEN choices (OFF / 60 / 120, plus 144 when offered): one equal
+   column per visible button so the row stays centred and full width. */
 .segmented-fg {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
 }
 
 .segmented-fg .seg-btn {

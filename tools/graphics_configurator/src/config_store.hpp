@@ -9,7 +9,7 @@
 namespace bag2::config {
 
 struct ConfigState {
-    std::string renderer = "opengl"; // "vulkan" or "opengl"
+    std::string renderer = "vulkan"; // "vulkan" or "opengl"
     int window_width = 1920;
     bool render_thread = true;
     bool present_thread = true;

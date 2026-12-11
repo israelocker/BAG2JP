@@ -1,6 +1,7 @@
 #include "resource.h"
 
 IDR_MANIFEST 24 "app.manifest"
+IDI_APP_ICON ICON "app.ico"
 IDR_UI_HTML RCDATA "../ui/index.html"
 IDR_UI_CSS  RCDATA "../ui/styles.css"
 IDR_UI_JS   RCDATA "../ui/app.js"
