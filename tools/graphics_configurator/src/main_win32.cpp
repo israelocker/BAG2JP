@@ -12,6 +12,7 @@
 #include <shellapi.h>
 
 #include "webview_host.hpp"
+#include "../resources/resource.h"
 
 #include <filesystem>
 #include <memory>
@@ -109,6 +110,8 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int show_cmd) {
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = hinst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(IDI_APP_ICON));
+    wc.hIconSm = static_cast<HICON>(LoadImageW(hinst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
     wc.hbrBackground = CreateSolidBrush(RGB(11, 14, 23));
     wc.lpszClassName = kClassName;
     RegisterClassExW(&wc);

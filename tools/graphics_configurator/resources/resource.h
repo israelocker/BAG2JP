@@ -10,3 +10,4 @@
 #define IDR_AUDIO_MEMCARD_LOAD 113
 #define IDR_AUDIO_MENU_ACCEPT  114
 #define IDR_MANIFEST          1
+#define IDI_APP_ICON          120

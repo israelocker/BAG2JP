@@ -626,7 +626,7 @@
         const fgMult = (rawFg === '144') ? '120' : rawFg;
         state.current = {
           preset: cfg.effective_preset || 'ultra',
-          renderer: cfg.renderer || 'opengl',
+          renderer: cfg.renderer || 'vulkan',
           external_frame_gen: fgMult !== 'off',
           frame_gen_multiplier: fgMult,
           mods: cfg.mods || null,
