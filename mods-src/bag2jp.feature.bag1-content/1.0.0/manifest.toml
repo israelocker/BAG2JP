@@ -203,13 +203,45 @@ label = "Bust A Groove 1 (Frida)"
 value = "bag2"
 label = "Bust A Groove 2 (Comet)"
 
+[[option]]
+feature = "bag1-heat"
+id = "shorty_p1"
+label = "Shorty version, player 1"
+description = "Experimental Shorty (BAG1) import for player 1."
+type = "choice"
+default = "bag2"
+
+[[option.choice]]
+value = "bag1"
+label = "Bust A Groove 1 (Shorty)"
+
+[[option.choice]]
+value = "bag2"
+label = "Bust A Groove 2 (Shorty)"
+
+[[option]]
+feature = "bag1-heat"
+id = "shorty_p2"
+label = "Shorty version, player 2"
+description = "Experimental Shorty (BAG1) import for player 2 (or the CPU)."
+type = "choice"
+default = "bag2"
+
+[[option.choice]]
+value = "bag1"
+label = "Bust A Groove 1 (Shorty)"
+
+[[option.choice]]
+value = "bag2"
+label = "Bust A Groove 2 (Shorty)"
+
 [[overlay]]
 feature = "bag1-heat"
 target = "disc_user"
 offset = 458823680
 file = "payload/bag1_alt.bin"
-sha256 = "c45beaff8cb5fac48209e2b5d9e0d79667feb8256e7d4214cce366eb75b6c336"
-expected_sha256 = "08e360988caea87e5dfb290d158688b0b82813059e4b0cd23a050063e9170843"
+sha256 = "ce5006a98651d5a8527e157d5101a17f4d462b44d9a611511e50d1269e7bfe72"
+expected_sha256 = "b8e083209c1cb21f86e1f410e445b48e82553343811c45e16bd82d706f09b92d"
 
 [[feature]]
 id = "bag1-gaso-caught"

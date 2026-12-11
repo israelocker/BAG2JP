@@ -40,7 +40,7 @@ from tools.workflow.project_config import ConfigError, ProjectConfig, load_confi
 from anim_remap import EMPTY, fix_events
 from animlib import anim_list, info
 from dbi_word_contract import DBI_HEADER_BYTES, WORD_BYTES, apply_word_contract
-from model_bag1_to_bag2 import check_bag2, convert
+from model_bag1_to_bag2 import check_bag2, convert, pad_colombo_24_to_26
 from preserve_announcer import append_cue, cue_record, rename_cue, replace_cue
 from rebase_cues import rebase_events, rebase_sedt
 from rebuild_dfs_members import build_container, read_members
@@ -212,6 +212,8 @@ def build_voice(profile: dict, source_voice: bytes, stock_voice: bytes, names: b
     rebased, moved = rebase_sedt(source_voice, _hex(bank["source_cue_base"]), _hex(bank["rebased_cue_base"]))
     if moved != bank["cue_count"]:
         raise ValueError(f"Expected {bank['cue_count']} cues rebased, got {moved}")
+    if profile["announcer"].get("keep_stock"):
+        return fit_voice_budget(rebased, [], bank["max_body_bytes"])
     merged = rebased
     for target, source in profile["announcer"]["voice_cues"].items():
         target, source = _hex(target), _hex(source)
@@ -222,6 +224,8 @@ def build_voice(profile: dict, source_voice: bytes, stock_voice: bytes, names: b
 
 def build_vs_bank(profile: dict, side: str, stock_bank: bytes, names: bytes) -> tuple[bytes, int]:
     """Stock VS bank with the target's name cues replaced; stock samples stay exact, stock body size."""
+    if profile["announcer"].get("keep_stock"):
+        return stock_bank, 128
     bank = stock_bank
     for target, source in profile["announcer"]["vs_cues"][side].items():
         bank = replace_cue(bank, _hex(target), names, _hex(source))
@@ -275,14 +279,32 @@ def build(profile_path: Path, region: str, out_dir: Path | None = None, *,
         source = read_pack(extraction, costume, src["packs"][key])
         dbi = patch_dbi(spec, key, stock[slot["dbi"]])
         body1 = retarget(source[src["body1"]], stock[slot["body1"]])
-        body2 = build_hud_texture(profile["hud_name"], region, source[src["body2"]], stock[slot["body2"]])
+        if profile["hud_name"].get("keep_stock_hud"):
+            body2 = retarget(source[src["body2"]], stock[slot["body2"]])
+            # Preserve stock BAG2 HUD name strip (SHORTY/COLUMBO at x=0..116, y=114..134, 4bpp = 58 B/row)
+            def _pix_off(tim_b: bytes) -> tuple[int, int, int]:
+                o = 8 + (struct.unpack_from("<I", tim_b, 8)[0] if (struct.unpack_from("<I", tim_b, 4)[0] & 8) else 0)
+                _, _, _, pw, ph = struct.unpack_from("<IHHHH", tim_b, o)
+                return o + 12, pw * 2, ph
+            st_o, st_s, st_h = _pix_off(stock[slot["body2"]])
+            b2_o, b2_s, b2_h = _pix_off(body2)
+            b2_ba = bytearray(body2)
+            for y in range(114, min(134, st_h, b2_h)):
+                b2_ba[b2_o + y * b2_s : b2_o + y * b2_s + 58] = stock[slot["body2"]][st_o + y * st_s : st_o + y * st_s + 58]
+            # Preserve BAG1 source CLUT Y (e.g. 496) so body2 never overwrites body1's CLUT at 480
+            src_cy = struct.unpack_from("<H", source[src["body2"]], 14)[0]
+            struct.pack_into("<H", b2_ba, 14, src_cy)
+            body2 = bytes(b2_ba)
+        else:
+            body2 = build_hud_texture(profile["hud_name"], region, source[src["body2"]], stock[slot["body2"]])
         voice, voice_units = build_voice(profile, source[src["voice"]], stock[slot["voice"]], names)
         vs, vs_units = build_vs_bank(profile, side, stock[slot["vs"]], names)
         print(f"[{region}] {key}: voice body {Vab(voice).body_bytes()}/{profile['voice_bank']['max_body_bytes']} "
               f"(resample {voice_units}/128), VS body {Vab(vs).body_bytes()}/{Vab(stock[slot['vs']]).body_bytes()} "
               f"(resample {vs_units}/128)")
         by_name = {"portrait": stock[slot["portrait"]] if "portrait" in slot else None,
-                   "dbi": dbi, "body1": body1, "body2": body2, "extra": stock[slot["extra"]],
+                   "dbi": dbi, "body1": body1, "body2": body2,
+                   "extra": stock[slot["extra"]] if "extra" in slot else None,
                    "voice": voice, "vs": vs}
         members = [by_name[role] for role, _ in sorted(slot.items(), key=lambda item: item[1])]
         write_entry(out_dir, f"entry_{entry}_pack_{key}.dfs", members, manifest)
@@ -306,8 +328,16 @@ def build(profile_path: Path, region: str, out_dir: Path | None = None, *,
     model_numbers = {("a", "p1"): entries["models_a"][0], ("a", "p2"): entries["models_a"][1],
                      ("b", "p1"): entries["models_b"][0], ("b", "p2"): entries["models_b"][1]}
     for (costume, side), entry in model_numbers.items():
+        stock_model = read_stock_members(stock_dir / f"model_{costume}_{side}")
+        extra_members = list(stock_model[2:]) if len(stock_model) > 2 else []
+        if "companion_member" in src and src.get("companion_target_bones") == 26 and len(extra_members) >= 1:
+            comp_raw = model_sources[costume][0][src["companion_member"]]
+            comp_conv, _, comp_tail = convert(comp_raw)
+            if comp_tail != 0 or check_bag2(comp_conv) != 0:
+                raise ValueError(f"Companion model {costume} conversion check failed")
+            extra_members[0] = pad_colombo_24_to_26(comp_conv)
         write_entry(out_dir, f"entry_{entry}_model_{costume}_{side}.dfs",
-                    [model_sources[costume][1], motions], manifest)
+                    [model_sources[costume][1], motions, *extra_members], manifest)
 
     # Solo fever: the profile's BAG1 fever animations; member 1 (choreography data) stays stock.
     stock_fever = read_stock_members(stock_dir / "choreography_a")

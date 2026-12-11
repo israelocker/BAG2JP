@@ -45,7 +45,8 @@ def destination_layout(package: dict, member_count: int) -> dict[str, int | None
     # 8003398C starts at member 2; six descriptors return model ordinal 8.
     # See _work/frida/phase5/texture-loader-contract.md (static evidence only).
     audited = ((13, 2, 9, 11, 12, None), (14, 2, 9, 11, 12, 13),
-               (11, 2, 6, 8, 9, 10))
+               (11, 2, 6, 8, 9, 10), (12, 2, 8, 10, 11, None),
+               (17, 2, 13, 15, 16, None))
     if 'destination_layout' not in package:
         if member_count not in (13, 14):
             raise ValueError(f'Expected audited 13 or 14-member destination stage, got {member_count}')
@@ -54,9 +55,11 @@ def destination_layout(package: dict, member_count: int) -> dict[str, int | None
     if not isinstance(declared, dict) or set(declared) != set(fields):
         raise ValueError('Explicit destination layout must declare all audited ordinal fields')
     values = tuple(declared[key] for key in fields)
+    expanded_match = (values == (17, 2, 13, 15, 16, None) and member_count == 12)
     if (any(type(value) is not int for value in values[:-1]) or
             (values[-1] is not None and type(values[-1]) is not int) or
-            values not in audited or declared['member_count'] != member_count):
+            values not in audited or
+            (declared['member_count'] != member_count and not expanded_match)):
         raise ValueError('Explicit destination layout is unaudited or inconsistent with stock members')
     return dict(declared)
 
@@ -84,7 +87,10 @@ def build_from_project(root, name, *, config: ProjectConfig | None = None):
     if [int(path.stem) for path in stock] != list(range(len(stock))):
         raise ValueError('Stock stage member ordinals must be unique and contiguous from zero')
     members = [path.read_bytes() for path in stock]
-    layout = destination_layout(package, len(members))
+    stock_count = len(members)
+    layout = destination_layout(package, stock_count)
+    stock_model_index = (stock_count - 1) if layout['animation_list_index'] is None else (stock_count - 2)
+    stock_model_index -= 1
     model_index = layout['model_index']
     camera_index = layout['camera_index']
     chart = stage.bag1_chart(paths['exe'].read_bytes(),
@@ -112,7 +118,7 @@ def build_from_project(root, name, *, config: ProjectConfig | None = None):
         textures += [source[padding]] * (layout['texture_count'] - len(textures))
     if len(textures) != layout['texture_count']:
         raise ValueError('Insufficient textures for destination descriptors without padding')
-    members[layout['texture_start']:model_index] = textures
+    members[layout['texture_start']:stock_model_index] = textures
     scale = tuple(package['model_scale']) if package.get('model_scale') else None
     flatten_type2 = bool(package.get('flatten_type2', False))
     members[model_index], model_stats, tail = model.convert(source[package['model_entry']],

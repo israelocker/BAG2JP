@@ -83,17 +83,20 @@ static void b1v_read_options(void) {
     static const char* const strike_ids[2] = {"strike_p1", "strike_p2"};
     static const char* const gaso_ids[2] = {"gaso_p1", "gaso_p2"};
     static const char* const frida_ids[2] = {"frida_p1", "frida_p2"};
+    static const char* const shorty_ids[2] = {"shorty_p1", "shorty_p2"};
     for (int s = 0; s < 2; ++s) {
         char v[16] = {0};
         b1v_version[0][s] = psx_mod_current_option_value(heat_ids[s], v, sizeof v) > 0 && strcmp(v, "bag1") == 0;
         b1v_version[1][s] = psx_mod_current_option_value(strike_ids[s], v, sizeof v) > 0 && strcmp(v, "bag1") == 0;
         b1v_version[9][s] = psx_mod_current_option_value(gaso_ids[s], v, sizeof v) > 0 && strcmp(v, "bag1") == 0;
         b1v_version[2][s] = psx_mod_current_option_value(frida_ids[s], v, sizeof v) > 0 && strcmp(v, "bag1") == 0;
+        b1v_version[5][s] = psx_mod_current_option_value(shorty_ids[s], v, sizeof v) > 0 && strcmp(v, "bag1") == 0;
     }
     b1v_log("Heat version: P1 %s, P2 %s", b1v_version[0][0] ? "BAG1" : "BAG2", b1v_version[0][1] ? "BAG1" : "BAG2");
     b1v_log("Strike version: P1 %s, P2 %s", b1v_version[1][0] ? "BAG1" : "BAG2", b1v_version[1][1] ? "BAG1" : "BAG2");
     b1v_log("Gas-O version: P1 %s, P2 %s", b1v_version[9][0] ? "BAG1" : "BAG2", b1v_version[9][1] ? "BAG1" : "BAG2");
     b1v_log("Frida version: P1 %s, P2 %s", b1v_version[2][0] ? "BAG1" : "BAG2", b1v_version[2][1] ? "BAG1" : "BAG2");
+    b1v_log("Shorty version: P1 %s, P2 %s", b1v_version[5][0] ? "BAG1" : "BAG2", b1v_version[5][1] ? "BAG1" : "BAG2");
 }
 
 static int b1v_side_of(uint32_t chr) {      /* side playing chr, player 1 first; -1 if none */
@@ -153,6 +156,7 @@ static int b1v_wanted(const B1AltEntry* e) {
     case 3:
         if (b1v_stage_choice_chr == (int)c && b1v_stage_choice_version >= 0)
             return b1v_stage_choice_version;
+        if (c == 5) return 0; /* Keep Shorty BAG2 stock stage unless explicitly selected in stage carousel. */
         if (c == 0 && b1v_stage_version >= 0) return b1v_stage_version;
         /* Dance View (root 0x19, mode 4) shows one dancer: the stage follows the picker's
          * version, not the human-vs-CPU rival side below. */
@@ -218,6 +222,7 @@ static void b1v_model_region(void) {
 static const uint16_t b1v_scale_q12[B1V_CHARS][2] = {
     [1] = { 3429u, 3434u },
     [2] = { 4260u, 4260u },   /* Frida: owner-requested +4% (4096 x 1.04). */
+    [5] = { 4833u, 4833u },   /* Shorty: match BAG2 Shorty height (~1.18x, head_wy 40810/34528). */
     [9] = { 3132u, 3132u }
 };   /* costume A, B */
 static uint32_t b1v_scaled_dancer[4], b1v_scaled_value[4];
@@ -331,6 +336,36 @@ void bag2jp_gaso_tank_play_cues(struct CPUState* cpu, uint32_t return_address) {
     }
 }
 
+#define B1V_STAGE208_ENTRY 208u
+#define B1V_STAGE208_TABLE_PTR 0x80054BF0u /* SLPM_862.19 PTR_PTR_80054bdc[5] */
+#define B1V_STAGE208_STOCK_TABLE 0x80053EBCu
+#define B1V_STAGE208_ALT_TABLE 0x807DE000u /* 14 x 0x30 descriptors in expanded RAM */
+#define B1V_TIM_NAME_ACTIVE 0x80010D64u    /* " " */
+#define B1V_TIM_NAME_SENTINEL 0x80010D60u  /* "" */
+
+static void b1v_sync_stage208_descriptors(int use_alt) {
+    if (!use_alt) {
+        if (psx_mod_read_word(B1V_STAGE208_TABLE_PTR) != B1V_STAGE208_STOCK_TABLE)
+            psx_mod_write_word(B1V_STAGE208_TABLE_PTR, B1V_STAGE208_STOCK_TABLE);
+        return;
+    }
+    /* FUN_80031268 stores each upload's CLUT, tpage and u/v/w/h in +0x14..0x2F; rewrite the
+     * table only when switching to it, never while it is live (zeroing them blacked the stage). */
+    if (psx_mod_read_word(B1V_STAGE208_TABLE_PTR) == B1V_STAGE208_ALT_TABLE) return;
+    for (uint32_t i = 0; i < 13u; ++i) {
+        const uint32_t d = B1V_STAGE208_ALT_TABLE + i * 0x30u;
+        psx_mod_write_word(d + 0x00u, B1V_TIM_NAME_ACTIVE);
+        psx_mod_write_word(d + 0x04u, 0xFFFF0000u);
+        psx_mod_write_word(d + 0x08u, 0xFFFFFFFFu);
+        psx_mod_write_word(d + 0x0Cu, 0x0000FFFFu);
+        for (uint32_t w = 0x10u; w < 0x30u; w += 4u) psx_mod_write_word(d + w, 0u);
+    }
+    const uint32_t s = B1V_STAGE208_ALT_TABLE + 13u * 0x30u;
+    psx_mod_write_word(s + 0x00u, B1V_TIM_NAME_SENTINEL);
+    for (uint32_t w = 0x04u; w < 0x30u; w += 4u) psx_mod_write_word(s + w, 0u);
+    psx_mod_write_word(B1V_STAGE208_TABLE_PTR, B1V_STAGE208_ALT_TABLE);
+}
+
 static void b1v_refresh_tables(void) {
     if (psx_mod_read_word(B1V_TABLE) != B1V_MAGIC) return;
     const uint32_t count = psx_mod_read_word(B1V_TABLE + 4u);
@@ -338,7 +373,12 @@ static void b1v_refresh_tables(void) {
     const int stages_jp = b1v_region_japanese("stages");
     for (unsigned i = 0; i < sizeof b1_alt_entries / sizeof b1_alt_entries[0]; ++i) {
         const B1AltEntry* e = &b1_alt_entries[i];
-        b1v_apply_entry(e, &b1v_bag2_off[i], &b1v_bag2_size[i], &b1v_seen_size[i], count, e->kind == 3 ? stages_jp : models_jp);
+        const int region_jp = e->kind == 3 ? stages_jp : models_jp;
+        b1v_apply_entry(e, &b1v_bag2_off[i], &b1v_bag2_size[i], &b1v_seen_size[i], count, region_jp);
+        if (e->entry == B1V_STAGE208_ENTRY) {
+            const int use_alt = b1v_wanted(e) && (!region_jp || e->jp_size != 0);
+            b1v_sync_stage208_descriptors(use_alt);
+        }
     }
 }
 
@@ -378,6 +418,73 @@ static void b1v_vblank(void) {
         b1v_stage_version = -1;
     }
     b1v_refresh_tables();
+}
+
+#define B1V_SHORTY_CHEST_SITE 0x8002C6B8u /* FUN_8002c404 Shorty branch: addiu $a1, $s2, 0x14a4 */
+#define B1V_SHORTY_CHEST_WORD 0x264514A4u
+#define B1V_BONE_STRIDE 0xB0u
+#define B1V_SHORTY_BONE(base, idx) ((base) + (uint32_t)(idx) * B1V_BONE_STRIDE)
+
+static void b1v_copy_bone_local(uint32_t bones, uint32_t dst_idx, uint32_t src_idx) {
+    const uint32_t dst = B1V_SHORTY_BONE(bones, dst_idx);
+    const uint32_t src = B1V_SHORTY_BONE(bones, src_idx);
+    for (uint32_t off = 0u; off <= 0x28u; off += 4u)
+        psx_mod_write_word(dst + off, psx_mod_read_word(src + off));
+}
+
+/* Attach BAG1 Shorty's chest+Colombo torso chain (b21..b26) onto b00.child when Colombo
+ * is on her chest, and switch back to b01..b10 once companion Colombo detaches onto floor. */
+static void b1v_shorty_chest_colombo_hook(struct CPUState* cpu, uint32_t address) {
+    if (!b1v_active || address != B1V_SHORTY_CHEST_SITE) return;
+    const uint32_t actor = cpu->gpr[18]; /* $s2 */
+    if ((actor & 3u) || actor < 0x80010000u || actor >= 0x807F0000u) return;
+    if (psx_mod_read_byte(actor + 4u) != 5u) return;
+    const uint32_t side = psx_mod_read_byte(actor + 5u);
+    if (side >= 2u) return;
+    static int s_diag = -1;
+#define B1V_CHEST_SKIP(n) do { if (s_diag != (n)) { s_diag = (n); b1v_log("shorty chest hook skip %d actor %08x", (n), actor); } return; } while (0)
+    uint32_t picked = 0;
+    if (b1v_bag1_dancer((int)(side * 2u), &picked) != actor) B1V_CHEST_SKIP(1);
+
+    const uint32_t model_hdr = psx_mod_read_word(actor + 0x0Cu);
+    if ((model_hdr & 3u) || model_hdr < 0x80010000u || model_hdr >= 0x80800000u) B1V_CHEST_SKIP(2);
+    if (psx_mod_read_word(model_hdr) != 41u) B1V_CHEST_SKIP(3);
+    const uint32_t bones = psx_mod_read_word(actor + 0x28u);
+    if ((bones & 3u) || bones < 0x80010000u || bones >= 0x80800000u) B1V_CHEST_SKIP(4);
+#undef B1V_CHEST_SKIP
+
+    const uint32_t comp = psx_mod_read_word(B1V_DANCERS + side * 8u + 4u);
+    const int detached = (comp >= 0x80010000u && comp < 0x807F0000u && psx_mod_read_byte(comp) != 0u);
+    static int s_detached[2] = {-1, -1};
+    if (s_detached[side] != detached) {
+        s_detached[side] = detached;
+        b1v_log("shorty side %u colombo %s", side, detached ? "on floor" : "on chest");
+    }
+
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 21u) + 0x90u, B1V_SHORTY_BONE(bones, 0u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 21u) + 0x94u, B1V_SHORTY_BONE(bones, 2u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 21u) + 0x98u, B1V_SHORTY_BONE(bones, 22u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 22u) + 0x90u, B1V_SHORTY_BONE(bones, 21u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 22u) + 0x94u, 0u);
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 22u) + 0x98u, B1V_SHORTY_BONE(bones, 23u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 23u) + 0x94u, B1V_SHORTY_BONE(bones, 24u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 24u) + 0x94u, B1V_SHORTY_BONE(bones, 25u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 25u) + 0x90u, B1V_SHORTY_BONE(bones, 22u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 25u) + 0x94u, B1V_SHORTY_BONE(bones, 26u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 25u) + 0x98u, B1V_SHORTY_BONE(bones, 18u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 26u) + 0x90u, B1V_SHORTY_BONE(bones, 22u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 26u) + 0x94u, B1V_SHORTY_BONE(bones, 11u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 26u) + 0x98u, B1V_SHORTY_BONE(bones, 15u));
+
+    b1v_copy_bone_local(bones, 21u, 1u);
+    b1v_copy_bone_local(bones, 22u, 8u);
+    b1v_copy_bone_local(bones, 25u, 9u);
+    b1v_copy_bone_local(bones, 26u, 10u);
+
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 0u) + 0x98u, B1V_SHORTY_BONE(bones, detached ? 1u : 21u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 18u) + 0x90u, B1V_SHORTY_BONE(bones, detached ? 9u : 25u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 15u) + 0x90u, B1V_SHORTY_BONE(bones, detached ? 10u : 26u));
+    psx_mod_write_word(B1V_SHORTY_BONE(bones, 11u) + 0x90u, B1V_SHORTY_BONE(bones, detached ? 10u : 26u));
 }
 
 /* Universal main-player closing rule: deliberately no BAG1/character filter.
@@ -539,6 +646,7 @@ PSX_MOD_CONSTRUCTOR(bag2jp_register_bag1_versions) {
     (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", B1CENTER_SITE, B1CENTER_WORD, b1v_end_center_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", FINAL_POSE_P1_SITE, FINAL_POSE_P1_WORD, b1v_final_pose_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", FINAL_POSE_P2_SITE, FINAL_POSE_P2_WORD, b1v_final_pose_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.bag1_versions", B1V_SHORTY_CHEST_SITE, B1V_SHORTY_CHEST_WORD, b1v_shorty_chest_colombo_hook);
     (void)psx_mod_register_savestate_plugin("bag2jp.bag1_versions", b1v_restore);
     (void)psx_mod_register_vblank_plugin("bag2jp.bag1_versions", b1v_vblank);
     (void)psx_mod_register_activation_plugin("bag2jp.bag1_versions", b1v_activate);
