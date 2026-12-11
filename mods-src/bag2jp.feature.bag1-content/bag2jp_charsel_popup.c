@@ -449,6 +449,29 @@ static void cs_neutral(PSXModPadOutput* out, uint32_t buttons) {
     out->lx = out->ly = out->rx = out->ry = 0x80;
 }
 
+#define CS_MIRROR_SB   0x80091B6Cu
+#define CS_MIRROR_W    0xA0C2001Cu
+
+static void cs_mirror_patch(void) {
+    if (!s_enabled || !cs_screen_active()) return;
+    if (psx_mod_read_word(CS_MIRROR_SB - 4u) != 0x38E20001u) return;
+    const uint32_t w = psx_mod_read_word(CS_MIRROR_SB);
+    if (w != CS_MIRROR_W && w != 0u) return;
+    const int g0 = (int8_t)psx_mod_read_byte(CS_PLAYER + 0x1Au);
+    const int g1 = (int8_t)psx_mod_read_byte(CS_PLAYER + 0x20u + 0x1Au);
+    const int c0 = (g0 >= 0 && g0 < 18) ? (int)psx_mod_read_word(0x80096D80u + (uint32_t)g0 * 4u) : -1;
+    const int c1 = (g1 >= 0 && g1 < 18) ? (int)psx_mod_read_word(0x80096D80u + (uint32_t)g1 * 4u) : -1;
+    const int want_nop = (c0 >= 0 && c0 == c1 && bag2jp_bag1_has_version(c0) &&
+                          bag2jp_bag1_get_version(c0, 0) != bag2jp_bag1_get_version(c0, 1)) ? 1 : 0;
+    if (want_nop && w != 0u) {
+        psx_mod_write_code_word(CS_MIRROR_SB, 0u);
+        cs_log("mirror-patch: skip flip char %d (v0=%d v1=%d)", c0,
+               bag2jp_bag1_get_version(c0, 0), bag2jp_bag1_get_version(c0, 1));
+    } else if (!want_nop && w != CS_MIRROR_W) {
+        psx_mod_write_code_word(CS_MIRROR_SB, CS_MIRROR_W);
+    }
+}
+
 /* side = the player block this pad drives (0/1); state is kept per side */
 static int cs_run(int side, const PSXModPadFrame* in, PSXModPadOutput* out) {
     CsPopup* p = &s_pop[side];
@@ -485,6 +508,7 @@ static int cs_run(int side, const PSXModPadFrame* in, PSXModPadOutput* out) {
                 bag2jp_bag1_set_version(p->chr, p->side, p->version);
                 bag2jp_netsync_send_pick(p->side, p->chr, p->version);   /* online: the other PC too */
             }
+            cs_mirror_patch();
             p->replay_btn = p->costume ? B_TRI : B_CIRCLE;
             p->replay_t = 0; p->phase = P_REPLAY;
             cs_log("confirm: side %d char %d version %s costume %c", p->side, p->chr,
@@ -544,8 +568,6 @@ int bag2jp_charsel_enabled(void) { return s_enabled; }
 /* Mirror rule (FUN_80091AE8): when both players pick the same character and costume, the later one
  * gets the other costume (`sb v0,0x1c(a2)` at 0x80091B6C, v0 = costume ^ 1). Not needed when they
  * picked different game versions of that character: keep the costume. */
-#define CS_MIRROR_SB   0x80091B6Cu
-#define CS_MIRROR_W    0xA0C2001Cu
 static void cs_mirror_hook(struct CPUState* cpu, uint32_t address) {
     (void)address;
     if (!s_enabled) return;
@@ -629,6 +651,7 @@ static void cs_vs_name_hook(struct CPUState* cpu, uint32_t address) {
 static void cs_vblank(void) {
     cs_update_forced_portraits();
     cs_stage_vblank();
+    cs_mirror_patch();
     /* Overlay reload restores stock CLUTs independently of our host cache. */
     if (!cs_screen_active()) s_cur_gaso[0] = s_cur_gaso[1] = -1;
     for (int i = 0; i < 2; ++i) if (s_pop[i].phase == P_OPEN && s_pop[i].open_t < 8) {

@@ -42,6 +42,8 @@
 #define B1S_GASO_STAGE_ENTRY 197u
 #define B1S_FRIDA_STAGE_ENTRY 199u
 #define B1S_FRIDA_STAGE_ID 2u /* JP 0x80055360[2] selects DFS entry 199. */
+#define B1S_SHORTY_STAGE_ENTRY 208u
+#define B1S_SHORTY_STAGE_ID 5u /* JP 0x80055360[5] selects DFS entry 208. */
 
 int bag2jp_bag1_entry_is_alt(unsigned entry);
 
@@ -54,6 +56,9 @@ static int b1s_is_gaso_bag1(void) {
 static int b1s_is_frida_bag1(void) {
     return bag2jp_bag1_entry_is_alt(B1S_FRIDA_STAGE_ENTRY);
 }
+static int b1s_is_shorty_bag1(void) {
+    return bag2jp_bag1_entry_is_alt(B1S_SHORTY_STAGE_ENTRY);
+}
 
 static void b1s_vblank(void) {
     static uint16_t last_beat = 0xFFFF;
@@ -63,12 +68,14 @@ static void b1s_vblank(void) {
     const uint32_t stage = psx_mod_read_word(0x80089200u);
     if (stage < 0x80000000u || stage >= 0x80800000u) return;
     const uint8_t stage_id = psx_mod_read_byte(stage);
-    if (stage_id != 0 && stage_id != 1 && stage_id != 9 && stage_id != B1S_FRIDA_STAGE_ID) return;
+    if (stage_id != 0 && stage_id != 1 && stage_id != 9 && stage_id != B1S_FRIDA_STAGE_ID && stage_id != B1S_SHORTY_STAGE_ID) return;
 
     /* Stage 9 needs the imported BAG1 stage selected (entry 197 -> ALT) as well. */
     if (stage_id == 9 && !b1s_is_gaso_bag1()) { last_beat = 0xFFFF; return; }
     /* Native stage 2 needs the imported BAG1 package selected (DFS entry 199 -> ALT). */
     if (stage_id == B1S_FRIDA_STAGE_ID && !b1s_is_frida_bag1()) { last_beat = 0xFFFF; return; }
+    /* Native stage 5 needs the imported BAG1 package selected (DFS entry 208 -> ALT). */
+    if (stage_id == B1S_SHORTY_STAGE_ID && !b1s_is_shorty_bag1()) { last_beat = 0xFFFF; return; }
     /* 'B1ST' comes from the ported DBI image itself (image offset 0x51F0), so this read
      * is the residency test. Never write the magic from the plugin: before the stage DBI
      * is loaded that address belongs to other game data, and corrupting it crashed the
@@ -163,6 +170,7 @@ static const B1MusicProfile b1m_profiles[] = {
      * (Frida's XA is ~148.8 s). BAG2 consumer FUN_80035bf8 reads the same
      * seconds from 0x800555A8[2] and stops at the same point. */
     {B1S_FRIDA_STAGE_ID, 2, B1S_FRIDA_STAGE_ID, 145, "frida_game"},
+    {B1S_SHORTY_STAGE_ID, 5, B1S_SHORTY_STAGE_ID, 149, "shorty_game"},
 };
 #define B1M_PROFILE_COUNT (sizeof b1m_profiles / sizeof b1m_profiles[0])
 static const B1MusicProfile* b1m_loaded;
@@ -188,6 +196,7 @@ static const B1MusicProfile* b1m_stage_profile(void) {
 
     if (id == 9 && !b1s_is_gaso_bag1()) return NULL;
     if (id == B1S_FRIDA_STAGE_ID && !b1s_is_frida_bag1()) return NULL;
+    if (id == B1S_SHORTY_STAGE_ID && !b1s_is_shorty_bag1()) return NULL;
     /* Same residency test as b1s_vblank: the DBI image supplies the magic. */
     if (psx_mod_read_word(B1S_SHIM) != B1S_MAGIC) return NULL;
 
@@ -338,7 +347,8 @@ static const char* const b1n_bag2[] = {
  * XA slots (columbo, sushi_boy) and gets no name. */
 static const char* b1n_bag1_name(const B1MusicProfile* profile) {
     return profile->stage == 0 ? "bag1_heat" : profile->stage == 1 ? "bag1_strike" :
-           profile->stage == B1S_FRIDA_STAGE_ID ? "bag1_frida" : "bag1_gaso";
+           profile->stage == B1S_FRIDA_STAGE_ID ? "bag1_frida" :
+           profile->stage == B1S_SHORTY_STAGE_ID ? "bag1_shorty" : "bag1_gaso";
 }
 static int b1n_in_dance(void) {
     if (b1m_preview_on) return 1;

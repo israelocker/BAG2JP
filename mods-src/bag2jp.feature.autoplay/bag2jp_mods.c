@@ -4,6 +4,7 @@
  * The package mods/preloaded/packages/bag2jp.enhancement.widescreen enables it. */
 #include "mod_plugins.h"
 #include "cpu_state.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 static void bag2jp_widescreen_activate(void) {
@@ -208,7 +209,36 @@ static void ap2_attack_hook(struct CPUState* cpu, uint32_t address) {
         psx_mod_counter_add("bag2jp.autoplay.attack_blocked", 1);
 }
 
+/* Per-measure judgement, 0x8009ADF0 slt $a0,$v1(step),$v0(cmdlen-1): $a0 = 1 is a miss. The CPU
+ * input generator (FUN_80099c0c) can leave long commands (len > 7, high dance rows) unfinished
+ * at the bar, so an autoplayed player is judged complete ($v1 = $v0). The forced miss for the
+ * special character at 0x8009AE28 is left alone. */
+#define AP_JUDGE_SITE 0x8009ADF0u
+#define AP_JUDGE_WORD 0x0062202Au
+static void ap_judge_hook(struct CPUState* cpu, uint32_t address) {
+    (void)address;
+    const int16_t mode = (int16_t)psx_mod_read_half(AP_MODE_ADDR);
+    const uint32_t p = cpu->gpr[20] & 1u;    /* $s4 */
+    if (mode == 1) {
+        if (!ap_active || p != (psx_mod_read_byte(AP_HUMAN_ADDR) & 1u)) return;
+    } else if (!ap2_on() || !(ap_2p_mask & (1u << p))) {
+        return;
+    }
+    static unsigned s_hits, s_blocked;
+    ++s_hits;
+    if ((int32_t)cpu->gpr[3] < (int32_t)cpu->gpr[2]) {
+        cpu->gpr[3] = cpu->gpr[2];
+        ++s_blocked;
+        psx_mod_counter_add("bag2jp.autoplay.miss_blocked", 1);
+    }
+    if (s_hits <= 4 || (s_hits % 32) == 0 || s_blocked <= 8) {
+        FILE* f = fopen("bag2jp_autoplay.log", "a");
+        if (f) { fprintf(f, "judge p%u mode %d hits %u blocked %u\n", p, mode, s_hits, s_blocked); fclose(f); }
+    }
+}
+
 PSX_MOD_CONSTRUCTOR(bag2jp_register_autoplay) {
+    (void)psx_mod_register_instruction_plugin("bag2jp.autoplay", AP_JUDGE_SITE, AP_JUDGE_WORD, ap_judge_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.autoplay", AP2_PAD_SITE, AP2_PAD_WORD, ap2_pad_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.autoplay", AP2_SETUP_SITE, AP2_SETUP_WORD, ap2_setup_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.autoplay", AP2_HUMAN_SITE, AP2_HUMAN_WORD, ap2_human_hook);
