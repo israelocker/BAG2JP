@@ -31,6 +31,33 @@ PACKAGE = Path("bag2jp.feature.bag1-content/1.0.0")
 OVERLAY = "payload/bag1_alt.bin"
 
 
+def disc_user_sha256(disc: Path, offset: int, length: int) -> str:
+    """Hash user data of a raw 2352-byte-sector BIN, as the runtime's disc_user overlay does."""
+    sector, skip = divmod(offset, 2048)
+    digest = hashlib.sha256()
+    with disc.open("rb") as handle:
+        while length > 0:
+            handle.seek(sector * 2352 + 24 + skip)
+            chunk = handle.read(min(2048 - skip, length))
+            if not chunk:
+                raise ValueError("disc image shorter than overlay extent")
+            digest.update(chunk)
+            length -= len(chunk)
+            sector, skip = sector + 1, 0
+    return digest.hexdigest()
+
+
+def check_disc(package: Path, disc: Path) -> tuple[bool, str]:
+    """expected_sha256 covers the stock disc extent replaced by the payload, at payload length."""
+    spec = tomllib.loads((package / "manifest.toml").read_text(encoding="utf-8-sig"))
+    overlay = next(row for row in spec["overlay"] if row.get("file") == OVERLAY)
+    length = (package / OVERLAY).stat().st_size
+    digest = disc_user_sha256(disc, int(overlay["offset"]), length)
+    if digest != overlay.get("expected_sha256"):
+        return False, f"disc extent sha256 {digest} != expected_sha256 {overlay.get('expected_sha256')}"
+    return True, "disc extent matches expected_sha256"
+
+
 def check(package: Path) -> tuple[bool, str]:
     """Report one copy; unreadable or malformed inputs fail that copy, not the run."""
     manifest = package / "manifest.toml"
@@ -69,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--local-config", type=Path, default=None,
                         help="local TOML overlay; relative selections anchor to the repository; "
                              "ignored when --package is given")
+    parser.add_argument("--disc", type=Path, default=None,
+                        help="raw JP BIN (2352-byte sectors); also verifies expected_sha256")
     args = parser.parse_args(argv)
     if args.package:
         packages = tuple(args.package)
@@ -81,6 +110,11 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     for package in packages:
         ok, detail = check(package)
+        if ok and args.disc:
+            try:
+                ok, detail = check_disc(package, args.disc)
+            except (OSError, KeyError, StopIteration, ValueError) as exc:
+                ok, detail = False, f"disc check failed: {exc.__class__.__name__}: {exc}"
         print(("OK   " if ok else "FAIL ") + str(package) + " :: " + detail)
         failed += not ok
     print(f"{len(packages) - failed}/{len(packages)} copies match their manifest")
