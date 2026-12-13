@@ -617,9 +617,7 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
             const int j = ((s.bar - 4) / 4) & 63;
             const int rp = 1 - ns_local_player((int16_t)psx_mod_read_half(NS_MODE));
             if (rp >= 0 && rp <= 1 && s_match_live && ns_predict_on()) {
-                const int target = (s.bar / 4) & 63;
-                if (ns_correction_now(s_pred_on[j], s_pred[j].bar, s_resolved_bar, s.bar,
-                                      s_my_score_bar[target] == s.bar)) {
+                if (ns_correction_now(s_pred_on[j], s_pred[j].bar, s_resolved_bar, s.bar)) {
                     s_pred_on[j] = 0;
                     ns_correct(rp, &s);
                 }

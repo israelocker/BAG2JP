@@ -18,14 +18,14 @@ int main(void) {
     for (uint32_t c = 0; c <= 0xFFFF; c++)
         assert(!ns_result_is_attack(ns_step_result(0, 0, (uint16_t)c)));
     /* 2.3 safe window: correct bar X - 4 with the totals of M_STEP(X) only after this PC
-     * resolved X - 4 and before it closes X */
-    assert(ns_correction_now(1, 12, 12, 16, 0) == 1);    /* resolved 12, 16 still open */
-    assert(ns_correction_now(1, 12, 20, 16, 0) == 1);    /* resolved further: still safe */
-    assert(ns_correction_now(1, 12, 8, 16, 0) == 0);     /* 12 not resolved yet */
-    assert(ns_correction_now(1, 12, 16, 16, 1) == 0);    /* 16 already closed: too late */
-    assert(ns_correction_now(0, 12, 16, 16, 0) == 0);    /* never predicted */
-    assert(ns_correction_now(1, 12, 16, 20, 0) == 0);    /* not the next step */
-    assert(ns_correction_now(1, 268, 268, 272, 0) == 1); /* ring index reused: bars still match */
+     * resolved X - 4 and while it has not moved past X */
+    assert(ns_correction_now(1, 12, 12, 16) == 1);    /* resolved 12, step for 16 arrives */
+    assert(ns_correction_now(1, 12, 16, 16) == 1);    /* 16 already closing: normal case */
+    assert(ns_correction_now(1, 12, 8, 16) == 0);     /* 12 not resolved yet */
+    assert(ns_correction_now(1, 12, 20, 16) == 0);    /* past 16: would revert later bars */
+    assert(ns_correction_now(0, 12, 16, 16) == 0);    /* never predicted */
+    assert(ns_correction_now(1, 12, 16, 20) == 0);    /* not the next step */
+    assert(ns_correction_now(1, 268, 268, 272) == 1); /* ring index reused: bars still match */
     /* the classifier matches the game's attack and dodge ids */
     assert(ns_result_is_attack(NS_RESULT_ATTACK) && ns_result_is_attack(NS_RESULT_DODGE));
     assert(!ns_result_is_attack(0) && !ns_result_is_attack(0x10));

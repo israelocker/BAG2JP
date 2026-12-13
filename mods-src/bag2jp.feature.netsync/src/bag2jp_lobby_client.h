@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 #define LOBBY_MAX_ROOMS 32
-#define LOBBY_MAX_CHAT  32
+#define LOBBY_MAX_CHAT  64
 
 typedef struct {
     int room_id;
@@ -35,6 +35,10 @@ typedef struct {
     char guest_name[32];
     int guest_avatar;
     int guest_ready;
+    int host_char, host_pose;   /* 3D avatar model/pose; -1 = peer did not send it */
+    int guest_char, guest_pose;
+    char bgm[96]; /* room music: CD track file name, "" = default */
+    int bgm_shuffle; /* room music mode: 0 repeat current track, 1 shuffle */
     char room_state[16];
 
     int match_started;
@@ -45,6 +49,7 @@ typedef struct {
     LobbyRoomSummary rooms[LOBBY_MAX_ROOMS];
 
     int chat_count;
+    unsigned chat_seq; /* bumps on every appended message */
     LobbyChatMsg chat[LOBBY_MAX_CHAT];
 } LobbyClientState;
 
@@ -59,6 +64,11 @@ int bag2jp_lobby_join_room(int room_id, const char* player_name, int avatar_id, 
 int bag2jp_lobby_leave_room(void);
 int bag2jp_lobby_set_ready(int ready);
 int bag2jp_lobby_set_avatar(int avatar_id);
+/* Local 3D avatar model and pose, sent with the room state, join and avatar events. */
+void bag2jp_lobby_set_local_look(int avatar_char, int avatar_pose);
+/* Either player may pick the room music; the host owns and republishes it. */
+void bag2jp_lobby_set_bgm(const char* track);
+void bag2jp_lobby_set_bgm_shuffle(int shuffle);
 int bag2jp_lobby_send_chat(const char* text);
 int bag2jp_lobby_start_match(void);
 int bag2jp_lobby_finish_match(void);

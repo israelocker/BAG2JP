@@ -21,6 +21,7 @@ static uint64_t s_last_hb_ms = 0;
 static int64_t s_room_ts[LOBBY_MAX_ROOMS];
 static char s_local_name[32] = "Player";
 static uint32_t s_room_content_id = 0;
+static int s_local_char = -1, s_local_pose = -1;
 
 #define LOBBY_ROOM_TTL_SEC 90
 #define LOBBY_ROOM_HB_MS   25000
@@ -29,6 +30,24 @@ static void safe_copy(char* dst, size_t dst_sz, const char* src) {
     if (!dst || dst_sz == 0) return;
     if (!src) { dst[0] = '\0'; return; }
     snprintf(dst, dst_sz, "%s", src);
+}
+
+/* Escape a UTF-8 string for a JSON string literal; drops control bytes and
+ * never splits a multi-byte sequence when truncating. */
+static const char* json_esc(char* dst, size_t dst_sz, const char* src) {
+    size_t o = 0;
+    if (!dst || dst_sz == 0) return "";
+    for (const unsigned char* p = (const unsigned char*)(src ? src : ""); *p; ) {
+        size_t n = 1;
+        if (*p >= 0xF0) n = 4; else if (*p >= 0xE0) n = 3; else if (*p >= 0xC0) n = 2;
+        if (*p < 0x20) { p++; continue; }
+        size_t need = (*p == '"' || *p == '\\') ? 2 : n;
+        if (o + need + 1 > dst_sz) break;
+        if (need == 2 && n == 1) { dst[o++] = '\\'; dst[o++] = (char)*p++; continue; }
+        for (size_t k = 0; k < n && *p; ++k) dst[o++] = (char)*p++;
+    }
+    dst[o] = '\0';
+    return dst;
 }
 
 static int json_get_str(const char* json, const char* key, char* out, size_t out_sz) {
@@ -200,16 +219,22 @@ static void mqtt_send_ping(void) {
 
 static void mqtt_publish_room_state(void) {
     if (!s_use_mqtt || !s_state.in_room || !s_state.is_host) return;
-    char topic[96], body[512];
+    char topic[96], body[900], e_room[136], e_host[72], e_guest[72], e_bgm[192];
     snprintf(topic, sizeof(topic), "bag2jp/lobby/v1/rooms/%d", s_state.room_id);
     int players = s_state.guest_name[0] ? 2 : 1;
     long long now_ts = (long long)time(NULL);
     snprintf(body, sizeof(body),
              "{\"room_id\":%d,\"room_name\":\"%s\",\"host_name\":\"%s\",\"host_avatar\":%d,"
-             "\"guest_name\":\"%s\",\"guest_avatar\":%d,\"guest_ready\":%d,\"players\":%d,"
+             "\"host_char\":%d,\"host_pose\":%d,"
+             "\"guest_name\":\"%s\",\"guest_avatar\":%d,\"guest_char\":%d,\"guest_pose\":%d,"
+             "\"guest_ready\":%d,\"players\":%d,\"bgm\":\"%s\",\"bgm_shuffle\":%d,"
              "\"max_players\":2,\"state\":\"%s\",\"content_id\":%u,\"ts\":%lld}",
-             s_state.room_id, s_state.room_name, s_state.host_name, s_state.host_avatar,
-             s_state.guest_name, s_state.guest_avatar, s_state.guest_ready ? 1 : 0, players,
+             s_state.room_id, json_esc(e_room, sizeof(e_room), s_state.room_name),
+             json_esc(e_host, sizeof(e_host), s_state.host_name), s_state.host_avatar,
+             s_state.host_char, s_state.host_pose,
+             json_esc(e_guest, sizeof(e_guest), s_state.guest_name), s_state.guest_avatar,
+             s_state.guest_char, s_state.guest_pose, s_state.guest_ready ? 1 : 0, players,
+             json_esc(e_bgm, sizeof(e_bgm), s_state.bgm), s_state.bgm_shuffle ? 1 : 0,
              s_state.room_state[0] ? s_state.room_state : "Waiting", s_room_content_id, now_ts);
     s_last_hb_ms = GetTickCount64();
     (void)mqtt_send_pub(topic, body, 1);
@@ -284,6 +309,7 @@ static void append_chat(const char* sender, const char* text) {
         s_state.chat_count = LOBBY_MAX_CHAT - 1;
     }
     LobbyChatMsg* m = &s_state.chat[s_state.chat_count++];
+    s_state.chat_seq++;
     safe_copy(m->sender, sizeof(m->sender), sender);
     safe_copy(m->text, sizeof(m->text), text);
 }
@@ -308,6 +334,13 @@ static void mqtt_handle_publish(const char* topic, const char* payload, int plen
             json_get_int(payload, "host_avatar", &s_state.host_avatar);
             json_get_str(payload, "guest_name", s_state.guest_name, sizeof(s_state.guest_name));
             json_get_int(payload, "guest_avatar", &s_state.guest_avatar);
+            if (!s_state.is_host) {
+                /* Older hosts omit the look fields: keep -1 so the UI falls back. */
+                if (!json_get_int(payload, "host_char", &s_state.host_char)) s_state.host_char = -1;
+                if (!json_get_int(payload, "host_pose", &s_state.host_pose)) s_state.host_pose = -1;
+                if (!json_get_str(payload, "bgm", s_state.bgm, sizeof(s_state.bgm))) s_state.bgm[0] = '\0';
+                if (!json_get_int(payload, "bgm_shuffle", &s_state.bgm_shuffle)) s_state.bgm_shuffle = 0;
+            }
             json_get_int(payload, "guest_ready", &s_state.guest_ready);
             json_get_str(payload, "state", s_state.room_state, sizeof(s_state.room_state));
         }
@@ -338,10 +371,12 @@ static void mqtt_handle_publish(const char* topic, const char* payload, int plen
     } else if (s_state.is_host) {
         if (strcmp(type, "join") == 0) {
             char gname[32] = {0};
-            int gava = 0;
+            int gava = 0, gchar = -1, gpose = -1;
             uint32_t gcid = 0;
             json_get_str(payload, "name", gname, sizeof(gname));
             json_get_int(payload, "avatar", &gava);
+            json_get_int(payload, "char", &gchar);
+            json_get_int(payload, "pose", &gpose);
             json_get_u32(payload, "content_id", &gcid);
             if (s_state.guest_name[0] != '\0' && strcmp(s_state.guest_name, gname) != 0) {
                 (void)mqtt_send_pub(ev_topic, "{\"type\":\"error\",\"msg\":\"Room is full\"}", 0);
@@ -350,12 +385,15 @@ static void mqtt_handle_publish(const char* topic, const char* payload, int plen
             } else {
                 safe_copy(s_state.guest_name, sizeof(s_state.guest_name), gname);
                 s_state.guest_avatar = gava;
+                s_state.guest_char = gchar;
+                s_state.guest_pose = gpose;
                 s_state.guest_ready = 0;
                 mqtt_publish_room_state();
             }
         } else if (strcmp(type, "leave") == 0) {
             s_state.guest_name[0] = '\0';
             s_state.guest_avatar = 0;
+            s_state.guest_char = s_state.guest_pose = -1;
             s_state.guest_ready = 0;
             mqtt_publish_room_state();
         } else if (strcmp(type, "ready") == 0) {
@@ -367,9 +405,22 @@ static void mqtt_handle_publish(const char* topic, const char* payload, int plen
             char role[16] = {0};
             int ava = 0;
             json_get_str(payload, "role", role, sizeof(role));
-            json_get_int(payload, "avatar", &ava);
-            if (strcmp(role, "guest") == 0) s_state.guest_avatar = ava;
-            else s_state.host_avatar = ava;
+            int has_ava = json_get_int(payload, "avatar", &ava);
+            int ch = -1, po = -1;
+            int has_look = json_get_int(payload, "char", &ch);
+            json_get_int(payload, "pose", &po);
+            if (strcmp(role, "guest") == 0) {
+                if (has_ava) s_state.guest_avatar = ava;
+                if (has_look) { s_state.guest_char = ch; s_state.guest_pose = po; }
+            }
+            mqtt_publish_room_state();
+        } else if (strcmp(type, "bgm") == 0) {
+            json_get_str(payload, "track", s_state.bgm, sizeof(s_state.bgm));
+            mqtt_publish_room_state();
+        } else if (strcmp(type, "bgm_shuffle") == 0) {
+            int sh = 0;
+            json_get_int(payload, "shuffle", &sh);
+            s_state.bgm_shuffle = sh ? 1 : 0;
             mqtt_publish_room_state();
         }
     }
@@ -687,9 +738,14 @@ int bag2jp_lobby_create_room(const char* room_name, const char* player_name, int
     safe_copy(s_state.room_name, sizeof(s_state.room_name), room_name ? room_name : "Room");
     safe_copy(s_state.host_name, sizeof(s_state.host_name), s_local_name);
     s_state.host_avatar = avatar_id;
+    s_state.host_char = s_local_char;
+    s_state.host_pose = s_local_pose;
     s_state.guest_name[0] = '\0';
     s_state.guest_avatar = 0;
+    s_state.guest_char = s_state.guest_pose = -1;
     s_state.guest_ready = 0;
+    s_state.bgm[0] = '\0';
+    s_state.bgm_shuffle = 0;
     safe_copy(s_state.room_state, sizeof(s_state.room_state), "Waiting");
     s_room_content_id = content_id;
 
@@ -717,14 +773,20 @@ int bag2jp_lobby_join_room(int room_id, const char* player_name, int avatar_id, 
     s_state.room_id = room_id;
     safe_copy(s_state.guest_name, sizeof(s_state.guest_name), s_local_name);
     s_state.guest_avatar = avatar_id;
+    s_state.guest_char = s_local_char;
+    s_state.guest_pose = s_local_pose;
+    s_state.host_char = s_state.host_pose = -1;
     s_state.guest_ready = 0;
+    s_state.bgm[0] = '\0';
+    s_state.bgm_shuffle = 0;
 
-    char ev_topic[96], body[256];
+    char ev_topic[96], body[256], e_name[72];
     snprintf(ev_topic, sizeof(ev_topic), "bag2jp/lobby/v1/room/%d/ev", room_id);
     (void)mqtt_send_sub(ev_topic);
     snprintf(body, sizeof(body),
-             "{\"type\":\"join\",\"name\":\"%s\",\"avatar\":%d,\"content_id\":%u}",
-             s_local_name, avatar_id, content_id);
+             "{\"type\":\"join\",\"name\":\"%s\",\"avatar\":%d,\"char\":%d,\"pose\":%d,\"content_id\":%u}",
+             json_esc(e_name, sizeof(e_name), s_local_name), avatar_id, s_local_char, s_local_pose,
+             content_id);
     return mqtt_send_pub(ev_topic, body, 0);
 }
 
@@ -744,8 +806,9 @@ int bag2jp_lobby_leave_room(void) {
         snprintf(rtopic, sizeof(rtopic), "bag2jp/lobby/v1/rooms/%d", rid);
         (void)mqtt_send_pub(rtopic, "", 1); /* clear retained room */
     } else {
-        char body[128];
-        snprintf(body, sizeof(body), "{\"type\":\"leave\",\"name\":\"%s\"}", s_local_name);
+        char body[128], e_name[72];
+        snprintf(body, sizeof(body), "{\"type\":\"leave\",\"name\":\"%s\"}",
+                 json_esc(e_name, sizeof(e_name), s_local_name));
         (void)mqtt_send_pub(ev_topic, body, 0);
     }
     (void)mqtt_send_unsub(ev_topic);
@@ -785,6 +848,53 @@ int bag2jp_lobby_set_avatar(int avatar_id) {
     return mqtt_send_pub(ev_topic, body, 0);
 }
 
+void bag2jp_lobby_set_local_look(int avatar_char, int avatar_pose) {
+    if (avatar_char == s_local_char && avatar_pose == s_local_pose) return;
+    s_local_char = avatar_char;
+    s_local_pose = avatar_pose;
+    if (!s_use_mqtt || !s_state.connected || !s_state.in_room) return;
+    if (s_state.is_host) {
+        s_state.host_char = avatar_char;
+        s_state.host_pose = avatar_pose;
+        mqtt_publish_room_state();
+        return;
+    }
+    s_state.guest_char = avatar_char;
+    s_state.guest_pose = avatar_pose;
+    char ev_topic[96], body[96];
+    snprintf(ev_topic, sizeof(ev_topic), "bag2jp/lobby/v1/room/%d/ev", s_state.room_id);
+    snprintf(body, sizeof(body), "{\"type\":\"avatar\",\"role\":\"guest\",\"char\":%d,\"pose\":%d}",
+             avatar_char, avatar_pose);
+    (void)mqtt_send_pub(ev_topic, body, 0);
+}
+
+void bag2jp_lobby_set_bgm(const char* track) {
+    if (!track || !s_use_mqtt || !s_state.connected || !s_state.in_room) return;
+    safe_copy(s_state.bgm, sizeof(s_state.bgm), track); /* local echo until republished */
+    if (s_state.is_host) {
+        mqtt_publish_room_state();
+        return;
+    }
+    char ev_topic[96], body[256], e_track[192];
+    snprintf(ev_topic, sizeof(ev_topic), "bag2jp/lobby/v1/room/%d/ev", s_state.room_id);
+    snprintf(body, sizeof(body), "{\"type\":\"bgm\",\"track\":\"%s\"}",
+             json_esc(e_track, sizeof(e_track), track));
+    (void)mqtt_send_pub(ev_topic, body, 0);
+}
+
+void bag2jp_lobby_set_bgm_shuffle(int shuffle) {
+    if (!s_use_mqtt || !s_state.connected || !s_state.in_room) return;
+    s_state.bgm_shuffle = shuffle ? 1 : 0; /* local echo until republished */
+    if (s_state.is_host) {
+        mqtt_publish_room_state();
+        return;
+    }
+    char ev_topic[96], body[64];
+    snprintf(ev_topic, sizeof(ev_topic), "bag2jp/lobby/v1/room/%d/ev", s_state.room_id);
+    snprintf(body, sizeof(body), "{\"type\":\"bgm_shuffle\",\"shuffle\":%d}", s_state.bgm_shuffle);
+    (void)mqtt_send_pub(ev_topic, body, 0);
+}
+
 int bag2jp_lobby_send_chat(const char* text) {
     if (!text || !text[0]) return -1;
     if (!s_use_mqtt) {
@@ -793,9 +903,10 @@ int bag2jp_lobby_send_chat(const char* text) {
         return send_line(buf);
     }
     if (!s_state.connected || !s_state.in_room) return -1;
-    char ev_topic[96], body[320];
+    char ev_topic[96], body[640], e_name[72], e_text[420];
     snprintf(ev_topic, sizeof(ev_topic), "bag2jp/lobby/v1/room/%d/ev", s_state.room_id);
-    snprintf(body, sizeof(body), "{\"type\":\"chat\",\"sender\":\"%s\",\"text\":\"%s\"}", s_local_name, text);
+    snprintf(body, sizeof(body), "{\"type\":\"chat\",\"sender\":\"%s\",\"text\":\"%s\"}",
+             json_esc(e_name, sizeof(e_name), s_local_name), json_esc(e_text, sizeof(e_text), text));
     return mqtt_send_pub(ev_topic, body, 0);
 }
 
@@ -837,6 +948,7 @@ void bag2jp_lobby_kick_disconnected_guest(void) {
     if (s_state.is_host) {
         s_state.guest_name[0] = '\0';
         s_state.guest_avatar = 0;
+        s_state.guest_char = s_state.guest_pose = -1;
         s_state.guest_ready = 0;
         s_state.match_started = 0;
         safe_copy(s_state.room_state, sizeof(s_state.room_state), "Waiting");
@@ -852,11 +964,14 @@ int bag2jp_lobby_kick_guest(void) {
     if (s_use_mqtt && s_state.connected) {
         char ev_topic[96], body[128];
         snprintf(ev_topic, sizeof(ev_topic), "bag2jp/lobby/v1/room/%d/ev", s_state.room_id);
-        snprintf(body, sizeof(body), "{\"type\":\"kick\",\"target\":\"%s\"}", s_state.guest_name);
+        char e_name[72];
+        snprintf(body, sizeof(body), "{\"type\":\"kick\",\"target\":\"%s\"}",
+                 json_esc(e_name, sizeof(e_name), s_state.guest_name));
         (void)mqtt_send_pub(ev_topic, body, 0);
     }
     s_state.guest_name[0] = '\0';
     s_state.guest_avatar = 0;
+    s_state.guest_char = s_state.guest_pose = -1;
     s_state.guest_ready = 0;
     if (s_use_mqtt && s_state.connected) mqtt_publish_room_state();
     return 0;

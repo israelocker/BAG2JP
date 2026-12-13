@@ -55,6 +55,13 @@ static void b2m_free(B2Model* m) {
     m->char_id = -1;
 }
 
+static void b2m_release_all(void) {
+    b2m_free(&s_b2m);
+    free(s_b2_zbuf);
+    s_b2_zbuf = NULL;
+    s_b2_zcap = 0;
+}
+
 static const B2Model* b2m_get(int char_id) {
     if (char_id < 0 || char_id >= BAG2_CLIP_CHARS) char_id = 0;
     if (s_b2m.char_id == char_id && s_b2m.nodes) return &s_b2m;
