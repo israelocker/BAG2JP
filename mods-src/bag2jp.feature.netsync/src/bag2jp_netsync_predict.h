@@ -27,6 +27,15 @@ static inline uint16_t ns_step_result(int have_real, uint16_t real, uint16_t com
     return ns_result_is_attack(command) ? 0 : command;
 }
 
+/* Phase 2.3: a correction is due when a bar was predicted and the real step for that
+ * same bar arrives later, exactly once. The ring slot may be reused, so the bar must
+ * match the prediction's bar. Not wired into the runtime yet: the M_STEP snapshot is
+ * taken before the sender resolves its bar, so overwriting totals with it is one bar
+ * behind (design pending, see notes/online.md). */
+static inline int ns_correction_due(int predicted, int have_real, int real_bar, int pred_bar) {
+    return predicted && have_real && real_bar == pred_bar;
+}
+
 /* Whether to write a predicted step for one side: only when the real step is missing, the
  * bar actually has steps (a bar with none stays "nothing", result -1, on both PCs) and the
  * test switch is on. */

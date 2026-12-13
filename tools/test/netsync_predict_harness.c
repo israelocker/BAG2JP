@@ -17,6 +17,11 @@ int main(void) {
     /* exhaustive: no predicted result is ever an attack */
     for (uint32_t c = 0; c <= 0xFFFF; c++)
         assert(!ns_result_is_attack(ns_step_result(0, 0, (uint16_t)c)));
+    /* the real step of a predicted bar corrects that side's score once (phase 2.3) */
+    assert(ns_correction_due(1, 1, 12, 12) == 1);
+    assert(ns_correction_due(1, 1, 12, 8) == 0);      /* ring slot reused by another bar */
+    assert(ns_correction_due(0, 1, 12, 12) == 0);     /* never predicted */
+    assert(ns_correction_due(1, 0, 12, 12) == 0);     /* real step not here yet */
     /* the classifier matches the game's attack and dodge ids */
     assert(ns_result_is_attack(NS_RESULT_ATTACK) && ns_result_is_attack(NS_RESULT_DODGE));
     assert(!ns_result_is_attack(0) && !ns_result_is_attack(0x10));
