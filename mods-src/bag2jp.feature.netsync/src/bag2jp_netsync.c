@@ -168,7 +168,8 @@ static int32_t s_my_scores[64][2], s_my_check[64][4]; static int16_t s_my_score_
 /* predicted steps (phase 2.2, test switch BAG2JP_NETSYNC_PREDICT=1), kept for the 2.3 correction.
  * s_pred_on[slot] marks a prediction; slot is (bar/4)&63, so 2.3 must check s_pred[slot].bar. */
 static int s_predict_on = -1;               /* -1 not read yet */
-static NsStep s_pred[64]; static uint8_t s_pred_on[64];
+static NsStep s_pred[64];
+static int s_resolved_bar = -1; static uint8_t s_pred_on[64];
 
 /* clock agreement (test switch BAG2JP_NETSYNC_CLOCK=1, off by default) */
 static int s_clock_on = -1;                 /* -1 not read yet */
@@ -180,6 +181,7 @@ static uint32_t s_clock_at;                 /* vblank of the last accepted repor
 static int s_clock_sent_bar = -100;
 static uint32_t s_clock_corr_at, s_clock_corrections, s_clock_resend;
 static void ns_clock_tick(void);
+static int ns_local_player(int mode);
 
 /* pads */
 #define EV_N 256
@@ -434,6 +436,17 @@ static int ns_predict_on(void) {
     return s_predict_on;
 }
 
+/* Phase 2.3: the other PC is authoritative for its own player, so its totals overwrite this
+ * side's score, COOL and GOOD. Call only inside the safe window (see ns_correction_now). */
+static void ns_correct(int p, const NsStep* t) {
+    const uint32_t i = (uint32_t)p * 4;
+    psx_mod_write_word(NS_SCORE + i, (uint32_t)t->score[p]);
+    psx_mod_write_word(NS_COOLS + i, (uint32_t)t->check[p]);
+    psx_mod_write_word(NS_GOODS + i, (uint32_t)t->check[2 + p]);
+    ns_log("v%u bar %d: corrected P%d from the other PC (score %d cool %d good %d)", s_vblanks, t->bar - 4,
+           p + 1, t->score[p], t->check[p], t->check[2 + p]);
+}
+
 /* ------------------------------------------------------------------ clock agreement */
 static int ns_clock_on(void) {
     if (s_clock_on < 0) {
@@ -584,6 +597,17 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
             *slot = s; slot->valid = 1;
             ns_log("v%u got step bar %d state %d timing %d result 0x%x", s_vblanks, s.bar, s.state,
                    s.timing, (uint16_t)s.result);
+            /* 2.3: the totals carried here were taken after the sender resolved bar - 4 */
+            const int j = ((s.bar - 4) / 4) & 63;
+            const int rp = 1 - ns_local_player((int16_t)psx_mod_read_half(NS_MODE));
+            if (rp >= 0 && rp <= 1 && s_match_live && ns_predict_on()) {
+                const int target = (s.bar / 4) & 63;
+                if (ns_correction_now(s_pred_on[j], s_pred[j].bar, s_resolved_bar, s.bar,
+                                      s_my_score_bar[target] == s.bar)) {
+                    s_pred_on[j] = 0;
+                    ns_correct(rp, &s);
+                }
+            }
         }
         break; }
     case M_PING: {
@@ -934,6 +958,7 @@ static void ns_activate(void) {
 static void ns_match_start(void) {
     s_match++; memset(s_theirs, 0, sizeof s_theirs); memset(s_pred, 0, sizeof s_pred);
     memset(s_pred_on, 0, sizeof s_pred_on);
+    s_resolved_bar = -1;
     s_mine.valid = 0; s_mine.bar = -1; s_wait_bar = -1;
     memset(s_my_score_bar, 0xFF, sizeof s_my_score_bar); s_desync_reported = 0;
     /* Start barrier: the match module just loaded; both PCs run from here in step, so hold this one
@@ -1226,6 +1251,7 @@ static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
         const int ap2_local = (ap2_mask & (1u << (unsigned)local)) != 0;
         const uint32_t cmd = psx_mod_read_half(NS_PLAYER + (uint32_t)local * 0x32 + 0x02);
         (void)psx_mod_call_guest(cpu, NS_FN_CLOSE, address, (uint32_t)local, cmd, 0, 0);
+        s_resolved_bar = bar;
         ns_read(local, &s_mine, bar);
         if (ap2_local && s_mine.command > 0) {
             const char* atk_env = getenv("BAG2JP_NETSYNC_ATTACKS");

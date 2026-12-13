@@ -27,15 +27,15 @@ static inline uint16_t ns_step_result(int have_real, uint16_t real, uint16_t com
     return ns_result_is_attack(command) ? 0 : command;
 }
 
-/* Phase 2.3, one step of delay: the M_STEP of bar X carries the sender's totals taken
- * when it closed X, i.e. AFTER it resolved X - 4. So the prediction for X - 4 is
- * corrected with them, once, and only when this PC already resolved that bar
- * (my_score_bar is the last bar this PC closed).
- * Not wired into the runtime yet: the M_STEP arrival does not guarantee the safe window
- * (after this PC resolved the predicted bar, before it closes the next one); see
- * notes/online.md for the pending design decision. */
-static inline int ns_delayed_correction_due(int predicted, int pred_bar, int my_score_bar, int incoming_bar) {
-    return predicted && incoming_bar == pred_bar + 4 && my_score_bar == pred_bar;
+/* Phase 2.3 safe window: the M_STEP of bar X carries the sender's totals taken when it
+ * closed X, i.e. after it resolved X - 4. Applying them is safe only after this PC also
+ * resolved that bar (the gate stores its snapshot before NS_FN_CLOSE) and before it
+ * closes X. A prediction only exists after its gate resolved the bar, so a step that
+ * arrives earlier is missed: the M_STEP resend is dropped by the ring slot. */
+static inline int ns_correction_now(int predicted, int pred_bar, int resolved_bar,
+                                    int incoming_bar, int target_closed) {
+    if (!predicted || incoming_bar != pred_bar + 4 || target_closed) return 0;
+    return resolved_bar >= pred_bar;
 }
 
 /* Whether to write a predicted step for one side: only when the real step is missing, the
