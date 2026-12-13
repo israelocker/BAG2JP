@@ -116,7 +116,7 @@ enum { CH_NONE, CH_UDP, CH_RELAY };
 typedef struct {
     int16_t bar, state, timing, result, command;
     uint16_t pressed; uint8_t cool, valid; uint16_t match, pad;
-    int32_t score[2];                       /* sender's scores when it closed this bar (log only) */
+    int32_t score[2];                       /* sender's scores when it closed this bar (2.3 correction) */
     int32_t check[4];                       /* COOL and right-bar counts P1/P2 at the close */
 } NsStep;
 
@@ -932,7 +932,9 @@ static void ns_activate(void) {
 }
 
 static void ns_match_start(void) {
-    s_match++; memset(s_theirs, 0, sizeof s_theirs); memset(s_pred, 0, sizeof s_pred); s_mine.valid = 0; s_mine.bar = -1; s_wait_bar = -1;
+    s_match++; memset(s_theirs, 0, sizeof s_theirs); memset(s_pred, 0, sizeof s_pred);
+    memset(s_pred_on, 0, sizeof s_pred_on);
+    s_mine.valid = 0; s_mine.bar = -1; s_wait_bar = -1;
     memset(s_my_score_bar, 0xFF, sizeof s_my_score_bar); s_desync_reported = 0;
     /* Start barrier: the match module just loaded; both PCs run from here in step, so hold this one
      * until the other has loaded too (max 5 s). The game is still loading, so the wait is unseen. */
