@@ -40,6 +40,7 @@ class Settings:
     work_root: Path
     configuration: project_config.ProjectConfig
     jobs: int
+    build_subdir: str
 
 
 def resolve_settings(config: project_config.ProjectConfig) -> Settings:
@@ -57,7 +58,8 @@ def resolve_settings(config: project_config.ProjectConfig) -> Settings:
         build_script=build_script, report_python=config.values.get("tools.python_report"),
         report_script=config.repo_root / "tools/test/bag2_report.py",
         pins=MappingProxyType(pins), wsl_distribution=config.values["wsl.distribution"],
-        work_root=work_root, configuration=config, jobs=config.values["build.jobs"])
+        work_root=work_root, configuration=config, jobs=config.values["build.jobs"],
+        build_subdir=str(config.values.get("build.subdir", "build-win-codex")))
 
 
 def _literal_script_path(text: str) -> str:
@@ -99,7 +101,7 @@ def build_script_contract(settings: Settings) -> dict[str, object]:
             raise ValueError("unsupported build invocation")
         result.update({"build_directory": _literal_script_path(command[1]), "jobs": int(command[2]),
                        "toolchain": toolchain})
-        if result["build_directory"] != wsl_path(settings.build / "build-win-codex"):
+        if result["build_directory"] != wsl_path(settings.build / settings.build_subdir):
             raise ValueError("fixed build script targets a different build root")
         if result["jobs"] != settings.jobs:
             raise ValueError("fixed build script jobs differ from build.jobs")
@@ -123,7 +125,7 @@ def command_for(settings: Settings, action: str, tag: str) -> list[str]:
     if action == "build":
         project_config.assert_write_target(settings.configuration, settings.build, role="build")
         project_config.assert_write_target(
-            settings.configuration, settings.build / "build-win-codex", role="build")
+            settings.configuration, settings.build / settings.build_subdir, role="build")
         contract = build_script_contract(settings)
         if not contract["compatible"]:
             raise RuntimeError(f"Build blocked: {contract.get('error')}")
@@ -175,12 +177,12 @@ def source_summary(repo, build):
 def preflight(log, settings):
     repo, build = settings.repo, settings.build
     required = [repo / "NOTES.md", repo / "AGENTS.md", build / "CMakeLists.txt",
-                build / "build-win-codex/CMakeCache.txt", settings.build_script,
+                build / settings.build_subdir / "CMakeCache.txt", settings.build_script,
                 settings.experimental / "BAG2JP.exe", settings.experimental / "mods/bundled"]
     missing = [str(p) for p in required if not p.exists()]
     if missing:
         raise RuntimeError("Missing required paths: " + ", ".join(missing))
-    cache = (build / "build-win-codex/CMakeCache.txt").read_text()
+    cache = (build / settings.build_subdir / "CMakeCache.txt").read_text()
     if "CMAKE_HOME_DIRECTORY:INTERNAL=" + wsl_path(build) not in cache.splitlines():
         raise RuntimeError("CMake cache belongs to a different source tree")
     pins = {}
@@ -189,7 +191,7 @@ def preflight(log, settings):
         if not actual.startswith(expected):
             raise RuntimeError("Unexpected dependency revision: " + dependency)
         pins[dependency] = actual[:12]
-    built_exe = build / "build-win-codex/BAG2JP.exe"
+    built_exe = build / settings.build_subdir / "BAG2JP.exe"
     resource_drift = []
     package = Path("bag2jp.feature.bag1-content/1.0.0/popup_assets")
     for name in ("heat_bag1.png", "heat_bag2.png", "strike_bag1.png", "strike_bag2.png"):
