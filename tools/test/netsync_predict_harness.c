@@ -17,11 +17,12 @@ int main(void) {
     /* exhaustive: no predicted result is ever an attack */
     for (uint32_t c = 0; c <= 0xFFFF; c++)
         assert(!ns_result_is_attack(ns_step_result(0, 0, (uint16_t)c)));
-    /* the real step of a predicted bar corrects that side's score once (phase 2.3) */
-    assert(ns_correction_due(1, 1, 12, 12) == 1);
-    assert(ns_correction_due(1, 1, 12, 8) == 0);      /* ring slot reused by another bar */
-    assert(ns_correction_due(0, 1, 12, 12) == 0);     /* never predicted */
-    assert(ns_correction_due(1, 0, 12, 12) == 0);     /* real step not here yet */
+    /* 2.3 one-step delay: the M_STEP of bar X carries totals taken after X - 4 resolved */
+    assert(ns_delayed_correction_due(1, 12, 12, 16) == 1);
+    assert(ns_delayed_correction_due(1, 12, 8, 16) == 0);    /* this PC has not resolved 12 yet */
+    assert(ns_delayed_correction_due(1, 12, 12, 12) == 0);   /* same-bar snapshot is pre-resolve */
+    assert(ns_delayed_correction_due(0, 12, 12, 16) == 0);   /* never predicted */
+    assert(ns_delayed_correction_due(1, 268, 268, 272) == 1); /* ring index reused: bars still match */
     /* the classifier matches the game's attack and dodge ids */
     assert(ns_result_is_attack(NS_RESULT_ATTACK) && ns_result_is_attack(NS_RESULT_DODGE));
     assert(!ns_result_is_attack(0) && !ns_result_is_attack(0x10));
