@@ -28,14 +28,15 @@ static inline uint16_t ns_step_result(int have_real, uint16_t real, uint16_t com
 }
 
 /* Phase 2.3 safe window: the M_STEP of bar X carries the sender's totals taken when it
- * closed X, i.e. after it resolved X - 4. Applying them is safe only after this PC also
- * resolved that bar (the gate stores its snapshot before NS_FN_CLOSE) and before it
- * closes X. A prediction only exists after its gate resolved the bar, so a step that
- * arrives earlier is missed: the M_STEP resend is dropped by the ring slot. */
+ * closed X, i.e. after it resolved X - 4. Applying them is safe once this PC also resolved
+ * that bar (the gate stores its snapshot before NS_FN_CLOSE) and while this PC has not
+ * moved past X: a step that arrives after X was released would revert later bars. The
+ * normal case is that the step arrives during X's own close (the gate already snapped its
+ * totals), so requiring X to still be open would reject every correction. */
 static inline int ns_correction_now(int predicted, int pred_bar, int resolved_bar,
-                                    int incoming_bar, int target_closed) {
-    if (!predicted || incoming_bar != pred_bar + 4 || target_closed) return 0;
-    return resolved_bar >= pred_bar;
+                                    int incoming_bar) {
+    if (!predicted || incoming_bar != pred_bar + 4) return 0;
+    return resolved_bar >= pred_bar && resolved_bar <= incoming_bar;
 }
 
 /* Whether to write a predicted step for one side: only when the real step is missing, the
