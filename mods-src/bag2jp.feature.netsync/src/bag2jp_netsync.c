@@ -58,6 +58,7 @@
 #include "bag2jp_lobby_ui.h"
 #include "bag2jp_lobby_client.h"
 #include "bag2jp_netsync_clock.h"
+#include "bag2jp_netsync_predict.h"
 
 int bag2jp_mods_menu_pad_filter(const PSXModPadFrame* in, PSXModPadOutput* out);
 void bag2jp_mods_menu_reattach(void);
@@ -164,6 +165,10 @@ static NsStep s_mine, s_theirs[64];       /* indexed by (bar/4) & 63 */
 static int s_wait_bar = -1, s_wait_frames, s_desync_reported;
 static uint32_t s_step_resend;
 static int32_t s_my_scores[64][2], s_my_check[64][4]; static int16_t s_my_score_bar[64];
+/* predicted steps (phase 2.2, test switch BAG2JP_NETSYNC_PREDICT=1), kept for the 2.3 correction.
+ * s_pred_on[slot] marks a prediction; slot is (bar/4)&63, so 2.3 must check s_pred[slot].bar. */
+static int s_predict_on = -1;               /* -1 not read yet */
+static NsStep s_pred[64]; static uint8_t s_pred_on[64];
 
 /* clock agreement (test switch BAG2JP_NETSYNC_CLOCK=1, off by default) */
 static int s_clock_on = -1;                 /* -1 not read yet */
@@ -418,6 +423,17 @@ static void ns_send_step(const NsStep* s) {
     ns_send(b, n);
 }
 
+/* ------------------------------------------------------------------ step prediction */
+/* Phase 2.2, test switch BAG2JP_NETSYNC_PREDICT=1: when the other side's step has not
+ * arrived, write a neutral hit instead of a miss. The attack bits are forced to zero. */
+static int ns_predict_on(void) {
+    if (s_predict_on < 0) {
+        const char* e = SDL_getenv("BAG2JP_NETSYNC_PREDICT");
+        s_predict_on = e && e[0] == '1';
+    }
+    return s_predict_on;
+}
+
 /* ------------------------------------------------------------------ clock agreement */
 static int ns_clock_on(void) {
     if (s_clock_on < 0) {
@@ -504,6 +520,8 @@ static void ns_link(uint64_t nonce, int ch, const struct sockaddr_in* udp) {
     s_last_rx = s_vblanks; s_desync_reported = 0; s_rfocus = 1; s_match_live = 0;
     s_clock_start = 0; s_clock_started = 0; s_clock_known = 0; s_clock_skew = 0;
     memset(s_theirs, 0, sizeof s_theirs);
+    memset(s_pred, 0, sizeof s_pred);
+    memset(s_pred_on, 0, sizeof s_pred_on);
     memset(s_pick_have, 0, sizeof s_pick_have); memset(s_pick_rhave, 0, sizeof s_pick_rhave);
     s_content_state = 0; bag2jp_bag1_online(1); bag2jp_bag1_force_stock(0);
     ns_log("v%u linked (%s%s), this PC is P%d", s_vblanks, ch == CH_UDP ? "direct " : "through the broker",
@@ -914,7 +932,7 @@ static void ns_activate(void) {
 }
 
 static void ns_match_start(void) {
-    s_match++; memset(s_theirs, 0, sizeof s_theirs); s_mine.valid = 0; s_mine.bar = -1; s_wait_bar = -1;
+    s_match++; memset(s_theirs, 0, sizeof s_theirs); memset(s_pred, 0, sizeof s_pred); s_mine.valid = 0; s_mine.bar = -1; s_wait_bar = -1;
     memset(s_my_score_bar, 0xFF, sizeof s_my_score_bar); s_desync_reported = 0;
     /* Start barrier: the match module just loaded; both PCs run from here in step, so hold this one
      * until the other has loaded too (max 5 s). The game is still loading, so the wait is unseen. */
@@ -1136,11 +1154,12 @@ static void ns_read(int p, NsStep* s, int bar) {
 }
 
 /* A right bar carries the sender's command id; here the bar may have another id (random
- * commands), so "right" is mapped to this PC's command for that player. */
-static void ns_write(int p, const NsStep* s) {
+ * commands), so "right" is mapped to this PC's command for that player. A predicted step
+ * is never remapped: its result is already this PC's command or 0 (never an attack). */
+static void ns_write(int p, const NsStep* s, int predicted) {
     const uint32_t j = NS_JUDGE + (uint32_t)p * 0x24, pl = NS_PLAYER + (uint32_t)p * 0x32;
     int16_t result = s->result;
-    if (result != 0 && result != 0x6E && result != 0xAA && result == s->command)
+    if (!predicted && result != 0 && !ns_result_is_attack((uint16_t)result) && result == s->command)
         result = (int16_t)psx_mod_read_half(pl + 0x02);
     psx_mod_write_half(j + 0x08, (uint16_t)s->state);
     psx_mod_write_half(j + 0x0C, (uint16_t)s->timing);
@@ -1256,17 +1275,34 @@ static void ns_hook_body(struct CPUState* cpu, uint32_t address) {
     if (s_transport == NS_LOOPBACK) {
         if (p == local) { ns_read(p, &s_mine, bar); return; }
         if (s_mine.bar != bar) return;
-        ns_write(p, &s_mine);
+        ns_write(p, &s_mine, 0);
         return;
     }
-    if (p == local) { if (s_mine.bar == bar) ns_write(p, &s_mine); }
+    if (p == local) { if (s_mine.bar == bar) ns_write(p, &s_mine, 0); }
     else {
         const NsStep* t = &s_theirs[(bar / 4) & 63];
-        if (t->valid && t->bar == bar) ns_write(p, t);
+        const int slot = (bar / 4) & 63;
+        const int has_steps = !(s_mine.bar == bar && s_mine.result == -1);
+        if (t->valid && t->bar == bar) {
+            if (s_pred_on[slot] && s_pred[slot].bar == bar) s_pred_on[slot] = 0;   /* real step supersedes */
+            ns_write(p, t, 0);
+        }
+        else if (ns_should_predict(0, has_steps, ns_predict_on())) {
+            /* phase 2.2: neutral hit with the attack bits forced to zero */
+            const uint16_t cmd = psx_mod_read_half(NS_PLAYER + (uint32_t)p * 0x32 + 0x02);
+            NsStep pr; memset(&pr, 0, sizeof pr);
+            pr.bar = (int16_t)bar; pr.command = (int16_t)cmd; pr.match = s_match;
+            pr.result = (int16_t)ns_step_result(0, 0, cmd);
+            pr.valid = 1;
+            s_pred[slot] = pr; s_pred_on[slot] = 1;
+            ns_write(p, &pr, 1);
+            ns_log("v%u bar %d: predicted step for P%d (result 0x%x)", s_vblanks, bar, p + 1,
+                   (uint16_t)pr.result);
+        }
         else {                    /* no step in time: a miss, or nothing when this bar has no steps */
             NsStep miss; memset(&miss, 0, sizeof miss); miss.state = -1;
             if (s_mine.bar == bar && s_mine.result == -1) miss.result = -1;
-            ns_write(p, &miss);
+            ns_write(p, &miss, 0);
         }
     }
     if (p == 1) {
