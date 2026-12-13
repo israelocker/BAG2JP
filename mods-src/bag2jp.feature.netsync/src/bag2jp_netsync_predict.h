@@ -45,4 +45,19 @@ static inline int ns_should_predict(int have_real, int bar_has_steps, int mode_o
     return !have_real && bar_has_steps && mode_on;
 }
 
+/* Phase 3.2: the predicted hit of a bar arrived as a real miss, so the rival's failure pose
+ * is forced for a short window to cut the predicted animation at the next safe point.
+ * Arm only when the ring slot still holds the prediction of this bar (the slot is reused
+ * every 64 bars) and the real step was judged a miss (result 0). Attack and dodge
+ * (0x6E/0xAA) and "nothing" (-1: a bar without steps, or a step not judged) never arm it. */
+static inline int ns_pose_arm_due(int pred_on, int pred_bar, int step_bar, int real_result) {
+    return pred_on && pred_bar == step_bar && real_result == 0;
+}
+
+/* Whether the forced-pose window is still open. left is the remaining frames, counted down
+ * by the caller; a plain countdown has no vblank wrap to get wrong. */
+static inline int ns_pose_active(int left) {
+    return left > 0;
+}
+
 #endif

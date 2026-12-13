@@ -170,6 +170,11 @@ static int32_t s_my_scores[64][2], s_my_check[64][4]; static int16_t s_my_score_
 static int s_predict_on = -1;               /* -1 not read yet */
 static NsStep s_pred[64];
 static int s_resolved_bar = -1; static uint8_t s_pred_on[64];
+/* failure pose after a predicted step (phase 3.2, test switch BAG2JP_NETSYNC_POSE=1) */
+static int s_pose_on = -1;                  /* -1 not read yet */
+static int s_pose_left;                     /* frames left in the forced-pose window, 0 none */
+static int s_pose_bar = -1;                 /* bar the forced pose belongs to */
+static int s_pose_logged;                   /* first forced frame of the window already logged */
 
 /* clock agreement (test switch BAG2JP_NETSYNC_CLOCK=1, off by default) */
 static int s_clock_on = -1;                 /* -1 not read yet */
@@ -436,6 +441,16 @@ static int ns_predict_on(void) {
     return s_predict_on;
 }
 
+/* Phase 3.2, test switch BAG2JP_NETSYNC_POSE=1: force the rival's failure pose for a short
+ * window when a predicted hit turns out to be a real miss. */
+static int ns_pose_on(void) {
+    if (s_pose_on < 0) {
+        const char* e = SDL_getenv("BAG2JP_NETSYNC_POSE");
+        s_pose_on = e && e[0] == '1';
+    }
+    return s_pose_on;
+}
+
 /* Phase 2.3: the other PC is authoritative for its own player, so its totals overwrite this
  * side's score, COOL and GOOD. Call only inside the safe window (see ns_correction_now). */
 static void ns_correct(int p, const NsStep* t) {
@@ -532,6 +547,7 @@ static void ns_link(uint64_t nonce, int ch, const struct sockaddr_in* udp) {
     s_in_seq = s_in_applied = 0; s_out_seq = 0; s_match = 0; s_was_dance = 0; s_peer_ready = -1;
     s_last_rx = s_vblanks; s_desync_reported = 0; s_rfocus = 1; s_match_live = 0;
     s_clock_start = 0; s_clock_started = 0; s_clock_known = 0; s_clock_skew = 0;
+    s_pose_left = 0; s_pose_bar = -1; s_pose_logged = 0;
     memset(s_theirs, 0, sizeof s_theirs);
     memset(s_pred, 0, sizeof s_pred);
     memset(s_pred_on, 0, sizeof s_pred_on);
@@ -607,6 +623,17 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
                     s_pred_on[j] = 0;
                     ns_correct(rp, &s);
                 }
+            }
+            /* 3.2: the predicted hit of this bar arrived as a real miss: force the rival's
+             * failure pose for a short window (combo and expected note are left alone). */
+            const int pj = (s.bar / 4) & 63;
+            if (ns_pose_on() && ns_predict_on() &&
+                ns_pose_arm_due(s_pred_on[pj], s_pred[pj].bar, s.bar, s.result)) {
+                s_pose_bar = s.bar;
+                s_pose_left = 30;
+                s_pose_logged = 0;
+                ns_log("v%u bar %d: predicted hit arrived as a real miss, arming the rival pose",
+                       s_vblanks, s.bar);
             }
         }
         break; }
@@ -976,6 +1003,7 @@ static void ns_match_start(void) {
      * (when corrections may begin), it never restarts the audio. */
     s_clock_start = 0; s_clock_started = 0; s_clock_known = 0; s_clock_skew = 0;
     s_clock_last_bar = -1; s_clock_at = 0; s_clock_sent_bar = -100; s_clock_corr_at = 0; s_clock_resend = 0;
+    s_pose_left = 0; s_pose_bar = -1; s_pose_logged = 0;
     if (ns_clock_on() && s_linked && s_local == 0) {
         const int32_t margin = 2 * ns_clock_rtt_frames(s_rtt_ms) + 6;
         s_clock_start = (int32_t)s_vblanks + margin;
@@ -1096,6 +1124,27 @@ static void ns_audio_probe(void) {
     fflush(f);
 }
 
+/* Phase 3.2: keep the rival's failure pose written while the armed window lasts. The game
+ * copies judge +0x18 into the pose it sends and clears it to 0xFFFF afterwards, so it is
+ * rewritten every frame. The window belongs to one bar: once NS_BAR moves on it is dropped.
+ * +0x14/+0x16 (combo -> expected note), +0x1C (temporary offset, no evidence yet) and
+ * DAT_8005E740/742 are never touched. */
+static void ns_pose_tick(void) {
+    if (!s_match_live || !ns_pose_active(s_pose_left)) return;
+    if ((int16_t)psx_mod_read_half(NS_BAR) != s_pose_bar) { s_pose_left = 0; return; }
+    if (s_pause_held) return;               /* the countdown stops while the game is paused */
+    s_pose_left--;
+    const int rp = 1 - ns_local_player((int16_t)psx_mod_read_half(NS_MODE));
+    if (rp < 0 || rp > 1) return;
+    const uint32_t j = NS_JUDGE + (uint32_t)rp * 0x24;
+    psx_mod_write_half(j + 0x18, 0x7B);
+    if (!s_pose_logged) {
+        s_pose_logged = 1;
+        ns_log("v%u bar %d: failure pose forced on P%d (%d frames left)", s_vblanks, s_pose_bar, rp + 1,
+               s_pose_left);
+    }
+}
+
 static void ns_vblank(void) {
     bag2jp_lobby_ui_tick();
     s_vblanks++;
@@ -1128,6 +1177,7 @@ static void ns_vblank(void) {
     if (s_match_live && !s_pause_held) s_dance_frames++;
     ns_pause_tick();
     ns_clock_tick();
+    ns_pose_tick();
     SDL_UnlockMutex(s_mu);
 }
 
