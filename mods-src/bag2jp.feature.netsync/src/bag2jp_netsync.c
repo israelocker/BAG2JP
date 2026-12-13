@@ -36,6 +36,10 @@
  *   sync) instead of silently playing two matches. Scores (0x8005E6F8/FC) count up over time,
  *   so they are only logged.
  * Start barrier: when the match module loads, each PC waits (max 5 s) for the other's READY.
+ * Clock agreement (test switch BAG2JP_NETSYNC_CLOCK=1, off by default): after the barrier the
+ * host fixes a start frame, both report M_CLOCK every 16 bars, a skew over 2 frames is corrected
+ * one frame at a time by moving the song clock 0x800892EC, and while the clock is agreed the bar
+ * wait drops to 0 (plan online-predict-correct, phase 1).
  * Log: bag2jp_netsync.log next to the game. */
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -53,6 +57,7 @@
 #include "host_overlay.h"
 #include "bag2jp_lobby_ui.h"
 #include "bag2jp_lobby_client.h"
+#include "bag2jp_netsync_clock.h"
 
 int bag2jp_mods_menu_pad_filter(const PSXModPadFrame* in, PSXModPadOutput* out);
 void bag2jp_mods_menu_reattach(void);
@@ -81,9 +86,12 @@ void bag2jp_bag1_set_version(int chr, int side, int v);
 #define NS_GOODS      0x8005E7A8u   /* w[2]: right bars P1, P2 */
 #define NS_JUDGE      0x8005CF08u
 #define NS_PLAYER     0x8005E728u
+#define NS_SONG_CLOCK 0x800892ECu   /* w: song frame counter, +1 per VSync (callback 0x8001ee14) */
 #define NS_DISC_PORT  47300
 #define NS_DIRECT_PORT 47100
-#define NS_WAIT_MAX   0             /* 0 = never stall/freeze the local song waiting for peer step */
+#define NS_WAIT_MAX   36            /* frames a bar may wait for the peer's step (~0.6 s at 60 Hz);
+                                       * 0 stalls nothing but lets both songs drift apart until every
+                                       * peer step arrives after its bar was scored as a miss. */
 #define PAD_START     0x0008u
 
 /* Protocol packet header size ("B2NS" + version + type + padding + code_hash + nonce) */
@@ -101,7 +109,7 @@ void bag2jp_bag1_set_version(int chr, int side, int v);
 
 enum { NS_OFF, NS_LOOPBACK, NS_LAN, NS_INTERNET, NS_DIRECT };
 enum { M_HELLO = 1, M_PAD = 3, M_STEP = 4, M_PING = 5, M_READY = 6, M_PUNCH = 7, M_PONG = 8, M_FOCUS = 9,
-       M_PICK = 10, M_CONTENT = 11 };
+       M_PICK = 10, M_CONTENT = 11, M_CLOCK = 12 };
 enum { CH_NONE, CH_UDP, CH_RELAY };
 
 typedef struct {
@@ -110,6 +118,15 @@ typedef struct {
     int32_t score[2];                       /* sender's scores when it closed this bar (log only) */
     int32_t check[4];                       /* COOL and right-bar counts P1/P2 at the close */
 } NsStep;
+
+/* Clock agreement (phase 1 of the plan, test switch BAG2JP_NETSYNC_CLOCK=1). bar -1 is the
+ * start agreement: start is the sender's vblank at which the song starts; otherwise bar is
+ * the bar being reported and clock the sender's song clock there. */
+typedef struct {
+    int32_t bar, start;
+    int32_t clock, vblank;
+    uint16_t match, reserved;
+} NsClock;
 
 static int s_transport;
 static uint32_t s_vblanks;
@@ -147,6 +164,17 @@ static NsStep s_mine, s_theirs[64];       /* indexed by (bar/4) & 63 */
 static int s_wait_bar = -1, s_wait_frames, s_desync_reported;
 static uint32_t s_step_resend;
 static int32_t s_my_scores[64][2], s_my_check[64][4]; static int16_t s_my_score_bar[64];
+
+/* clock agreement (test switch BAG2JP_NETSYNC_CLOCK=1, off by default) */
+static int s_clock_on = -1;                 /* -1 not read yet */
+static int32_t s_clock_skew;                /* frames this PC is ahead of the other */
+static int32_t s_clock_start;               /* agreed start frame in this PC's vblanks, 0 none */
+static int s_clock_known, s_clock_started;
+static int32_t s_clock_last_bar = -1;
+static uint32_t s_clock_at;                 /* vblank of the last accepted report */
+static int s_clock_sent_bar = -100;
+static uint32_t s_clock_corr_at, s_clock_corrections, s_clock_resend;
+static void ns_clock_tick(void);
 
 /* pads */
 #define EV_N 256
@@ -390,6 +418,25 @@ static void ns_send_step(const NsStep* s) {
     ns_send(b, n);
 }
 
+/* ------------------------------------------------------------------ clock agreement */
+static int ns_clock_on(void) {
+    if (s_clock_on < 0) {
+        const char* e = SDL_getenv("BAG2JP_NETSYNC_CLOCK");
+        s_clock_on = e && e[0] == '1';
+    }
+    return s_clock_on;
+}
+static int32_t ns_song_clock(void) { return (int32_t)psx_mod_read_word(NS_SONG_CLOCK); }
+static void ns_send_clock(int32_t bar, int32_t start) {
+    if (!s_linked) return;
+    uint8_t b[64]; int n = ns_hdr(b, M_CLOCK);
+    NsClock c; memset(&c, 0, sizeof c);
+    c.bar = bar; c.start = start; c.clock = ns_song_clock();
+    c.vblank = (int32_t)s_vblanks; c.match = (uint16_t)s_match;
+    memcpy(b + n, &c, sizeof c); n += (int)sizeof c;
+    ns_send(b, n);
+}
+
 static void ns_send_pads(void) {
     if (s_match_live) return; /* keep relay/UDP clear for M_STEP during active dance */
     uint8_t b[20 + 4 + 16 * 2]; int n = ns_hdr(b, M_PAD);
@@ -455,6 +502,7 @@ static void ns_link(uint64_t nonce, int ch, const struct sockaddr_in* udp) {
                                         : (s_nonce > nonce ? 0 : 1));
     s_in_seq = s_in_applied = 0; s_out_seq = 0; s_match = 0; s_was_dance = 0; s_peer_ready = -1;
     s_last_rx = s_vblanks; s_desync_reported = 0; s_rfocus = 1; s_match_live = 0;
+    s_clock_start = 0; s_clock_started = 0; s_clock_known = 0; s_clock_skew = 0;
     memset(s_theirs, 0, sizeof s_theirs);
     memset(s_pick_have, 0, sizeof s_pick_have); memset(s_pick_rhave, 0, sizeof s_pick_rhave);
     s_content_state = 0; bag2jp_bag1_online(1); bag2jp_bag1_force_stock(0);
@@ -553,7 +601,29 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
             if (st == 2) host_osd_push("ONLINE  Bust A Groove 1 content differs from the other PC: BAG2 versions only", 6000);
         }
         break; }
-    case M_FOCUS: {         /* u8 focused, u8 paused, u16 match, u32 dance frame of the pause */
+    case M_CLOCK: {         /* i32 bar (-1 start), i32 start, i32 clock, i32 vblank, u16 match */
+        if (n < (int)sizeof(NsClock) || !ns_clock_on()) return;
+        NsClock c; memcpy(&c, p, sizeof c);
+        if (c.match != (uint16_t)s_match) return;
+        if (c.bar < 0) {    /* plan 1.2: the host fixed the start frame; only the first one counts */
+            if (s_local != 0 && !s_clock_start) {
+                s_clock_start = ns_clock_start_frame(c.vblank, c.start, (int32_t)s_vblanks, s_rtt_ms);
+                if (s_clock_start < (int32_t)s_vblanks) s_clock_start = (int32_t)s_vblanks;  /* late: start now */
+                s_clock_skew = ns_clock_skew(c.clock, ns_song_clock(), s_rtt_ms);
+                s_clock_known = 1;
+                ns_log("v%u clock: start frame %d (host %d from vblank %d), skew %d", s_vblanks,
+                       s_clock_start, c.start, c.vblank, s_clock_skew);
+            }
+            break;
+        }
+        if (c.bar <= s_clock_last_bar) return;   /* UDP duplicate or stale report */
+        s_clock_last_bar = c.bar;
+        s_clock_skew = ns_clock_skew(c.clock, ns_song_clock(), s_rtt_ms);
+        s_clock_known = 1; s_clock_at = s_vblanks;
+        ns_log("v%u clock bar %d: other clock %d vblank %d, skew %d", s_vblanks, c.bar, c.clock, c.vblank,
+               s_clock_skew);
+        break; }
+    case M_FOCUS: {         /* u8 focused, u8 paused, u16 match, u32 dance frame of the pause */         /* u8 focused, u8 paused, u16 match, u32 dance frame of the pause */
         if (n < 8) return;
         uint16_t m; memcpy(&m, p + 2, 2);
         const int f = p[0] != 0;
@@ -856,6 +926,18 @@ static void ns_match_start(void) {
         ns_net_poll(); SDL_Delay(1);
     }
     for (int i = 0; i < 3; ++i) ns_send(b, n);
+    /* Plan 1.2: the host fixes a start frame (margin >= 2 round trips) and both PCs count
+     * from it. The song is already running, so the frame anchors the clock agreement
+     * (when corrections may begin), it never restarts the audio. */
+    s_clock_start = 0; s_clock_started = 0; s_clock_known = 0; s_clock_skew = 0;
+    s_clock_last_bar = -1; s_clock_at = 0; s_clock_sent_bar = -100; s_clock_corr_at = 0; s_clock_resend = 0;
+    if (ns_clock_on() && s_linked && s_local == 0) {
+        const int32_t margin = 2 * ns_clock_rtt_frames(s_rtt_ms) + 6;
+        s_clock_start = (int32_t)s_vblanks + margin;
+        ns_send_clock(-1, s_clock_start);
+        ns_log("v%u clock: host start frame %d (margin %d frames, %d ms ping)", s_vblanks, s_clock_start,
+               margin, s_rtt_ms);
+    }
     s_match_live = 1; s_dance_frames = 0; s_peer_pause_known = 0; s_pause_at = 0;
     ns_log("v%u match %u starts (waited %llu ms for the other PC%s, %d ms ping, %s)", s_vblanks, s_match,
            (unsigned long long)(SDL_GetTicks() - t0), s_peer_ready == s_match ? "" : ", gave up", s_rtt_ms,
@@ -1000,6 +1082,7 @@ static void ns_vblank(void) {
     s_was_dance = dance;
     if (s_match_live && !s_pause_held) s_dance_frames++;
     ns_pause_tick();
+    ns_clock_tick();
     SDL_UnlockMutex(s_mu);
 }
 
@@ -1066,6 +1149,41 @@ static void ns_write(int p, const NsStep* s) {
     psx_mod_write_half(j + 0x14, (uint16_t)result);
 }
 
+/* Plan 1.3/1.4: anchor at the agreed frame, report the clock every 16 bars, correct one
+ * frame at a time (never two frames in a row), and drop the bar wait while agreed. */
+static void ns_clock_tick(void) {
+    if (!ns_clock_on() || !s_match_live || s_pause_held) return;
+    if (s_clock_start && !s_clock_started && (int32_t)s_vblanks >= s_clock_start) {
+        s_clock_started = 1;
+        ns_log("v%u clock: start frame reached (song clock %d, skew %d)", s_vblanks, ns_song_clock(),
+               s_clock_skew);
+    }
+    if (!s_clock_started) {
+        /* the start agreement travels by UDP: the host repeats it until the agreed frame passes */
+        if (s_local == 0 && s_clock_start && s_vblanks - s_clock_resend >= 30) {
+            s_clock_resend = s_vblanks;
+            ns_send_clock(-1, s_clock_start);
+        }
+        return;
+    }
+    const int bar = (int16_t)psx_mod_read_half(NS_BAR);
+    if (bar % 16 == 0 && bar != s_clock_sent_bar) { s_clock_sent_bar = bar; ns_send_clock(bar, 0); }   /* every 4 bars */
+    if (!s_clock_known || s_vblanks - s_clock_corr_at < 2) return;   /* never two frames in a row */
+    const int32_t c = ns_clock_correction(s_clock_skew);
+    if (!c) return;
+    psx_mod_write_word(NS_SONG_CLOCK, (uint32_t)((int32_t)ns_song_clock() + c));
+    s_clock_skew += c; s_clock_corr_at = s_vblanks; s_clock_corrections++;
+    if (s_clock_corrections <= 20 || s_clock_corrections % 60 == 0)
+        ns_log("v%u clock: %s 1 frame (skew now %d, %u corrections)", s_vblanks,
+               c < 0 ? "held" : "advanced", s_clock_skew, s_clock_corrections);
+}
+
+/* Bar wait for this frame: 0 while the clock is agreed (plan 1.4), else NS_WAIT_MAX. */
+static int ns_wait_max(void) {
+    const int known = s_clock_known && s_clock_started && ns_clock_fresh(s_vblanks, s_clock_at, NS_CLOCK_STALE);
+    return (int)ns_clock_wait_max(ns_clock_on(), known, s_clock_skew, NS_WAIT_MAX);
+}
+
 static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
     if (s_transport < NS_LAN || cpu->gpr[2] != 0) return;      /* window still open */
     const int mode = (int16_t)psx_mod_read_half(NS_MODE);
@@ -1106,8 +1224,9 @@ static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
     }
     const NsStep* t = &s_theirs[(bar / 4) & 63];
     if (t->valid && t->bar == bar) { ns_check_scores(bar); return; }
-    if (++s_wait_frames <= NS_WAIT_MAX) { cpu->gpr[2] = 1; return; }   /* hold the bar */
-    if (s_wait_frames == NS_WAIT_MAX + 1) ns_log("v%u bar %d: no step from the other PC, scored as a miss", s_vblanks, bar);
+    const int wm = ns_wait_max();
+    if (++s_wait_frames <= wm) { cpu->gpr[2] = 1; return; }   /* hold the bar */
+    if (s_wait_frames == wm + 1) ns_log("v%u bar %d: no step from the other PC, scored as a miss", s_vblanks, bar);
 }
 
 /* Hold the beat that would start the next bar while this bar still waits for the other PC. */
@@ -1119,7 +1238,8 @@ static void ns_advance_body(struct CPUState* cpu, uint32_t address) {
     if (s_wait_bar != bar) return;                              /* this bar never reached its close */
     /* Hold even when the result has just arrived: the advance runs before the bar's resolve in
      * the same frame, so letting it through now would drop the bar. Next frame it resolves. */
-    if (NS_WAIT_MAX == 0 || s_wait_frames > NS_WAIT_MAX) return;
+    const int wm = ns_wait_max();
+    if (wm == 0 || s_wait_frames > wm) return;
     cpu->gpr[2] = 1;
     static int logged_bar = -1;
     if (logged_bar != bar) { logged_bar = bar; ns_log("v%u bar %d: holding the next bar for the other PC", s_vblanks, bar); }
