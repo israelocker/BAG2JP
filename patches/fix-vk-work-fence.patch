@@ -1,0 +1,56 @@
+diff --git a/runtime/src/gpu_vk_renderer.c b/runtime/src/gpu_vk_renderer.c
+--- a/runtime/src/gpu_vk_renderer.c
++++ b/runtime/src/gpu_vk_renderer.c
+@@ -220,6 +220,7 @@
+ static VkCommandPool    s_cmd_pool;       /* present command buffers */
+ static VkCommandPool    s_work_pool;      /* one-shot work CBs (reset at gpu_sync) */
+ static int              s_work_pending;   /* submitted work not yet waited */
++static VkFence          s_work_fence;      /* signals when the coalesced work CB completes */
+ static VkPhysicalDeviceMemoryProperties s_memprops;
+ 
+ /* Staging buffers whose GPU consumption is still in flight; freed at gpu_sync
+@@ -779,7 +780,20 @@
+     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+     si.commandBufferCount = 1;
+     si.pCommandBuffers = &s_work_cb;
+-    p_vkQueueSubmit(s_queue, 1, &si, VK_NULL_HANDLE);
++    /* Signal a fence on this submission only: waiting it out must not also
++     * wait for queued presents, which block while a capture holds frames. */
++    if (!s_work_fence) {
++        VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
++        if (p_vkCreateFence(s_dev, &fi, NULL, &s_work_fence) != VK_SUCCESS)
++            s_work_fence = VK_NULL_HANDLE;
++    }
++    if (p_vkQueueSubmit(s_queue, 1, &si, s_work_fence) != VK_SUCCESS) {
++        /* Nothing reached the queue: the fence will never signal, so do not
++         * let the sync path wait on it forever. */
++        s_work_pending = 0;
++    } else {
++        s_work_pending = 1;   /* the wait path keys off this flag */
++    }
+     s_perf_cur.submits++;
+     s_work_cb = VK_NULL_HANDLE;
+ }
+@@ -871,7 +885,13 @@
+     flush_work();
+     if (s_work_pending) {
+         uint64_t wait_start = SDL_GetPerformanceCounter();
+-        p_vkQueueWaitIdle(s_queue);
++        if (s_work_fence) {
++            if (p_vkWaitForFences(s_dev, 1, &s_work_fence, VK_TRUE,
++                                  UINT64_MAX) == VK_SUCCESS)
++                p_vkResetFences(s_dev, 1, &s_work_fence);
++        } else {
++            p_vkQueueWaitIdle(s_queue);
++        }
+         s_perf_cur.wait_us += perf_elapsed_us(wait_start);
+         /* Recycle command pool memory in fast mode instead of releasing/reallocating every frame. */
+         p_vkResetCommandPool(s_dev, s_work_pool,
+@@ -2030,6 +2050,7 @@
+     if (s_lsfg_probe_buf) { p_vkDestroyBuffer(s_dev, s_lsfg_probe_buf, NULL); s_lsfg_probe_buf = VK_NULL_HANDLE; }
+     if (s_lsfg_probe_mem) { p_vkFreeMemory(s_dev, s_lsfg_probe_mem, NULL); s_lsfg_probe_mem = VK_NULL_HANDLE; s_lsfg_probe_ptr = NULL; }
+     destroy_swapchain();
++    if (s_work_fence) { p_vkDestroyFence(s_dev, s_work_fence, NULL); s_work_fence = VK_NULL_HANDLE; }
+     if (s_work_pool) p_vkDestroyCommandPool(s_dev, s_work_pool, NULL);
+     if (s_cmd_pool) p_vkDestroyCommandPool(s_dev, s_cmd_pool, NULL);
+     p_vkDestroyDevice(s_dev, NULL); s_dev = VK_NULL_HANDLE;

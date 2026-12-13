@@ -208,6 +208,22 @@ veredicto OK. Se pidió gpt-6.1-sol, pero respondió DeepSeek V4.1 Flash Free. H
 bajos pendientes: falta un test de `creationflags` y la prioridad no consta en `session.json`.
 Riesgos medios comprobados en la toma f: sin kill de ffmpeg, `dropped` 0 y `dropped_late` 2.
 
+VS Heat vs Comet replicado en el port (2026-12-13): la misma lógica de comandos
+(2P, Heat 1P vs Comet 2P) se ejecutó en DuckStation con 110/110 aciertos y en el port
+con la toma aceptada `portrt21`, 108/108 (criterio `judge+0x16` distinto de
+`0xFFFF`/`0x7C..0x80`). Al grabar con WGC el port se ralentizaba a media canción y
+los cierres fallaban: `vk_gpu_sync_internal` esperaba `vkQueueWaitIdle` y la captura
+elevaba la latencia de la cola de GPU (15-71 ms/frame, 300-860 ms/s), bloqueando el
+hilo de emulación. Correcciones: `patches/fix-vk-work-fence.patch` (esperar el fence
+del trabajo enviado) y `patches/fix-ntsc-vblank-rate.patch` (59.826 Hz,
+periodo 1000/59.826 ms; cadencia NTSC real). Límite: solo está verificado en este PC (RTX 3090, WGC, x264)
+y en una canción. **No está verificado en hardware más débil ni con codificación
+por GPU**: el fence elimina la espera de la cola entera, pero el hilo sigue
+esperando el trabajo de su fotograma; si la GPU va lenta o el streaming la carga,
+la pausa puede reaparecer. Repetir la medición (`port_vs_rt.py` + analizador de
+stalls) en esa máquina antes de prometer nada. Método completo en
+`_work/antibias/vs_rt_method.md` (fuera de Git).
+
 ## 5. Evidencia y señales de diagnóstico
 
 | Archivo | Qué demuestra / qué no |

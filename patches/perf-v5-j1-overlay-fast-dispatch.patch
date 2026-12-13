@@ -1,0 +1,625 @@
+diff --git a/overlay_toolchain/compile_overlays.py b/overlay_toolchain/compile_overlays.py
+index 240a1255..680438f2 100644
+--- a/overlay_toolchain/compile_overlays.py
++++ b/overlay_toolchain/compile_overlays.py
+@@ -4983,6 +4983,8 @@ def _compile_dll_tcc(c_path: str, out_dll: str, include_dirs, flavor: int,
+            # and disabled guest-cycle charging in every successfully linked
+            # TCC shard.
+            '-DPSX_NO_DEBUG_TOOLS',
++        '-DPSX_FAST_BLOCK_TIMING=1',
++        '-DPSX_PGXP_MEMORY_ONLY=1',
+            '-DPSX_ENABLE_BLOCK_CYCLES=1',
+            f'-DPSX_OVERLAY_FLAVOR={int(flavor)}',
+            # PGXP flavor bit (overlay_api.h PSX_OVERLAY_FLAVOR_PGXP): arm the
+@@ -5023,6 +5025,8 @@ def _compile_dll_direct(c_path: str, out_dll: str, include_dirs: list[str],
+         # shipped/native runtime is built without debug tools, so define it here too or
+         # the overlay emits calls to symbols the runtime doesn't have (undefined ref).
+         '-DPSX_NO_DEBUG_TOOLS',
++        '-DPSX_FAST_BLOCK_TIMING=1',
++        '-DPSX_PGXP_MEMORY_ONLY=1',
+         # CYCLE MODEL UNIFICATION (Tomba2 logo Timer1 fork): compiled-overlay code
+         # MUST charge guest cycles exactly like the dirty-RAM interpreter and the
+         # BIOS (both built with PSX_ENABLE_BLOCK_CYCLES=1). Without this flag every
+diff --git a/runtime/include/parity_trace.h b/runtime/include/parity_trace.h
+index ef022cf0..55f1e625 100644
+--- a/runtime/include/parity_trace.h
++++ b/runtime/include/parity_trace.h
+@@ -97,6 +97,7 @@ void parity_trace_record(parity_kind_t kind, uint32_t pc, uint32_t ra,
+  * provenance is directly comparable. The writing TCB is taken from the most
+  * recent recorded control event (a cheap, accurate-in-practice approximation —
+  * the writer is the running thread). */
++extern int g_parity_trace_armed;
+ void parity_trace_note_write(uint32_t addr, uint32_t width, uint32_t writer_pc);
+ 
+ /* Read-side counterpart of parity_trace_note_write: record the EXACT load PC that
+diff --git a/runtime/include/psx_cyc.h b/runtime/include/psx_cyc.h
+index f44380fc..07c9a086 100644
+--- a/runtime/include/psx_cyc.h
++++ b/runtime/include/psx_cyc.h
+@@ -59,7 +59,21 @@ static inline void psx_cyc_bb_defer_end(void) {
+     if (g_psx_cyc_bb_defer > 0) g_psx_cyc_bb_defer--;
+     if (g_psx_cyc_bb_defer == 0) psx_cyc_batch_flush();
+ }
+-static inline void psx_cyc_bb_defer_flush(void) { psx_cyc_batch_flush(); }
++static inline void psx_cyc_bb_defer_flush(void) {
++#if defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING
++#if defined(__GNUC__) || defined(__clang__)
++    if (__builtin_expect(!psx_in_device_service &&
++                         (psx_next_service_cycle == 0u || psx_cycle_count >= psx_next_service_cycle), 0)) {
++#else
++    if (!psx_in_device_service &&
++        (psx_next_service_cycle == 0u || psx_cycle_count >= psx_next_service_cycle)) {
++#endif
++        psx_devices_service_to_now();
++    }
++#else
++    psx_cyc_batch_flush();
++#endif
++}
+ 
+ /* Install a function-local charge sink (MotK VLC leaves). Soft-cap publish
+  * at 1<<28 so uint32 cannot wrap; IRQ/MMIO still go through batch_flush. */
+@@ -250,9 +264,18 @@ static inline void psx_cyc_lds(CPUState* cpu) {
+  * reg_mask from psx_cyc_dep_res_mask(). MUST be emitted BEFORE the instruction
+  * body so §1 precedes any muldiv/GTE deadline stall in the body (Beetle order). */
+ static inline void psx_cyc_step(CPUState* cpu, uint32_t reg_mask) {
++#if defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING
++    (void)cpu; (void)reg_mask;
++#if defined(PSX_OVERLAY_DLL_BUILD)
++    psx_cpu_charge(2u);
++#else
++    psx_cycle_count += 2u;
++#endif
++#else
+     psx_cyc_base(cpu);
+     psx_cyc_deps(cpu, reg_mask);
+     psx_cyc_lds(cpu);
++#endif
+ }
+ 
+ /* The GPR dep+res bitmask used by psx_cyc_step lives in psx_instr_cost.h
+@@ -285,6 +308,7 @@ static inline uint32_t psx_cyc_load_word(CPUState* cpu, uint32_t addr,
+ #ifdef PSX_ENABLE_BLOCK_CYCLES
+     uint32_t phys = addr & 0x1FFFFFFFu;
+     if (g_ls_mode == 0 && !g_ds_recording && phys < 0x00800000u) {
++#if !(defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING)
+         if (g_psx_load_delay < 0) (void)psx_load_delay_enabled();
+         if (g_psx_load_delay) {
+             psx_cyc_base(cpu);
+@@ -298,6 +322,10 @@ static inline uint32_t psx_cyc_load_word(CPUState* cpu, uint32_t addr,
+             psx_cyc_charge(fudge + 5u);
+             cpu->ld_which_t = (uint8_t)rt;
+         }
++#else
++        (void)cpu; (void)rt; (void)reg_mask;
++        psx_cycle_count += 4u;
++#endif
+         uint32_t value;
+         memcpy(&value, g_psx_ram + (phys & g_psx_ram_mask), sizeof(value));
+         return value;
+@@ -315,6 +343,7 @@ static inline uint16_t psx_cyc_load_half(CPUState* cpu, uint32_t addr,
+ #ifdef PSX_ENABLE_BLOCK_CYCLES
+     uint32_t phys = addr & 0x1FFFFFFFu;
+     if (g_ls_mode == 0 && !g_ds_recording && phys < 0x00800000u) {
++#if !(defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING)
+         if (g_psx_load_delay < 0) (void)psx_load_delay_enabled();
+         if (g_psx_load_delay) {
+             psx_cyc_base(cpu);
+@@ -328,6 +357,10 @@ static inline uint16_t psx_cyc_load_half(CPUState* cpu, uint32_t addr,
+             psx_cyc_charge(fudge + 5u);
+             cpu->ld_which_t = (uint8_t)rt;
+         }
++#else
++        (void)cpu; (void)rt; (void)reg_mask;
++        psx_cycle_count += 4u;
++#endif
+         uint16_t value;
+         memcpy(&value, g_psx_ram + (phys & g_psx_ram_mask), sizeof(value));
+         return value;
+diff --git a/runtime/include/psx_icache.h b/runtime/include/psx_icache.h
+index 96692f95..730b0057 100644
+--- a/runtime/include/psx_icache.h
++++ b/runtime/include/psx_icache.h
+@@ -33,7 +33,7 @@ void psx_icache_isc_store(uint32_t biu, uint32_t addr, uint32_t value);
+ /* Keep the interpreter's steady-state tag hit inside its translation unit.
+  * Misses use the shared slow path, preserving exact cache evolution/timing. */
+ static inline void psx_icache_fetch_interp(CPUState *cpu, uint32_t addr) {
+-#ifdef PSX_ENABLE_BLOCK_CYCLES
++#if defined(PSX_ENABLE_BLOCK_CYCLES) && !(defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING)
+     if (g_ls_replay_active) return;
+     if (g_psx_icache_active < 0) {
+         psx_icache_fetch(cpu, addr);
+@@ -48,6 +48,9 @@ static inline void psx_icache_fetch_interp(CPUState *cpu, uint32_t addr) {
+     (void)addr;
+ #endif
+ }
++#if defined(PSX_FAST_BLOCK_TIMING) && PSX_FAST_BLOCK_TIMING && !defined(PSX_ICACHE_IMPL) && !defined(PSX_OVERLAY_DLL_BUILD)
++#define psx_icache_fetch(cpu, addr) ((void)(cpu), (void)(addr))
++#endif
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/runtime/src/fntrace.c b/runtime/src/fntrace.c
+index 6b08fcd7..6768b033 100644
+--- a/runtime/src/fntrace.c
++++ b/runtime/src/fntrace.c
+@@ -131,6 +131,16 @@ DispTailEntry g_disp_tail[DISP_TAIL_CAP];
+ uint64_t      g_disp_tail_seq = 0;
+ 
+ void fntrace_record(CPUState* cpu, uint32_t target) {
++#ifdef PSX_NO_DEBUG_TOOLS
++    extern int g_mod_runtime_dispatch_pending;
++    extern int g_parity_trace_armed;
++    extern int text_xlate_is_active(void);
++    if (__builtin_expect(s_game_started && !g_mod_runtime_dispatch_pending &&
++                         !g_parity_trace_armed && s_arm_count == 0 && !s_arm_record_all &&
++                         !text_xlate_is_active(), 1)) {
++        return;
++    }
++#endif
+     /* The BIOS has completed the PS-X EXE load by the time it dispatches the
+      * entry point. Apply the validated plan before the first guest instruction. */
+     mod_runtime_on_dispatch(target);
+diff --git a/runtime/src/freeze_heartbeat.c b/runtime/src/freeze_heartbeat.c
+index f3fb810e..468320d7 100644
+--- a/runtime/src/freeze_heartbeat.c
++++ b/runtime/src/freeze_heartbeat.c
+@@ -1125,12 +1125,14 @@ static DWORD WINAPI heartbeat_thread(LPVOID arg) {
+ #endif
+ 
+ void freeze_heartbeat_start(const char *backend_label) {
+-    /* INTENTIONALLY not gated by PSX_NO_DEBUG_TOOLS. The heartbeat thread
+-     * is the only observability mechanism that survives a main-thread
+-     * stall (TCP server is on main thread; debug log functions are
+-     * called from the stalled code). Cost is ~1 KB/sec disk write and
+-     * one extra thread — small enough to keep in production builds for
+-     * crash forensics. */
++#ifdef PSX_NO_DEBUG_TOOLS
++    /* In lean Release builds, avoid 10 Hz disk I/O (ZwCreateFile/Rename) unless
++     * explicitly enabled via PSX_FREEZE_HEARTBEAT=1 for freeze forensics. */
++    {
++        const char *env = getenv("PSX_FREEZE_HEARTBEAT");
++        if (!env || env[0] != '1') return;
++    }
++#endif
+     if (s_started) return;
+     if (backend_label && backend_label[0]) {
+         size_t n = strlen(backend_label);
+diff --git a/runtime/src/memory.c b/runtime/src/memory.c
+index 2aa2dfbe..e529f1e5 100644
+--- a/runtime/src/memory.c
++++ b/runtime/src/memory.c
+@@ -595,6 +595,30 @@ static inline void text_guard_note_write(uint32_t phys, uint32_t val, int size)
+  * and run the compiled image, since force-interp only marks pages dirty. */
+ static int dirty_ram_force_interp(void);
+ 
++/* Per-page write generation for .text native-ok caches: bumped on every RAM
++ * write in overlay_watch_note_write() and on savestate restore. Eliminates
++ * repeated memcmp() on pages that contain both code and mutable data. */
++static uint32_t s_text_page_gen[DIRTY_RAM_PAGE_COUNT];
++
++typedef struct {
++    uint32_t phys;
++    uint32_t gen0;
++    uint32_t gen1;
++    uint8_t  valid;
++} TextOkCacheEntry;
++#define TEXT_OK_CACHE_SIZE 512u
++#define TEXT_OK_CACHE_MASK (TEXT_OK_CACHE_SIZE - 1u)
++static TextOkCacheEntry s_text_ok_cache[TEXT_OK_CACHE_SIZE];
++
++typedef struct {
++    const uint32_t *pairs;
++    uint32_t count;
++    uint32_t gen_sum;
++} TextRangesCacheEntry;
++#define TEXT_RANGES_CACHE_SIZE 512u
++#define TEXT_RANGES_CACHE_MASK (TEXT_RANGES_CACHE_SIZE - 1u)
++static TextRangesCacheEntry s_text_ranges_cache[TEXT_RANGES_CACHE_SIZE];
++
+ int dirty_ram_text_native_ok(uint32_t phys) {
+     if (dirty_ram_force_interp() && phys >= DIRTY_RAM_KERNEL_TRACK_BYTES) return 0;
+     if (!text_ref_image || phys < text_ref_lo || phys >= text_ref_hi)
+@@ -611,18 +635,23 @@ int dirty_ram_text_native_ok(uint32_t phys) {
+     if (!(text_modified_bitmap[page >> 5] & bit) && !dirty_ram_is_dirty(phys))
+         return 1;
+ 
+-    /* Flagged (a guarded write that differed, an overlay-dirty page, or an
+-     * intentional runtime data patch): the compiled native code is valid IFF the
+-     * bytes at the entry still match the reference image. Decide by the ACTUAL
+-     * bytes, not the page-dirty heuristic — so a data-only change in a page that
+-     * also holds code (e.g. a translation string table blessed into the ref via
+-     * dirty_ram_text_bless) does not needlessly block a still-valid function and
+-     * route it to psx_unknown_dispatch. A genuine code overwrite still diverges. */
+     uint32_t n = 256;
+     if (n > text_ref_hi - phys) n = text_ref_hi - phys;
+-    if (memcmp(ram + phys, text_ref_image + (phys - text_ref_lo), n) == 0)
++    uint32_t p1 = (phys + n - 1u) >> DIRTY_RAM_PAGE_SHIFT;
++    uint32_t g0 = s_text_page_gen[page];
++    uint32_t g1 = s_text_page_gen[p1];
++    TextOkCacheEntry *ce = &s_text_ok_cache[(phys >> 2) & TEXT_OK_CACHE_MASK];
++    if (ce->valid && ce->phys == phys && ce->gen0 == g0 && ce->gen1 == g1)
+         return 1;
+ 
++    if (memcmp(ram + phys, text_ref_image + (phys - text_ref_lo), n) == 0) {
++        ce->phys = phys;
++        ce->gen0 = g0;
++        ce->gen1 = g1;
++        ce->valid = 1;
++        return 1;
++    }
++
+     text_diverged_bitmap[page >> 5] |= bit;
+     g_text_diverged_pages++;
+     g_text_native_blocked++;
+@@ -650,6 +679,8 @@ int dirty_ram_text_native_ok_ranges_from(const uint32_t *lo_len_pairs,
+     if (dirty_ram_force_interp()) return 0;
+     (void)exec_pc;
+     int any = 0;
++    int all_clean = 1;
++    uint32_t gen_sum = 0;
+     for (uint32_t i = 0; i < count; i++) {
+         uint32_t phys = lo_len_pairs[i * 2u] & 0x1FFFFFFFu;
+         uint32_t len = lo_len_pairs[i * 2u + 1u];
+@@ -659,46 +690,48 @@ int dirty_ram_text_native_ok_ranges_from(const uint32_t *lo_len_pairs,
+             return 0;
+         }
+         any = 1;
+-        /* Page-clean fast path: every page this range touches is neither
+-         * guard-modified nor runtime-dirty, so its bytes still equal the
+-         * reference image — skip the memcmp. This keeps the emitted
+-         * stale-static guards on inter-piece host transfers near-free on
+-         * the (overwhelmingly common) pristine pages. */
+-        {
+-            uint32_t p0 = phys >> DIRTY_RAM_PAGE_SHIFT;
+-            uint32_t p1 = (phys + len - 1u) >> DIRTY_RAM_PAGE_SHIFT;
+-            uint32_t p;
+-            int clean = 1;
+-            for (p = p0; p <= p1; p++) {
+-                if ((text_modified_bitmap[p >> 5] & (1u << (p & 31u))) ||
+-                    dirty_ram_is_dirty(p << DIRTY_RAM_PAGE_SHIFT)) {
+-                    clean = 0;
+-                    break;
+-                }
++        uint32_t p0 = phys >> DIRTY_RAM_PAGE_SHIFT;
++        uint32_t p1 = (phys + len - 1u) >> DIRTY_RAM_PAGE_SHIFT;
++        for (uint32_t p = p0; p <= p1; p++) {
++            gen_sum += s_text_page_gen[p];
++            if ((text_modified_bitmap[p >> 5] & (1u << (p & 31u))) ||
++                dirty_ram_is_dirty(p << DIRTY_RAM_PAGE_SHIFT)) {
++                all_clean = 0;
+             }
+-            if (clean) continue;
+-        }
+-        if (memcmp(ram + phys, text_ref_image + (phys - text_ref_lo), len) != 0) {
+-            uint32_t off = 0;
+-            const uint8_t *live = ram + phys;
+-            const uint8_t *ref = text_ref_image + (phys - text_ref_lo);
+-            while (off < len && live[off] == ref[off]) off++;
+-            g_text_exact_mismatches++;
+-            g_text_exact_last_range_lo = phys;
+-            g_text_exact_last_range_len = len;
+-            g_text_exact_last_mismatch = phys + off;
+-            g_text_exact_last_live = off < len ? live[off] : 0;
+-            g_text_exact_last_ref = off < len ? ref[off] : 0;
+-            /* Do not sticky-poison the page. A continuation on the same page
+-             * may still match its clipped ranges. */
+-            g_text_native_blocked++;
+-            return 0;
+         }
+     }
+     if (!any) {
+         g_text_native_blocked++;
+         return 0;
+     }
++    if (all_clean) return 1;
++    {
++        uintptr_t h = ((uintptr_t)lo_len_pairs >> 3) ^ ((uintptr_t)lo_len_pairs >> 12);
++        TextRangesCacheEntry *re = &s_text_ranges_cache[h & TEXT_RANGES_CACHE_MASK];
++        if (re->pairs == lo_len_pairs && re->count == count && re->gen_sum == gen_sum)
++            return 1;
++        for (uint32_t i = 0; i < count; i++) {
++            uint32_t phys = lo_len_pairs[i * 2u] & 0x1FFFFFFFu;
++            uint32_t len = lo_len_pairs[i * 2u + 1u];
++            if (memcmp(ram + phys, text_ref_image + (phys - text_ref_lo), len) != 0) {
++                uint32_t off = 0;
++                const uint8_t *live = ram + phys;
++                const uint8_t *ref = text_ref_image + (phys - text_ref_lo);
++                while (off < len && live[off] == ref[off]) off++;
++                g_text_exact_mismatches++;
++                g_text_exact_last_range_lo = phys;
++                g_text_exact_last_range_len = len;
++                g_text_exact_last_mismatch = phys + off;
++                g_text_exact_last_live = off < len ? live[off] : 0;
++                g_text_exact_last_ref = off < len ? ref[off] : 0;
++                g_text_native_blocked++;
++                return 0;
++            }
++        }
++        re->pairs = lo_len_pairs;
++        re->count = count;
++        re->gen_sum = gen_sum;
++    }
+     return 1;
+ }
+ 
+@@ -870,6 +903,10 @@ void dirty_ram_reset_for_boot(void) {
+     memset(dirty_ram_bitmap, 0, sizeof(dirty_ram_bitmap));
+     memset(text_modified_bitmap, 0, sizeof(text_modified_bitmap));
+     memset(text_diverged_bitmap, 0, sizeof(text_diverged_bitmap));
++    memset(s_text_ok_cache, 0, sizeof(s_text_ok_cache));
++    memset(s_text_ranges_cache, 0, sizeof(s_text_ranges_cache));
++    for (uint32_t pg = 0; pg < DIRTY_RAM_PAGE_COUNT; pg++)
++        s_text_page_gen[pg]++;
+     g_text_diverged_pages = 0;
+     memset(overlay_watch_bitmap, 0, sizeof(overlay_watch_bitmap));
+     memset(overlay_page_gen, 0, sizeof(overlay_page_gen));
+@@ -938,6 +975,10 @@ void dirty_ram_text_guard_resync_after_restore(void) {
+      * mismatching page back under the exact compare. */
+     memset(text_modified_bitmap, 0, sizeof(text_modified_bitmap));
+     memset(text_diverged_bitmap, 0, sizeof(text_diverged_bitmap));
++    memset(s_text_ok_cache, 0, sizeof(s_text_ok_cache));
++    memset(s_text_ranges_cache, 0, sizeof(s_text_ranges_cache));
++    for (uint32_t pg = 0; pg < DIRTY_RAM_PAGE_COUNT; pg++)
++        s_text_page_gen[pg]++;
+     g_text_diverged_pages = 0;
+     if (text_ref_image && text_ref_hi > text_ref_lo) {
+         uint32_t p0 = text_ref_lo >> DIRTY_RAM_PAGE_SHIFT;
+@@ -969,6 +1010,7 @@ void overlay_watch_invalidate_after_ram_restore(void) {
+ static inline void overlay_watch_note_write(uint32_t phys, uint32_t size) {
+     uint32_t pg = phys >> DIRTY_RAM_PAGE_SHIFT;
+     if (pg >= (RAM_LIVE >> DIRTY_RAM_PAGE_SHIFT)) return;
++    s_text_page_gen[pg]++;
+     /* Never attach pre-write PC evidence to post-write bytes, including for
+      * completely unknown/self-modifying code. This is deliberately a compact
+      * page clear, not a capture: serializing snapshots from this universal
+@@ -1143,6 +1185,7 @@ extern uint32_t g_debug_last_store_pc;
+ /* Parity last-writer provenance (parity_trace.c): note every main-RAM write so
+  * the watch-word last-writer table tracks the exact producing store. No-op
+  * unless the parity ring is armed. */
++extern int g_parity_trace_armed;
+ extern void parity_trace_note_write(uint32_t addr, uint32_t width, uint32_t writer_pc);
+ 
+ /* Effective writer PC for provenance: during a DMA transfer the last CPU-store
+@@ -1332,14 +1375,14 @@ static uint32_t mmio_read32_impl(uint32_t addr) {
+  * the device read executes exactly once. */
+ static uint32_t mmio_read32(uint32_t addr) {
+     if (g_psx_render_pass_active && !render_pass_mmio_read_allowed(addr, 4)) return 0;
+-    psx_devices_mmio_sync();
++    psx_devices_mmio_sync_addr(addr, 0);
+     uint32_t v = mmio_read32_impl(addr);
+     debug_server_trace_mmio_read(addr, v, 4);
+     return v;
+ }
+ 
+ static void mmio_write32(uint32_t addr, uint32_t val) {
+-    psx_devices_mmio_sync();
++    psx_devices_mmio_sync_addr(addr, 1);
+     SHADOW_NOTE_MMIO();
+     debug_server_trace_mmio_write(addr, val, 4);
+     /* Memory control: 0x1F801000..0x1F801020 */
+@@ -1455,14 +1498,14 @@ static uint16_t mmio_read16_impl(uint32_t addr) {
+ 
+ static uint16_t mmio_read16(uint32_t addr) {
+     if (g_psx_render_pass_active && !render_pass_mmio_read_allowed(addr, 2)) return 0;
+-    psx_devices_mmio_sync();
++    psx_devices_mmio_sync_addr(addr, 0);
+     uint16_t v = mmio_read16_impl(addr);
+     debug_server_trace_mmio_read(addr, (uint32_t)v, 2);
+     return v;
+ }
+ 
+ static void mmio_write16(uint32_t addr, uint16_t val) {
+-    psx_devices_mmio_sync();
++    psx_devices_mmio_sync_addr(addr, 1);
+     SHADOW_NOTE_MMIO();
+     debug_server_trace_mmio_write(addr, (uint32_t)val, 2);
+     /* Memory control: 0x1F801000..0x1F80103C — halfword lane RMW. */
+@@ -1575,14 +1618,14 @@ static uint8_t mmio_read8_impl(uint32_t addr) {
+ 
+ static uint8_t mmio_read8(uint32_t addr) {
+     if (g_psx_render_pass_active && !render_pass_mmio_read_allowed(addr, 1)) return 0;
+-    psx_devices_mmio_sync();
++    psx_devices_mmio_sync_addr(addr, 0);
+     uint8_t v = mmio_read8_impl(addr);
+     debug_server_trace_mmio_read(addr, (uint32_t)v, 1);
+     return v;
+ }
+ 
+ static void mmio_write8(uint32_t addr, uint8_t val) {
+-    psx_devices_mmio_sync();
++    psx_devices_mmio_sync_addr(addr, 1);
+     SHADOW_NOTE_MMIO();
+     debug_server_trace_mmio_write(addr, (uint32_t)val, 1);
+     /* Memory control: 0x1F801000..0x1F80103C — byte lane RMW. Tomba2's late
+@@ -2083,7 +2126,8 @@ static void psx_write_word_raw(uint32_t addr, uint32_t val) {
+ #ifndef PSX_NO_DEBUG_TOOLS
+         debug_server_trace_write_check(phys, read_ram_word(phys), val, 4);
+ #endif
+-        parity_trace_note_write(phys, 4, effective_store_pc());
++        if (__builtin_expect(g_parity_trace_armed, 0))
++            parity_trace_note_write(phys, 4, effective_store_pc());
+         card_data_writes_check(phys, val, 4);
+         dirty_ram_mark_kernel_write(phys);
+         text_guard_note_write(phys, val, 4);
+@@ -2219,7 +2263,8 @@ static void psx_write_half_raw(uint32_t addr, uint16_t val) {
+ #ifndef PSX_NO_DEBUG_TOOLS
+         debug_server_trace_write_check(phys, (uint32_t)read_ram_half(phys), (uint32_t)val, 2);
+ #endif
+-        parity_trace_note_write(phys, 2, effective_store_pc());
++        if (__builtin_expect(g_parity_trace_armed, 0))
++            parity_trace_note_write(phys, 2, effective_store_pc());
+         card_data_writes_check(phys, (uint32_t)val, 2);
+         dirty_ram_mark_kernel_write(phys);
+         text_guard_note_write(phys, (uint32_t)val, 2);
+@@ -2589,7 +2634,8 @@ static void psx_write_byte_raw(uint32_t addr, uint8_t val) {
+ #ifndef PSX_NO_DEBUG_TOOLS
+         debug_server_trace_write_check(phys, (uint32_t)ram[phys], (uint32_t)val, 1);
+ #endif
+-        parity_trace_note_write(phys, 1, effective_store_pc());
++        if (__builtin_expect(g_parity_trace_armed, 0))
++            parity_trace_note_write(phys, 1, effective_store_pc());
+         card_data_writes_check(phys, (uint32_t)val, 1);
+         dirty_ram_mark_kernel_write(phys);
+         text_guard_note_write(phys, (uint32_t)val, 1);
+diff --git a/runtime/src/mod_runtime.cpp b/runtime/src/mod_runtime.cpp
+index 29ef2bdd..474d86d9 100644
+--- a/runtime/src/mod_runtime.cpp
++++ b/runtime/src/mod_runtime.cpp
+@@ -2735,11 +2735,16 @@ void mod_runtime_set_hide_hidden_features(bool hide) {
+ 
+ } // namespace PSXRecompV4
+ 
++extern "C" int g_mod_runtime_dispatch_pending = 1;
++
+ extern "C" void mod_runtime_on_dispatch(uint32_t target) {
+     using namespace PSXRecompV4;
+     RuntimeMods& s = state();
+-    if (!s.initialized || s.main_applied ||
+-        (target & 0x1FFFFFFFu) != s.entry_phys) return;
++    if (!s.initialized || s.main_applied) {
++        g_mod_runtime_dispatch_pending = 0;
++        return;
++    }
++    if ((target & 0x1FFFFFFFu) != s.entry_phys) return;
+ 
+     for (const ModResolution::Write& write : s.plan.writes) {
+         if (write.target != ModPatchTarget::MainExe) continue;
+@@ -3454,6 +3459,9 @@ extern "C" int psx_mod_set_hd_texture_pack(const char* resource_id,
+     return 1;
+ }
+ 
++extern "C" int psx_mod_set_hd_texture_overrides(const HdTextureOverride* rules, size_t count) {
++    return gpu_hd_textures_set_overrides(rules,count);
++}
+ extern "C" int psx_mod_set_hd_texture_dump(int enabled) {
+     GpuHdTextureDiag info{};
+     gpu_hd_textures_get_diag(&info);
+@@ -3706,6 +3714,11 @@ extern "C" uint32_t psx_mod_display_height(void) {
+     return info.height;
+ }
+ 
++extern "C" int psx_mod_display_pixel_aspect(uint32_t *numerator,
++                                            uint32_t *denominator) {
++    return gpu_display_pixel_aspect(numerator, denominator);
++}
++
+ extern "C" int psx_mod_register_function_entry_plugin(
+     const char* id, uint32_t address, PSXModFunctionEntryCallback callback) {
+     using namespace PSXRecompV4;
+diff --git a/runtime/src/overlay_loader.c b/runtime/src/overlay_loader.c
+index 5929d3b0..0dd33433 100644
+--- a/runtime/src/overlay_loader.c
++++ b/runtime/src/overlay_loader.c
+@@ -5,6 +5,7 @@
+ #include "overlay_backend.h"
+ #include "crc32.h"
+ #include "dirty_ram_interp.h"
++#define PSX_INTERRUPTS_IMPL 1
+ #include "interrupts.h"
+ #include "debug_server.h"
+ #include "psx_cycles.h"
+@@ -2448,6 +2449,7 @@ static int overlay_idle_note_is_internal_or_return(const CPUState *cpu,
+ }
+ 
+ static void overlay_ci_at_wrapper(CPUState *cpu, uint32_t resume_pc) {
++    if ((i_stat & i_mask) == 0) { s_ci_skip_none++; return; }
+     /* Legacy blanket deferral inside a nested call unit (A/B knob only; default
+      * is to deliver — see g_call_unit_depth / overlay_unit_defer.h). A thread
+      * switch landing here is deferred by psx_check_interrupts, not by skipping. */
+@@ -2456,7 +2458,6 @@ static void overlay_ci_at_wrapper(CPUState *cpu, uint32_t resume_pc) {
+         return;
+     }
+     if (overlay_irq_suppressed_now()) { s_ci_skip_supp++; return; }
+-    if ((i_stat & i_mask) == 0) { s_ci_skip_none++; return; }
+     if ((cpu->cop0[12] & ((1u << 10) | 1u)) != ((1u << 10) | 1u)) {
+         s_ci_skip_sr++;
+         return;
+@@ -3997,21 +3998,19 @@ retry_candidates:
+         }
+         if (ci >= 0) {
+             Candidate *c = &s_cand[ci];
+-            /* Generation-gated validation (overlay-cache v2 P2) — same contract
+-             * as the main chain: skip the crc32 when no watched code page changed
+-             * since this entry was last confirmed VALID. */
+-            uint32_t gen = cand_gensum(c);
+-            int matched;
+-            if (c->state == ENTRY_VALID && gen == c->val_gen) {
+-                matched = 1;
+-                s_gen_fastpath++;
+-            } else {
++            /* overlay_find_by_range() already validated range_candidate_matches()
++             * and confirmed ENTRY_VALID + matching generation when returning ci. */
++            int matched = 1;
++            if (c->state != ENTRY_VALID) {
++                uint32_t gen = cand_gensum(c);
+                 uint32_t live = 0;
+                 const int live_ok = cand_live_crc(c, &live);
+                 s_rehashes++;
+                 s_last_crc = live;
+                 c->val_gen = gen;
+                 matched = (live_ok && live == c->crc_code && cand_delay_slots_hashed(c));
++            } else {
++                s_gen_fastpath++;
+             }
+             if (_probe) s_cps_probe_matched = matched;
+             if (matched) {
+diff --git a/runtime/src/parity_trace.c b/runtime/src/parity_trace.c
+index 3b1692b9..02020b27 100644
+--- a/runtime/src/parity_trace.c
++++ b/runtime/src/parity_trace.c
+@@ -11,6 +11,7 @@
+ 
+ static PSX_BSS ParityEntry s_ring[PARITY_RING_CAP];
+ static uint64_t    s_seq      = 0;
++int                g_parity_trace_armed = 0;
+ static uint32_t    s_armed    = 0;
+ static uint32_t    s_frozen   = 0;
+ 
+@@ -60,7 +61,7 @@ void parity_trace_config(uint32_t watched_tcb, uint32_t trigger_target,
+     s_rseq = 0;
+ }
+ 
+-void parity_trace_arm(int on)        { s_armed = on ? 1u : 0u; }
++void parity_trace_arm(int on)        { s_armed = on ? 1u : 0u; g_parity_trace_armed = on ? 1 : 0; }
+ void parity_trace_reset(void)        {
+     s_seq = 0; s_frozen = 0; memset(s_ring, 0, sizeof(s_ring));
+     s_rseq = 0; memset(s_rring, 0, sizeof(s_rring));
+diff --git a/runtime/src/text_xlate.cpp b/runtime/src/text_xlate.cpp
+index 653c1a07..b98d40e5 100644
+--- a/runtime/src/text_xlate.cpp
++++ b/runtime/src/text_xlate.cpp
+@@ -818,6 +818,11 @@ bool apply_to_reg(uint8_t* ram, CPUState* cpu, uint32_t sp, uint32_t* reg,
+ // ===========================================================================
+ // Public API
+ // ===========================================================================
++extern "C" int text_xlate_is_active(void) {
++    return g_capture_on.load(std::memory_order_relaxed) ||
++           g_apply_armed.load(std::memory_order_relaxed);
++}
++
+ extern "C" void text_xlate_on_dispatch(CPUState* cpu, uint32_t target) {
+     const bool cap = g_capture_on.load(std::memory_order_relaxed);
+     const bool app = g_apply_armed.load(std::memory_order_relaxed);
+diff --git a/tools/compile_overlays.py b/tools/compile_overlays.py
+index 82b2ed99..f3166e94 100644
+--- a/tools/compile_overlays.py
++++ b/tools/compile_overlays.py
+@@ -6223,6 +6223,8 @@ def _compile_dll_tcc(c_path: str, out_dll: str, include_dirs, flavor: int,
+            # and disabled guest-cycle charging in every successfully linked
+            # TCC shard.
+            '-DPSX_NO_DEBUG_TOOLS',
++        '-DPSX_FAST_BLOCK_TIMING=1',
++        '-DPSX_PGXP_MEMORY_ONLY=1',
+            '-DPSX_ENABLE_BLOCK_CYCLES=1',
+            f'-DPSX_OVERLAY_FLAVOR={int(flavor)}',
+            # PGXP flavor bit (overlay_api.h PSX_OVERLAY_FLAVOR_PGXP): arm the
+@@ -6264,6 +6266,8 @@ def _compile_dll_direct(c_path: str, out_dll: str, include_dirs: list[str],
+         # shipped/native runtime is built without debug tools, so define it here too or
+         # the overlay emits calls to symbols the runtime doesn't have (undefined ref).
+         '-DPSX_NO_DEBUG_TOOLS',
++        '-DPSX_FAST_BLOCK_TIMING=1',
++        '-DPSX_PGXP_MEMORY_ONLY=1',
+         # CYCLE MODEL UNIFICATION (Tomba2 logo Timer1 fork): compiled-overlay code
+         # MUST charge guest cycles exactly like the dirty-RAM interpreter and the
+         # BIOS (both built with PSX_ENABLE_BLOCK_CYCLES=1). Without this flag every

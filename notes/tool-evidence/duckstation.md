@@ -22,3 +22,17 @@
 - Dictamen: útil. settings.ini restaurado (SHA256 6B25CDFE… verificado); archivos temporales eliminados.
 - Medición: tiempo no medido.
 - Siguiente paso: reutilizar cheat y duck_nav.py en comparaciones futuras.
+
+## 20261211-duckstation-003 antibias campaign takes (Heat vs Comet)
+- Purpose: antibias A/V parity DuckStation vs port (plans/pending/antibias-duckstation-vs-port-recording-plan.md).
+- Tool: duckstation-mcp 1.1.0 over HTTP JSON-RPC 127.0.0.1:2347/mcp (single session; heartbeat shares it under lock); cheat needs gamesettings/SLPM-86219.ini [Cheats] before boot_game.
+- Findings: menuprincipal.sav (DUCC) rejected by this build -> cold boot. Campaign rival is rand() (0x8005E6A4); takes abort at root15+3s unless ==2 (Comet). The 1P cheat also cancels CPU rival misses -> Heat loses in DuckStation, wins in port (post-song not comparable).
+- Evidence: _work/recordings/duck-A18 (accepted, 3620 hb, 0 dropped) vs port-B4 (accepted); _work/antibias/report.md: song offset 17.24 s, local drift ~800-900 ppm with 60-80 ms jumps (not attributed), LUFS port +0.37 LU, 11-20 kHz -1 dB port.
+- Outcome: useful. Time ~3 h including 17 failed/aborted takes. Next: owner conformity; 2P both-autoplay needs a DuckStation 2P cheat (not built).
+
+## 20261213-duckstation-004 - 2026-12-13 - MCP server startup: Unofficial Build Warning
+- Purpose: start the DuckStation MCP server myself (owner asked); record the startup gotcha.
+- Tool: duckstation-mcp 1.1.0 build at D:/Dev/Tools/ps1-community/duckstation-mcp-20261201; settings.ini EnableMCPServer=true, MCPServerPort=2347 (the MCP server is built into duckstation-qt-x64-ReleaseLTCG.exe; no separate binary).
+- Finding (owner instruction 2026-12-13): every launch of this unofficial build shows the modal "Unofficial Build Warning" ("Do you want to exit and open this page now?"). Its buttons stay disabled until the 10 s counter passes. When it appears again: wait out the 10 seconds, then click **No** (and tick "No mostrar de nuevo" if possible). Never send Return/Enter and never click Si/OK: that closes DuckStation. While the dialog is open, port 2347 does not listen.
+- Result: after dismissing the dialog, MCP listens on 127.0.0.1:2347 (Test-NetConnection True); client tools/test/duckstation_mcp.py; boot_game of SLPM-86219 and read_memory 0x8005D3D0 (16 bytes) verified.
+- Next: keep this dialog handling for every future DuckStation launch.

@@ -372,6 +372,14 @@ SM_CXSCREEN, SM_CYSCREEN = 0, 1
 DPI_PER_MONITOR_AWARE_V2 = -4
 
 
+def set_game_exe(name: str) -> None:
+    """Select the captured executable by bare file name (default BAG2JP.exe)."""
+    global GAME_EXE
+    if not re.fullmatch(r"[\w.() -]+\.exe", name, re.I):
+        raise ValueError(f"--game-exe must be a bare .exe file name: {name!r}")
+    GAME_EXE = name
+
+
 def game_pid(game_dir: Path) -> int | None:
     """PID of the BAG2JP.exe running from game_dir (not another install), or None."""
     _, kernel32 = _win32()
@@ -1043,6 +1051,9 @@ def main(argv=None) -> int:
     rec.add_argument("--capture-backend", choices=("auto", "wgc", "gdigrab"), default="auto")
     rec.add_argument("--audio-backend", choices=("dump", "process"), default="dump",
                      help="opt-in process-only WASAPI; never falls back to desktop audio")
+    rec.add_argument("--game-exe", default=GAME_EXE,
+                     help="executable file name inside --game-dir (e.g. a reference emulator); "
+                          "the heartbeat file must still be written into --game-dir")
     fin = sub.add_parser("finalize")
     fin.add_argument("--tag", required=True)
     fr = sub.add_parser("frames")
@@ -1059,6 +1070,7 @@ def main(argv=None) -> int:
                                     fps=getattr(args, "fps", None), max_seconds=getattr(args, "max_seconds", None),
                                     game_dir=getattr(args, "game_dir", None))
         if args.command == "record":
+            set_game_exe(args.game_exe)
             return record(args.tag, settings.fps, settings.max_seconds, settings.game_dir,
                           capture_backend=args.capture_backend, audio_backend=args.audio_backend, settings=settings)
         if args.command == "finalize":

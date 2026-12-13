@@ -696,5 +696,21 @@ class FinalizeTest(unittest.TestCase):
         self.assertTrue(any("overlapping windows" in lim for lim in manifest["limits"]))
 
 
+class GameExeTest(unittest.TestCase):
+    def tearDown(self):
+        rec.set_game_exe("BAG2JP.exe")
+
+    def test_default_and_override(self):
+        self.assertEqual(rec.GAME_EXE, "BAG2JP.exe")
+        rec.set_game_exe("duckstation-qt-x64-ReleaseLTCG.exe")
+        self.assertEqual(rec.GAME_EXE, "duckstation-qt-x64-ReleaseLTCG.exe")
+
+    def test_rejects_paths(self):
+        for bad in ("..\\x.exe", "C:/x.exe", "x.bat", ""):
+            with self.assertRaises(ValueError):
+                rec.set_game_exe(bad)
+        self.assertEqual(rec.GAME_EXE, "BAG2JP.exe")
+
+
 if __name__ == "__main__":
     unittest.main()

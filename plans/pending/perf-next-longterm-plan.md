@@ -1,13 +1,16 @@
 ---
 id: perf-next-longterm-plan
-title: "Plan maestro de optimización a largo plazo — BAG2JP-perf-next"
-status: active
+title: "Plan maestro de optimización a largo plazo — BAG2JP-perf-next (SUCEDIDO por perf-duckstation-parity-plan.md)"
+status: superseded
+superseded_by: "plans/pending/perf-duckstation-parity-plan.md"
 created: "2026-12-02"
 updated: "2026-12-02"
 owner_approved_isolation: true
 baseline_exe_sha256: "B85178B9AA74CB7DDB83B225B38B4716003343267B2937472A2F6CCCED97EF18"
 framework_pin: "psxrecomp=1a3fc0db (2026-10-26)"
 ---
+
+> **AVISO:** Este plan v1 fue **sucedido** por `plans/pending/perf-duckstation-parity-plan.md` tras analizar los logs/perfiles de Fase 0–3B y detectar 7 causas raíz concretas de CPU frente a DuckStation (`idle_skip disabled`, bug de resolución 1× en 3B, 49 % del hilo de render en rectángulos software, 24 % de busy-spin y el salto a Downcount + Fastmem + PGXP inline). Conserva aquí el registro histórico de Fase 0–3B.
 
 # Plan maestro de optimización a largo plazo (`BAG2JP-perf-next`)
 
