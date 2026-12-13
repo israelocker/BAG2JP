@@ -174,6 +174,30 @@ def source_summary(repo, build):
             different.append(source.relative_to(repo).as_posix())
     return {"matching": same, "different": different, "unmapped": unmapped}
 
+def toml_scalar(path, key):
+    """First uncommented `key = value` scalar in a TOML file, or None."""
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        bare = line.split("#", 1)[0].strip()
+        if bare.startswith(key) and "=" in bare:
+            return bare.split("=", 1)[1].strip().strip('"')
+    return None
+
+
+def check_renderer_consistency(install):
+    """The launcher HUD writes the renderer to settings.toml, which overrides the
+    bundled game.toml: keep both files equal so the install never reports two
+    different renderers (see the renderer fix on 2026-12-13)."""
+    title = toml_scalar(install / "game.toml", "renderer")
+    user = toml_scalar(install / "settings.toml", "renderer")
+    if title and user and title != user:
+        raise RuntimeError(
+            "Renderer mismatch in %s: game.toml says %r but settings.toml says %r "
+            "(settings.toml wins; keep both equal)" % (install, title, user))
+    return {"game_toml": title, "settings_toml": user}
+
+
 def preflight(log, settings):
     repo, build = settings.repo, settings.build
     required = [repo / "NOTES.md", repo / "AGENTS.md", build / "CMakeLists.txt",
@@ -205,6 +229,7 @@ def preflight(log, settings):
               "sources": source_summary(repo, build), "resource_drift": resource_drift,
               "report_python_present": settings.report_python is not None and settings.report_python.is_file(),
               "fixed_build_contract": build_script_contract(settings),
+              "renderer": check_renderer_consistency(settings.experimental),
               "built_exe_present": built_exe.is_file(),
               "deployed_exe_matches": built_exe.is_file()
               and digest(built_exe) == digest(settings.experimental / "BAG2JP.exe")}

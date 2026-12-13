@@ -47,7 +47,7 @@ memcard_dir = "saves"
 overlay_cache = true
 
 [video]
-renderer = "opengl"
+renderer = "vulkan"
 aspect_ratio = "4:3"          # widescreen is mod-owned (bag2jp.enhancement.widescreen)
 # --- Sharpness: 9x internal (2160 lines). On a 4K panel it is native 4K; on a
 # 1080p window it is area-resolved = 2x2 ordered-grid supersampling.

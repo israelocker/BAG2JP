@@ -1,0 +1,668 @@
+diff --git a/runtime/src/gpu_hd_textures.cpp b/runtime/src/gpu_hd_textures.cpp
+index 5430dfb3..41f39ae5 100644
+--- a/runtime/src/gpu_hd_textures.cpp
++++ b/runtime/src/gpu_hd_textures.cpp
+@@ -17,19 +17,48 @@
+ #include <new>
+ #include <string>
+ #include <vector>
++#if defined(_WIN32)
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#else
++#include <unistd.h>
++#endif
+ 
+ namespace {
+ constexpr size_t kVramWords = 1024u * 512u;
+-constexpr size_t kCompositionBudget = 64u * 1024u * 1024u;
++constexpr size_t kCompositionBudget = 256u * 1024u * 1024u;
+ /* A tiled scene can use dozens of small compositions per frame. The byte
+  * budget bounds memory; a sixteen-entry limit thrashed below that budget. */
+-constexpr size_t kCompositionCount = 256;
++constexpr size_t kCompositionCount = 512;
+ constexpr uint32_t kCompositionDimension = 8192;
+ constexpr size_t kMaxParts = 64;
+-/* Elective full preload of an installed pack: at most this much decoded RGBA
+- * pinned across both formats, decoded by at most this many threads. Anything
+- * beyond decodes on demand under the normal budget. */
+-constexpr size_t kPreloadMaxBytes = size_t{512} * 1024u * 1024u;
++/* Elective full preload of an installed pack: scale cap with host physical RAM
++ * so systems with >= 12 GiB preload full packs without on-demand decode stalls,
++ * while 8 GiB / <= 6 GiB machines stay conservative. Overridable via
++ * PSX_HD_PRELOAD_MIB. */
++size_t hd_preload_max_bytes() {
++    if (const char* env = std::getenv("PSX_HD_PRELOAD_MIB")) {
++        long mib = std::strtol(env, nullptr, 10);
++        if (mib > 0 && mib <= 8192) return static_cast<size_t>(mib) * 1024u * 1024u;
++    }
++    uint64_t total_ram = 0;
++#if defined(_WIN32)
++    MEMORYSTATUSEX ms{};
++    ms.dwLength = sizeof(ms);
++    if (GlobalMemoryStatusEx(&ms)) total_ram = ms.ullTotalPhys;
++#else
++    long pages = sysconf(_SC_PHYS_PAGES);
++    long psize = sysconf(_SC_PAGE_SIZE);
++    if (pages > 0 && psize > 0) total_ram = static_cast<uint64_t>(pages) * static_cast<uint64_t>(psize);
++#endif
++    if (total_ram >= uint64_t{12} * 1024u * 1024u * 1024u)
++        return size_t{1024} * 1024u * 1024u;
++    if (total_ram >= uint64_t{8} * 1024u * 1024u * 1024u)
++        return size_t{512} * 1024u * 1024u;
++    return size_t{256} * 1024u * 1024u;
++}
+ constexpr unsigned kPreloadThreads = 4;
+ struct Composition {
+     std::vector<uint64_t> signature;
+@@ -55,6 +84,8 @@ struct Session {
+      * restage can re-verify them against the restored VRAM (bounded). */
+     std::vector<std::array<uint16_t, 4>> learned;
+     GpuHdTextureDiag diag{};
++    std::array<HdTextureOverride,HD_TEXTURE_OVERRIDE_MAX> overrides{};
++    size_t override_count = 0;
+     ~Session() { hd_texture_pack_destroy(beetle); duck_texture_pack_destroy(duck); }
+ };
+ struct Lease {
+@@ -229,10 +260,48 @@ std::shared_ptr<Composition> compose(const HdTextureDrawQuery& query,
+     result->signature = std::move(signature); result->width = width; result->height = height;
+     result->ready_mask = ready_mask;
+     result->rgba.resize(bytes);
+-    for (uint32_t y = 0; y < height; ++y) for (uint32_t x = 0; x < width; ++x)
+-        native_pixel(query, palette, query.u_first + (static_cast<uint64_t>(x) * 2 + 1) * native_width / (width * 2u),
+-            query.v_first + (static_cast<uint64_t>(y) * 2 + 1) * native_height / (height * 2u),
+-            result->rgba.data() + (static_cast<size_t>(y) * width + x) * 4);
++    /* Fast native fill: pre-convert palette once and use fixed-point UV stepping. */
++    uint32_t pal_rgba[256];
++    const size_t pal_n = query.depth == HD_TEXTURE_DEPTH_4BPP ? 16u : (query.depth == HD_TEXTURE_DEPTH_8BPP ? 256u : 0u);
++    for (size_t pi = 0; pi < pal_n; ++pi) {
++        const uint16_t w = palette[pi];
++        const uint32_t r = ((w & 31u) * 255u + 15u) / 31u;
++        const uint32_t g = (((w >> 5) & 31u) * 255u + 15u) / 31u;
++        const uint32_t b = (((w >> 10) & 31u) * 255u + 15u) / 31u;
++        const uint32_t a = !w ? 0u : ((w & 0x8000u) ? 128u : 255u);
++        pal_rgba[pi] = r | (g << 8) | (b << 16) | (a << 24);
++    }
++    uint32_t* dst32 = reinterpret_cast<uint32_t*>(result->rgba.data());
++    std::vector<int> ux_lut(width);
++    for (uint32_t x = 0; x < width; ++x)
++        ux_lut[x] = static_cast<int>(query.u_first + (static_cast<uint64_t>(x) * 2u + 1u) * native_width / (width * 2u));
++    for (uint32_t y = 0; y < height; ++y) {
++        const int v_nat = static_cast<int>(query.v_first + (static_cast<uint64_t>(y) * 2u + 1u) * native_height / (height * 2u));
++        const uint16_t* vram_row = query.vram + (query.page_y + v_nat) * 1024u + query.page_x;
++        uint32_t* row32 = dst32 + static_cast<size_t>(y) * width;
++        if (query.depth == HD_TEXTURE_DEPTH_4BPP) {
++            for (uint32_t x = 0; x < width; ++x) {
++                const int u_nat = ux_lut[x];
++                const uint16_t w = vram_row[u_nat >> 2];
++                row32[x] = pal_rgba[(w >> ((u_nat & 3) * 4)) & 15u];
++            }
++        } else if (query.depth == HD_TEXTURE_DEPTH_8BPP) {
++            for (uint32_t x = 0; x < width; ++x) {
++                const int u_nat = ux_lut[x];
++                const uint16_t w = vram_row[u_nat >> 1];
++                row32[x] = pal_rgba[(w >> ((u_nat & 1) * 8)) & 255u];
++            }
++        } else {
++            for (uint32_t x = 0; x < width; ++x) {
++                const uint16_t w = vram_row[ux_lut[x]];
++                const uint32_t r = ((w & 31u) * 255u + 15u) / 31u;
++                const uint32_t g = (((w >> 5) & 31u) * 255u + 15u) / 31u;
++                const uint32_t b = (((w >> 10) & 31u) * 255u + 15u) / 31u;
++                const uint32_t a = !w ? 0u : ((w & 0x8000u) ? 128u : 255u);
++                row32[x] = r | (g << 8) | (b << 16) | (a << 24);
++            }
++        }
++    }
+     for (size_t i = 0; i < count; ++i) {
+         const auto& image = decoded.pixels[i]; const auto& match = matches[i];
+         if (!image.rgba) continue;
+@@ -240,15 +309,44 @@ std::shared_ptr<Composition> compose(const HdTextureDrawQuery& query,
+         const int y0 = std::clamp(static_cast<int>(std::floor((match.clip_v - query.v_first) * static_cast<double>(height) / native_height)), 0, static_cast<int>(height));
+         const int x1 = std::clamp(static_cast<int>(std::ceil((match.clip_u + match.clip_width - query.u_first) * static_cast<double>(width) / native_width)), 0, static_cast<int>(width));
+         const int y1 = std::clamp(static_cast<int>(std::ceil((match.clip_v + match.clip_height - query.v_first) * static_cast<double>(height) / native_height)), 0, static_cast<int>(height));
+-        for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) {
+-            const double u = query.u_first + (x + 0.5) * native_width / width;
+-            const double v = query.v_first + (y + 0.5) * native_height / height;
+-            if (u < match.clip_u || u >= match.clip_u + match.clip_width ||
+-                v < match.clip_v || v >= match.clip_v + match.clip_height) continue;
+-            replacement_pixel(image, match.key.semitransparent != 0, linear,
+-                (u - match.origin_u) * image.width / match.source_width,
+-                (v - match.origin_v) * image.height / match.source_height,
+-                result->rgba.data() + (static_cast<size_t>(y) * width + x) * 4);
++        const bool semi_flag = match.key.semitransparent != 0;
++        const double inv_w = static_cast<double>(native_width) / width;
++        const double inv_h = static_cast<double>(native_height) / height;
++        const double sx_mul = static_cast<double>(image.width) / match.source_width;
++        const double sy_mul = static_cast<double>(image.height) / match.source_height;
++        /* Fast nearest integer path when linear filtering is off OR when texture is 1:1 with output scale. */
++        const bool fast_nearest = !linear || (std::abs(inv_w * sx_mul - 1.0) < 1e-3 && std::abs(inv_h * sy_mul - 1.0) < 1e-3);
++        if (fast_nearest) {
++            for (int y = y0; y < y1; ++y) {
++                const double v = query.v_first + (y + 0.5) * inv_h;
++                if (v < match.clip_v || v >= match.clip_v + match.clip_height) continue;
++                const int py = std::clamp(static_cast<int>((v - match.origin_v) * sy_mul), 0, static_cast<int>(image.height) - 1);
++                const uint8_t* src_row = image.rgba + static_cast<size_t>(py) * image.stride;
++                uint8_t* dst_row = result->rgba.data() + static_cast<size_t>(y) * width * 4u;
++                for (int x = x0; x < x1; ++x) {
++                    const double u = query.u_first + (x + 0.5) * inv_w;
++                    if (u < match.clip_u || u >= match.clip_u + match.clip_width) continue;
++                    const int px = std::clamp(static_cast<int>((u - match.origin_u) * sx_mul), 0, static_cast<int>(image.width) - 1);
++                    const uint8_t* sp = src_row + px * 4;
++                    const uint8_t alpha = replacement_class(sp, semi_flag);
++                    uint8_t* dp = dst_row + x * 4;
++                    dp[3] = alpha;
++                    if (alpha) { dp[0] = sp[0]; dp[1] = sp[1]; dp[2] = sp[2]; }
++                    else { dp[0] = dp[1] = dp[2] = 0; }
++                }
++            }
++        } else {
++            for (int y = y0; y < y1; ++y) {
++                const double v = query.v_first + (y + 0.5) * inv_h;
++                if (v < match.clip_v || v >= match.clip_v + match.clip_height) continue;
++                const double sy = (v - match.origin_v) * sy_mul;
++                uint8_t* dst_row = result->rgba.data() + static_cast<size_t>(y) * width * 4u;
++                for (int x = x0; x < x1; ++x) {
++                    const double u = query.u_first + (x + 0.5) * inv_w;
++                    if (u < match.clip_u || u >= match.clip_u + match.clip_width) continue;
++                    replacement_pixel(image, semi_flag, true, (u - match.origin_u) * sx_mul, sy, dst_row + x * 4);
++                }
++            }
+         }
+     }
+     result->cache_key = (UINT64_C(1) << 63) | ++composition_serial;
+@@ -297,14 +395,15 @@ extern "C" int gpu_hd_textures_configure(const char* root, int replacements,
+         if (!duck_texture_pack_create(root, &next->duck, error, capacity)) return 0;
+         if (next->replacements) {
+             /* Replacements decoded and resident before the game draws, within
+-             * kPreloadMaxBytes; the rest stays on the budgeted async path. */
++             * preload_cap; the rest stays on the budgeted async path. */
++            const size_t preload_cap = hd_preload_max_bytes();
+             const auto t0 = std::chrono::steady_clock::now();
+             HdTexturePreloadResult dr{}, br{};
+-            const int dstatus = duck_texture_pack_preload(next->duck, kPreloadMaxBytes,
++            const int dstatus = duck_texture_pack_preload(next->duck, preload_cap,
+                                                           kPreloadThreads, &dr);
+             int bstatus = 1;
+             if (next->beetle) {
+-                const size_t left = dr.bytes < kPreloadMaxBytes ? kPreloadMaxBytes - dr.bytes : 0;
++                const size_t left = dr.bytes < preload_cap ? preload_cap - dr.bytes : 0;
+                 bstatus = hd_texture_pack_preload(next->beetle, left, kPreloadThreads, &br);
+             }
+             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+@@ -318,7 +417,7 @@ extern "C" int gpu_hd_textures_configure(const char* root, int replacements,
+                              static_cast<long long>(ms),
+                              (dstatus < 0 || bstatus < 0) ? " (preload error)" :
+                              (dstatus == 1 && bstatus == 1) ? " (complete)" : " (partial)",
+-                             dr.over_budget + br.over_budget, static_cast<unsigned>(kPreloadMaxBytes / (1024u * 1024u)),
++                             dr.over_budget + br.over_budget, static_cast<unsigned>(preload_cap / (1024u * 1024u)),
+                              dr.failed + br.failed, dr.worker_errors + br.worker_errors);
+         }
+         /* Quiesce renderer users (GL render thread: dump_draw appends to the
+@@ -400,6 +499,35 @@ extern "C" void gpu_hd_textures_set_dump_enabled(int enabled) {
+     session->dump_failed = false;
+ }
+ extern "C" int gpu_hd_textures_replacements_enabled(void) { return session && session->replacements; }
++extern "C" int gpu_hd_textures_set_overrides(const HdTextureOverride* rules, size_t count) {
++    if (count > HD_TEXTURE_OVERRIDE_MAX || (count && !rules)) return 0;
++    for (size_t i = 0; i < count; ++i) {
++        const auto& r = rules[i];
++        if (r.depth > 1 || r.page_x >= 1024 || r.page_x % 64 || r.page_y > 256 || r.page_y % 256 ||
++            r.clut_x >= 1024 || r.clut_y >= 512 || r.palette_min > r.palette_max ||
++            unsigned(r.clut_x) + r.palette_max >= 1024) return 0;
++        for (size_t j = 0; j < i; ++j) {
++            const auto& a = rules[j];
++            if (a.page_x == r.page_x && a.page_y == r.page_y && a.depth == r.depth &&
++                a.clut_x == r.clut_x && a.clut_y == r.clut_y) return 0;
++        }
++    }
++    if (!session || !session->duck || !session->replacements) return count == 0;
++    bool same = count == session->override_count;
++    for (size_t i = 0; same && i < count; ++i) {
++        const auto& a = session->overrides[i]; const auto& b = rules[i];
++        same = a.source_hash == b.source_hash && a.palette_hash == b.palette_hash &&
++            a.page_x == b.page_x && a.page_y == b.page_y && a.clut_x == b.clut_x &&
++            a.clut_y == b.clut_y && a.depth == b.depth &&
++            a.palette_min == b.palette_min && a.palette_max == b.palette_max;
++    }
++    if (same) return 1;
++    /* This follows the existing dump-control hand-off: the render thread only
++     * reads the immutable published rules, never writes them. */
++    gl_renderer_render_thread_sync("hd_identity_override");
++    std::copy_n(rules,count,session->overrides.begin()); session->override_count = count;
++    return 1;
++}
+ extern "C" int gpu_hd_textures_dump_enabled(void) { return session && session->dump; }
+ extern "C" int gpu_hd_textures_active(void) { return session && (session->replacements || session->dump); }
+ extern "C" void gpu_hd_textures_get_diag(GpuHdTextureDiag* out) {
+@@ -447,6 +575,7 @@ extern "C" void gpu_hd_textures_reset_tracking(void) {
+     gl_renderer_clear_hd_texture_cache();
+     session->compositions.clear(); session->composition_bytes = 0;
+     session->copy_pending = false;
++    session->override_count = 0;
+     hd_texture_pack_reset_tracking(session->beetle);
+     duck_texture_pack_reset_tracking(session->duck);
+ }
+@@ -597,7 +726,8 @@ static int acquire_draw(uint16_t tp, uint16_t cx, uint16_t cy,
+     } else {
+         try {
+             std::array<DuckTextureMatch,kMaxParts> matches{}; size_t count = 0;
+-            if (duck_texture_pack_match_parts(session->duck, &query, semi, matches.data(), matches.size(), &count) != HD_TEXTURE_LOOKUP_FOUND || !count) return 0;
++        if (duck_texture_pack_match_parts_override(session->duck, &query, semi,
++            session->overrides.data(), session->override_count, matches.data(), matches.size(), &count) != HD_TEXTURE_LOOKUP_FOUND || !count) return 0;
+             ++session->diag.matched_draws;
+             const auto& match = matches[0];
+             if (count == 1 && match.clip_u <= query.u_first && match.clip_v <= query.v_first &&
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+index 99e1ba25..7107ba0c 100644
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -5,6 +5,73 @@
+  * VRAM at each vblank via callback from gpu_vblank_tick().
+  */
+ 
++#ifdef _WIN32
++#include <windows.h>
++#include <dxgi.h>
++#include <thread>
++#include <cstring>
++
++extern "C" {
++__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
++__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
++}
++
++static void psx_autotune_detect_defaults(int *out_width, int *out_render_thread) {
++    unsigned int threads = std::thread::hardware_concurrency();
++    if (threads == 0) threads = 2;
++
++    MEMORYSTATUSEX mem_status = {};
++    mem_status.dwLength = sizeof(mem_status);
++    double ram_gb = 8.0;
++    if (GlobalMemoryStatusEx(&mem_status)) {
++        ram_gb = (double)mem_status.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
++    }
++
++    int max_level = 1; /* 0:1280, 1:1920, 2:2560, 3:3840 */
++    static const int kWidths[4] = { 1280, 1920, 2560, 3840 };
++
++    typedef HRESULT (WINAPI *PFN_CreateDXGIFactory1)(REFIID, void **);
++    HMODULE dxgi_mod = LoadLibraryA("dxgi.dll");
++    if (dxgi_mod) {
++        auto pCreate = reinterpret_cast<PFN_CreateDXGIFactory1>(
++            GetProcAddress(dxgi_mod, "CreateDXGIFactory1"));
++        IDXGIFactory1 *factory = nullptr;
++        if (pCreate && SUCCEEDED(pCreate(__uuidof(IDXGIFactory1), (void **)&factory)) && factory) {
++            double best_vram_gb = 0.0;
++            bool best_integrated = true;
++            IDXGIAdapter1 *adapter = nullptr;
++            for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
++                DXGI_ADAPTER_DESC1 desc = {};
++                if (SUCCEEDED(adapter->GetDesc1(&desc))) {
++                    if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
++                        double vram_gb = (double)desc.DedicatedVideoMemory / (1024.0 * 1024.0 * 1024.0);
++                        bool integrated = (desc.DedicatedVideoMemory < (512ULL * 1024ULL * 1024ULL));
++                        if (vram_gb > best_vram_gb) {
++                            best_vram_gb = vram_gb;
++                            best_integrated = integrated;
++                        }
++                    }
++                }
++                adapter->Release();
++            }
++            factory->Release();
++            if (best_integrated || best_vram_gb < 2.0) max_level = 0;
++            else if (best_vram_gb < 4.0) max_level = 1;
++            else if (best_vram_gb < 8.0) max_level = 2;
++            else max_level = 3;
++        }
++        FreeLibrary(dxgi_mod);
++    }
++
++    if (threads < 4 || ram_gb < 8.0) {
++        if (max_level > 1) max_level = 1;
++    }
++
++    if (out_width) *out_width = kWidths[max_level];
++    if (out_render_thread) *out_render_thread = (threads >= 4) ? 1 : 0;
++}
++#endif
++
+ #include "cpu_state.h"
+ #include "mod_netplay.h"
+ #include "execution_profile.h"
+@@ -59,6 +126,7 @@ extern "C" int g_psx_track_last_store;
+ extern "C" uint32_t g_guest_last_store_addr, g_guest_last_store_val;
+ #include "overlay_backend.h"
+ #include "gpu.h"
++#include "gpu_diagnostic_trace.h"
+ #include "draw_distance.h"
+ #include "mod_immediate.h"
+ #include "display_scanout.h"
+@@ -1304,7 +1372,7 @@ extern "C" int psx_video_get_scanlines(float *strength) {
+ static int           g_video_texfilter = 0; /* 0=nearest, 1=bilinear */
+ static int           g_mod_texfilter = -1;
+ extern "C" void psx_mod_set_texture_filter(int mode) {
+-    if(mode < 0 || mode > 2) return;
++    if(mode < 0 || mode > 3) return;
+     g_mod_texfilter = mode;
+     gr_set_texture_filter(mode);
+ }
+@@ -1449,7 +1517,9 @@ static bool          g_video_scale_applies = true;
+ static bool          g_video_hidpi_window = false;
+ 
+ static int video_scale_ceiling(void) {
+-    return g_video_renderer == 1 ? GL_MAX_INTERNAL_SCALE : SW_MAX_INTERNAL_SCALE;
++    return (g_video_renderer == 1 || g_video_renderer == 2)
++               ? GL_MAX_INTERNAL_SCALE
++               : SW_MAX_INTERNAL_SCALE;
+ }
+ 
+ /* Session priority: environment override, a title mod's request
+@@ -1604,6 +1674,9 @@ static int           g_present_thread = 0;
+ static int           g_render_thread_pref = 0;
+ static int           g_present_thread_pref = 0;
+ static int           g_frame_generation_pref = 0;
++static int           g_quality_preset_pref = 4;     /* 0=minimum..4=ultra, 5=custom */
++static int           g_external_frame_gen_pref = 0; /* inert window frame-gen preference */
++static bool          g_ovl_vulkan_offered = false;
+ static int           g_present_thread_slots = 3;
+ static int           s_render_thread_tried = 0;
+ static int           g_video_vsync        = 1;
+@@ -1664,6 +1737,7 @@ static void log_present_cadence(void);
+ 
+ /* FMV auto-skip detection hooks (cdrom.c / mdec.c). */
+ extern "C" int      cdrom_xa_stream_active(void);
++extern "C" int      g_cd_song_start_offset_ms;  /* cdrom.c, settings [song_sync] */
+ extern "C" uint32_t mdec_get_decode_count(void);
+ 
+ /* Debug observability: expose the RESOLVED FMV-skip + config state so the TCP
+@@ -9804,7 +9878,8 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+             /* After savestate load, always restage once even if we blanked
+              * earlier in the session — otherwise the window keeps a stale
+              * pre-load frame while vblanks (and FPS) keep advancing. */
+-            if (!s_disabled_frame_presented || s_force_present_after_load) {
++            if (!s_disabled_frame_presented || s_force_present_after_load ||
++                psx_host_hud_continuous_present()) {
+                 s_disabled_frame_presented = true;
+                 s_force_present_after_load = false;
+                 if (g_gl_active) {
+@@ -10279,9 +10354,13 @@ static void render_thread_vblank(void) {
+                 std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) on (render thread, "
+                              "from surplus only)\n");
+             }
++        } else if (g_vk_active && gr_backend() == GR_BACKEND_VULKAN &&
++                   vk_renderer_render_thread_start(g_render_thread_frames)) {
++            std::fprintf(stdout, "psxrecomp: render thread on (Vulkan, %d frame(s) in flight)\n",
++                         g_render_thread_frames);
+         } else {
+             std::fprintf(stdout, "psxrecomp: render thread requested but not started "
+-                         "(needs the OpenGL backend without netplay, frame interpolation "
++                         "(needs the OpenGL or Vulkan backend without netplay, frame interpolation "
+                          "or a 24-bit display)\n");
+             if (g_frame_generation)
+                 std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) needs the render thread; off\n");
+@@ -10293,7 +10372,10 @@ static void render_thread_vblank(void) {
+                                             ? g_host_refresh_max_hz : g_host_refresh_hz,
+                                         g_guest_frame_period_ms > 0.0
+                                             ? 1000.0 / g_guest_frame_period_ms : 0.0);
+-    gl_renderer_render_thread_frame_boundary();
++    if (g_vk_active)
++        vk_renderer_render_thread_frame_boundary();
++    else
++        gl_renderer_render_thread_frame_boundary();
+ #endif
+ }
+ 
+@@ -16720,6 +16802,29 @@ namespace {
+         gi->aspect_mask = 0;
+         gi->renderer_labels = kPsxRendererLabels;
+         gi->num_renderers = vulkan_offered_b ? 3 : 2;
++        g_ovl_vulkan_offered = vulkan_offered_b;
++#if defined(RECOMP_LAUNCHER_HAS_QUALITY_PRESET)
++        gi->has_quality_preset = 1;
++        gi->apply_quality_preset = [](void*, int preset_index, RecompLauncherCSettings* settings) -> int {
++            if (!settings || preset_index < 0 || preset_index > 4) return 0;
++            settings->quality_preset = preset_index;
++            settings->render_thread = (preset_index >= 2) ? 1 : 0;
++            settings->present_thread = 1;
++            return 1;
++        };
++        gi->autodetect_graphics = [](void*, RecompLauncherCSettings* settings) -> int {
++            if (!settings) return 0;
++            unsigned hw_threads = std::thread::hardware_concurrency();
++            settings->quality_preset = (hw_threads >= 6) ? 4 : (hw_threads >= 4 ? 2 : 0);
++            if (g_ovl_vulkan_offered) settings->renderer = 2; /* Vulkan */
++            settings->render_thread = (hw_threads >= 4) ? 1 : 0;
++            settings->present_thread = 1;
++            return 1;
++        };
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_EXTERNAL_FRAME_GEN)
++        gi->has_external_frame_gen = 1;
++#endif
+         gi->settings_bindings = 1;
+         gi->assist_binding_labels = kPsxHostShortcutLabels;
+         gi->assist_binding_count = PSX_ASSIST_BIND_COUNT;
+@@ -17106,7 +17211,7 @@ void mh_launcher_game_info(RecompLauncherCGameInfo* out) {
+     gi.config_path = g_ovl_config.c_str();
+     gi.num_players = PSX_MAX_PLAYERS < 4 ? PSX_MAX_PLAYERS : 4;
+     gi.renderer_labels = kOvlRenderers;
+-    gi.num_renderers = 2;
++    gi.num_renderers = g_ovl_vulkan_offered ? 3 : 2;
+     gi.has_render_pipeline = 1;
+     gi.has_vsync = 0;
+     gi.mods = PSXRecompV4::mod_runtime_launcher_provider();
+@@ -17162,7 +17267,7 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+         g_menu_host.default_selection = 1;
+     }
+ #endif
+-    if (!p || g_ovl_on || !g_gl_active || g_headless || (e && *e == '0')) return;
++    if (!p || g_ovl_on || (!g_gl_active && !g_vk_active) || g_headless || (e && *e == '0')) return;
+     const std::filesystem::path dir = exe_dir_from_argv(argv0);
+     g_ovl_name = title;
+     g_ovl_argv0 = argv0 ? argv0 : "";
+@@ -17171,10 +17276,18 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+     g_ovl_assets = (dir / "assets").string();
+     g_menu_host.assets_dir = g_ovl_assets.c_str();
+     mh_refresh_snapshot();
+-    if (!p->attach || !p->attach(p->ctx, sdl_window, SDL_GL_GetCurrentContext(), &g_menu_host)) return;
++    if (!p->attach || !p->attach(p->ctx, sdl_window, g_gl_active ? SDL_GL_GetCurrentContext() : nullptr, &g_menu_host)) return;
+     g_ovl = p;
+     psx_host_set_input_sink(ovl_sink, nullptr);
+-    psx_host_overlay_set_draw_cb(ovl_draw, nullptr);
++    if (g_vk_active) {
++#if defined(RECOMP_UI_HAS_VULKAN)
++        vk_renderer_set_overlay_cb([](void *cb, int w, int h, void *) {
++            recomp_ui_psx_menu_draw_vk(cb, w, h);
++        }, nullptr);
++#endif
++    } else {
++        psx_host_overlay_set_draw_cb(ovl_draw, nullptr);
++    }
+     g_ovl_on = true;
+     psx_runtime_menu_set_fallback_enabled(0);
+     std::fprintf(stdout, "psxrecomp: in-game menu ready (%s)\n", p->name ? p->name : "provider");
+@@ -17358,6 +17471,20 @@ static void host_pause_service(void) {
+ }
+ 
+ int main(int argc, char** argv) {
++    GpuDiagnosticOptions gpu_diagnostic_options = {};
++    bool gpu_diagnostic_started = false;
++    /* Validate all-or-none diagnostics before startup can write anything. No
++     * persistent settings or environment fallback for this opt-in path. */
++    for (int i = 1; i < argc; i++) {
++        int parsed = gpu_diagnostic_parse_arg(&gpu_diagnostic_options, argv[i],
++                                               i + 1 < argc ? argv[i + 1] : nullptr);
++        if (parsed < 0) { std::fprintf(stderr,"invalid GPU diagnostic argument\n"); return 2; }
++        if (parsed) ++i;
++    }
++    if (!gpu_diagnostic_options_valid(&gpu_diagnostic_options)) {
++        std::fprintf(stderr,"GPU diagnostics require file and all three finite budgets\n");
++        return 2;
++    }
+     g_main_argc = argc;
+     g_main_argv = argv;
+     const int regional_result = PSXRecompV4::regional::startup(argc, argv);
+@@ -17510,6 +17637,8 @@ int main(int argc, char** argv) {
+             bios_path = consume_path_arg(i);
+             bios_from_cli = true;
+             bios_explicit = true;
++        } else if (std::strncmp(argv[i], "--gpu-trace", 11) == 0) {
++            ++i; /* Already strictly parsed before startup; don't reinterpret values. */
+         } else if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
+             game_config_path = consume_path_arg(i);
+         } else if (std::strcmp(argv[i], "--disc") == 0 && i + 1 < argc) {
+@@ -18236,6 +18365,7 @@ int main(int argc, char** argv) {
+             /* gc.runtime.offer_turbo_loads is deprecated and ignored — see
+              * turbo_loads_offered above. Nothing to assign. */
+             vulkan_offered = gc.vulkan_offered;
++            g_ovl_vulkan_offered = vulkan_offered;
+             /* Register the [widescreen.backdrop] store PCs so the dirty-RAM
+              * interpreter applies the backdrop screenX squash on the interp
+              * path (overlay backdrop handlers run interpreted when no cache
+@@ -18468,6 +18598,14 @@ int main(int argc, char** argv) {
+             g_lnch_lobby_url = us.netplay_lobby_url;
+ #endif
+         if (us.has_window_width)   g_video_win_w     = us.window_width;
++#ifdef _WIN32
++        else {
++            int auto_w = g_video_win_w;
++            psx_autotune_detect_defaults(&auto_w, nullptr);
++            g_video_win_w = auto_w;
++            std::fprintf(stdout, "psxrecomp: autotune default window_width=%d\n", g_video_win_w);
++        }
++#endif
+         /* Internal resolution (and supersampling, dynamic resolution), screen
+          * model, scanlines, filtering, the high-quality SPU, rewind and the
+          * PGXP corrections are not settings.toml keys any more: the built-in
+@@ -18487,6 +18625,8 @@ int main(int argc, char** argv) {
+                                       "(must be a number > 0 and <= 8)\n", fov_env);
+         }
+         if (us.has_auto_skip_fmv)  g_auto_skip_fmv   = us.auto_skip_fmv ? 1 : 0;
++        if (us.has_song_start_offset_ms) g_cd_song_start_offset_ms = us.song_start_offset_ms;
++        for (const auto& so : us.song_offsets_ms) cdrom_set_song_offset(so.first.c_str(), so.second);
+         /* turbo_loads is deliberately NOT restored from settings.toml. It is a
+          * write-only latch: the launcher stopped drawing a Turbo loads row when
+          * load acceleration moved to the Mods catalog, so a persisted `true`
+@@ -18597,8 +18737,26 @@ int main(int argc, char** argv) {
+         apply_offline_pad_count(game_players, multitap_enabled);
+         if (us.has_low_latency_input) g_low_latency_input = us.low_latency_input ? 1 : 0;
+         if (us.has_render_thread)     g_render_thread     = us.render_thread ? 1 : 0;
++#ifdef _WIN32
++        else {
++            int auto_rt = g_render_thread;
++            psx_autotune_detect_defaults(nullptr, &auto_rt);
++            g_render_thread = auto_rt;
++            std::fprintf(stdout, "psxrecomp: autotune default render_thread=%d\n", g_render_thread);
++        }
++#endif
+         if (us.has_present_thread)    g_present_thread    = us.present_thread ? 1 : 0;
+         if (us.has_frame_generation)  g_frame_generation  = us.frame_generation ? 1 : 0;
++        if (us.has_quality_preset) {
++            if      (us.quality_preset == "minimum") g_quality_preset_pref = 0;
++            else if (us.quality_preset == "low")     g_quality_preset_pref = 1;
++            else if (us.quality_preset == "medium")  g_quality_preset_pref = 2;
++            else if (us.quality_preset == "high")    g_quality_preset_pref = 3;
++            else if (us.quality_preset == "ultra")   g_quality_preset_pref = 4;
++            else                                     g_quality_preset_pref = 5;
++        }
++        if (us.has_external_frame_gen)
++            g_external_frame_gen_pref = us.external_frame_gen ? 1 : 0;
+         if (us.has_vsync)             g_video_vsync       = us.vsync;
+         if (us.has_frame_interpolation)
+             g_frame_interpolation = us.frame_interpolation ? 1 : 0;
+@@ -20284,6 +20442,17 @@ session_reboot:
+                      g_headless && g_video_renderer != 0 ? " (headless)" : "");
+     }
+     gpu_init();
++    if (gpu_diagnostic_options.seen && !gpu_diagnostic_started) {
++        gpu_diagnostic_started = true;
++        /* Register BEFORE opening: on registration failure there must be no
++         * early successful footer followed by unobserved gameplay. */
++        if (std::atexit([] { (void)gpu_diagnostic_stop(); }) != 0) {
++            std::fprintf(stderr,"GPU_DIAG_START no shutdown handler; no trace opened\n");
++        } else if (!gpu_diagnostic_start(gpu_diagnostic_options.path, gpu_diagnostic_options.events,
++                                  gpu_diagnostic_options.bytes, gpu_diagnostic_options.frames)) {
++            std::fprintf(stderr,"GPU_DIAG_START failed; diagnostic evidence invalid\n");
++        }
++    }
+     /* This session's internal resolution: the title's baseline and the
+      * Internal Resolution mod's request from start_mod_session's activation
+      * (first boot and rematch alike); the env overrides below still win. */
+@@ -20331,12 +20500,14 @@ session_reboot:
+                           "(native, 720p, 1080p, 1440p, 4k, 5k, 8k, display, or lines)\n", e);
+     }
+     {
+-        /* Per-backend ceiling. OpenGL allocates its hr surface at context init
+-         * and clamps there to the driver's texture limits and a memory budget
+-         * (gl_scale_limits.h), so only its compile-time bound applies here.
+-         * Software keeps a CPU mirror of 1 MiB*S^2 and Vulkan accepts 1..4. */
+-        const int ceiling = (g_video_renderer == 1) ? GL_MAX_INTERNAL_SCALE
+-                                                    : SW_MAX_INTERNAL_SCALE;
++        /* Per-backend ceiling. OpenGL and Vulkan allocate their hr surface at
++         * context init and clamp there to the driver's texture limits
++         * (gl_scale_limits.h / VkPhysicalDeviceLimits.maxImageDimension2D), so
++         * only their compile-time bound applies here. Software keeps a CPU
++         * mirror of 1 MiB*S^2. */
++        const int ceiling = (g_video_renderer == 1 || g_video_renderer == 2)
++                                ? GL_MAX_INTERNAL_SCALE
++                                : SW_MAX_INTERNAL_SCALE;
+         if (g_video_scale > ceiling) {
+             std::fprintf(stdout, "psxrecomp: supersampling %dx clamped to %dx "
+                          "(%s maximum)\n", g_video_scale, ceiling,
+@@ -20517,11 +20688,16 @@ session_reboot:
+                          "psxrecomp: internal resolution %s (reference %d lines): "
+                          "%dx requested\n", lbl, g_video_ref_lines, requested_scale);
+     }
+-    if (requested_scale > 1 || g_video_texfilter)
++    if (requested_scale > 1 || g_video_texfilter) {
++        const int active_tf = gr_texture_filter();
++        const char *tf_name = (active_tf == 3) ? "xbr" :
++                              (active_tf == 2) ? "bilinear-no-edge" :
++                              (active_tf == 1) ? "bilinear" : "nearest";
+         std::fprintf(stdout,
+                      "psxrecomp: supersampling %dx (antialiasing %s, texture filter %s)\n",
+                      requested_scale, g_video_aa ? "on" : "off",
+-                     g_video_texfilter ? "bilinear" : "nearest");
++                     tf_name);
++    }
+     if (g_video_screen != 0)
+         std::fprintf(stdout, "psxrecomp: screen-colour model %s\n",
+                      g_video_screen == 1 ? "crt" : g_video_screen == 2 ? "composite"
+@@ -21855,6 +22031,12 @@ soft_return_lobby:
+         ls.render_thread    = g_render_thread_pref;
+         ls.present_thread   = g_present_thread_pref;
+         ls.frame_generation = g_frame_generation_pref;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_QUALITY_PRESET)
++        ls.quality_preset   = g_quality_preset_pref;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_EXTERNAL_FRAME_GEN)
++        ls.external_frame_gen = g_external_frame_gen_pref;
+ #endif
+         ls.vsync = psx_vsync_to_launcher(launcher_vsync_preference());
+         ls.frame_interp = g_frame_interpolation ? 1 : 0;
+@@ -22230,6 +22412,20 @@ soft_return_lobby:
+                 g_render_thread_pref    = ls.render_thread ? 1 : 0;
+                 g_present_thread_pref   = ls.present_thread ? 1 : 0;
+                 g_frame_generation_pref = ls.frame_generation ? 1 : 0;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_QUALITY_PRESET)
++                static const char* const kQualityKeys[] = {
++                    "minimum", "low", "medium", "high", "ultra", "custom"
++                };
++                int qp_idx = (ls.quality_preset >= 0 && ls.quality_preset <= 5) ? ls.quality_preset : 5;
++                us.quality_preset = kQualityKeys[qp_idx];
++                us.has_quality_preset = true;
++                g_quality_preset_pref = qp_idx;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_EXTERNAL_FRAME_GEN)
++                us.external_frame_gen = ls.external_frame_gen != 0;
++                us.has_external_frame_gen = true;
++                g_external_frame_gen_pref = ls.external_frame_gen ? 1 : 0;
+ #endif
+                 us.vsync = psx_vsync_from_launcher(ls.vsync, launcher_vsync_preference()); us.has_vsync = true;
+                 us.frame_interpolation = ls.frame_interp != 0;
