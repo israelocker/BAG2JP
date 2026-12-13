@@ -47,6 +47,7 @@ def _field_registry() -> Mapping[str, FieldSpec]:
         "schema_version": FieldSpec("integer", "schema version", True, "schema", expected=1),
         "repo_root": FieldSpec("path", "native path", False, "derived"),
         "build.jobs": FieldSpec("integer", "compile jobs", False, "policy", expected=2),
+        "build.subdir": FieldSpec("string", "build directory name under the build root", True, "policy"),
         "pins.psxrecomp": FieldSpec("revision", "Git hex prefix", False, "policy"),
         "pins.recomp_ui": FieldSpec("revision", "Git hex prefix", False, "policy"),
         "wsl.distribution": FieldSpec("string", "distribution name", True, "tool"),
@@ -56,6 +57,7 @@ def _field_registry() -> Mapping[str, FieldSpec]:
                   "experimental_install": "experimental", "stable_install": "stable",
                   "tools_root": "tools", "gaso_out_usa": "output", "gaso_out_jp": "output",
                   "frida_out_usa": "output", "frida_out_jp": "output",
+                  "shorty_out_usa": "output", "shorty_out_jp": "output",
                   "heat_test_workspace": "output", "heat_stage_workspace": "output",
                   "current_state": "output", "regional_work": "output", "hq_work": "output",
                   "hq_bag1_work": "output", "vs_work": "output", "uipack_work": "output",
@@ -68,7 +70,7 @@ def _field_registry() -> Mapping[str, FieldSpec]:
                  "bag3_disc",
                  "bag1_reference_runtime", "bag1_main_exe", "bag2_main_exe", "bag1_disc_files",
                  "character_inventory", "gaso_profile", "gaso_stock_bio",
-                 "gaso_stock_fever", "gaso_motions", "frida_motions", "heat_bag1_members", "bag2_cue", "bag2_disc",
+                 "gaso_stock_fever", "gaso_motions", "frida_motions", "shorty_motions", "heat_bag1_members", "bag2_cue", "bag2_disc",
                  "bag2us_cue", "bag2us_assets", "bag2jp_base_archive", "bag2jp_assets", "bag1_exe_image",
                  "bag2_match_overlay", "bag1_alt_payload"):
         fields[f"inputs.{name}"] = FieldSpec("path", "native path", True, "input")
@@ -131,6 +133,7 @@ def _field_registry() -> Mapping[str, FieldSpec]:
                        "inputs.gaso_stock_fever", "inputs.gaso_motions",
                        "paths.gaso_out_usa", "paths.gaso_out_jp"),
         "frida-build": ("inputs.frida_motions", "paths.frida_out_usa", "paths.frida_out_jp"),
+        "shorty-build": ("inputs.shorty_motions", "paths.shorty_out_usa", "paths.shorty_out_jp"),
         # Legacy Heat test-mod adapters: preparation and the external make-mod step are separate.
         "heat-character-prepare": ("repo_root", "paths.work_root", "paths.stable_install",
                                    "inputs.heat_bag1_members", "paths.heat_test_workspace",
