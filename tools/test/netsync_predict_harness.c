@@ -34,5 +34,19 @@ int main(void) {
     assert(!ns_should_predict(1, 1, 1));     /* step on time */
     assert(!ns_should_predict(0, 0, 1));     /* bar without steps: both PCs stay "nothing" */
     assert(!ns_should_predict(0, 1, 0));     /* switch off */
+    /* 3.2 pose: arm only when the ring slot still holds this bar's prediction and the real
+     * step was judged a miss (result 0) */
+    assert(ns_pose_arm_due(1, 12, 12, 0));            /* predicted hit -> real miss */
+    assert(!ns_pose_arm_due(1, 8, 12, 0));            /* stale ring slot: prediction of another bar */
+    assert(!ns_pose_arm_due(0, 12, 12, 0));           /* no prediction */
+    assert(!ns_pose_arm_due(1, 12, 12, -1));          /* "nothing": bar without steps / not judged */
+    assert(!ns_pose_arm_due(1, 12, 12, NS_RESULT_ATTACK));  /* real attack */
+    assert(!ns_pose_arm_due(1, 12, 12, NS_RESULT_DODGE));   /* real dodge */
+    assert(!ns_pose_arm_due(1, 12, 12, 0x10));        /* other judged result */
+    /* 3.2 pose window: a plain countdown, active while frames remain */
+    assert(ns_pose_active(30));
+    assert(ns_pose_active(1));
+    assert(!ns_pose_active(0));              /* no window armed */
+    assert(!ns_pose_active(-1));             /* never wraps positive */
     return 0;
 }
