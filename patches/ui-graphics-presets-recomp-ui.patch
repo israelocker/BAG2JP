@@ -1,0 +1,131 @@
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+old mode 100644
+new mode 100755
+index 5143884..203d4ca
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -1907,7 +1907,7 @@ void row_label_right(const char* text, const LauncherTheme& th, float ctrl_w) {
+         else if (!strcmp(text, "Sample rate")) help = "Choose the host audio output sample rate; game speed is unchanged.";
+         else if (!strcmp(text, "High-quality SPU")) help = "Enhanced audio processing where supported; audible differences can be subtle.";
+         else if (!strcmp(text, "VSync")) help = "Synchronize presentation with the display to reduce tearing. This does not increase game simulation speed.";
+-        else if (!strcmp(text, "Renderer")) help = "Choose the graphics backend. OpenGL is needed for external texture replacements.";
++        else if (!strcmp(text, "Renderer")) help = "Choose the graphics backend (OpenGL or Vulkan). Both support external HD texture replacements.";
+         else if (!strcmp(text, "Internal resolution")) help = "Choose the resolution used to draw the game; higher settings require more GPU work.";
+         else if (!strcmp(text, "Dynamic resolution")) help = "Allow internal resolution to decrease when the GPU cannot keep up.";
+         else if (!strcmp(text, "Lowest resolution")) help = "Lowest resolution permitted by dynamic resolution.";
+@@ -4129,6 +4129,43 @@ void draw_display_controls(LauncherModel* m, const LauncherTheme& th) {
+                               "Adds up to one frame of delay. Needs Render thread. Applies at next launch.");
+         ImGui::EndDisabled();
+     }
++    if (m->has_quality_preset) {
++        static const char* const kQualityLabels[] = {
++            "Minimum", "Low", "Medium", "High", "Ultra", "Custom"
++        };
++        int qp = m->s.quality_preset;
++        if (qp < 0 || qp > 5) qp = 5;
++        const float btn_w = m->autodetect_graphics ? px(96.0f) : 0.0f;
++        const float gap_w = m->autodetect_graphics ? px(6.0f) : 0.0f;
++        const float combo_w = px(SETTINGS_CTRL_W) - btn_w - gap_w;
++        row_label_right("Quality preset", th, px(SETTINGS_CTRL_W));
++        ImGui::SetNextItemWidth(combo_w);
++        if (ImGui::Combo("##quality_preset", &qp, kQualityLabels, 6)) {
++            m->s.quality_preset = qp;
++            if (qp < 5 && m->apply_quality_preset) {
++                m->apply_quality_preset(m->graphics_preset_userdata, qp, &m->s);
++            }
++        }
++        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
++            ImGui::SetTooltip("Choose an overall graphics quality preset synchronized with the Graphics Configurator.");
++        if (m->autodetect_graphics) {
++            ImGui::SameLine(0.0f, gap_w);
++            if (ImGui::Button("Auto-detect##gfx_auto", ImVec2(btn_w, 0.0f))) {
++                m->autodetect_graphics(m->graphics_preset_userdata, &m->s);
++            }
++            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
++                ImGui::SetTooltip("Detect GPU, CPU, RAM and Vulkan support to select the recommended preset and renderer.");
++        }
++    }
++    if (m->has_external_frame_gen) {
++        row_label_right("Window Frame Generation (coming soon)", th, px(SETTINGS_CTRL_W));
++        bool efg = m->s.external_frame_gen != 0;
++        if (ImGui::Checkbox("##external_frame_gen", &efg))
++            m->s.external_frame_gen = efg ? 1 : 0;
++        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
++            ImGui::SetTooltip("Saves your preference for future external window frame generation (Lossless Scaling style).\n"
++                              "Does not enable internal Smooth motion / GTE reprojection.");
++    }
+ 
+     // Universal fullscreen row (every console; Off/Borderless/Exclusive,
+         // the legacy launcher's vocabulary). Sits right under Window scale,
+diff --git a/src/common/launcher_model.c b/src/common/launcher_model.c
+old mode 100644
+new mode 100755
+index 44ac872..943652b
+--- a/src/common/launcher_model.c
++++ b/src/common/launcher_model.c
+@@ -583,6 +583,11 @@ void launcher_model_init(LauncherModel* m,
+         m->internal_resolution_note   = game->internal_resolution_note;
+         m->has_render_pipeline         = game->has_render_pipeline != 0;
+         m->linear_filter_hidden        = game->linear_filter_hidden != 0;
++        m->has_quality_preset          = game->has_quality_preset != 0;
++        m->has_external_frame_gen      = game->has_external_frame_gen != 0;
++        m->apply_quality_preset        = game->apply_quality_preset;
++        m->autodetect_graphics         = game->autodetect_graphics;
++        m->graphics_preset_userdata    = game->graphics_preset_userdata;
+         m->renderer_note        = game->renderer_note;
+         m->hide_rebind          = game->hide_rebind != 0;
+         m->has_mouse_controls   = game->has_mouse_controls != 0;
+diff --git a/src/common/launcher_model.h b/src/common/launcher_model.h
+old mode 100644
+new mode 100755
+index 826ced7..2a26665
+--- a/src/common/launcher_model.h
++++ b/src/common/launcher_model.h
+@@ -353,6 +353,11 @@ typedef struct {
+     bool               has_render_pipeline;   // GameInfo.has_render_pipeline
+     // GameInfo.linear_filter_hidden: no legacy "Linear filtering" row.
+     bool               linear_filter_hidden;
++    bool               has_quality_preset;
++    bool               has_external_frame_gen;
++    int (*apply_quality_preset)(void* userdata, int preset_index, RecompLauncherCSettings* settings);
++    int (*autodetect_graphics)(void* userdata, RecompLauncherCSettings* settings);
++    void*              graphics_preset_userdata;
+ 
+     // ---- rebind-page opt-out (GameInfo.hide_rebind) ------------------------
+     bool hide_rebind;
+diff --git a/src/recomp_launcher.h b/src/recomp_launcher.h
+old mode 100644
+new mode 100755
+index 1611349..cceb77d
+--- a/src/recomp_launcher.h
++++ b/src/recomp_launcher.h
+@@ -1593,7 +1593,13 @@ struct RecompLauncherCSettings {
+      * row.) */
+     /* Used only by hosts declaring assist_fast_forward_divisor > 1. */
+     int  fast_forward_toggle_mode;
++    /* Quality preset (0=minimum, 1=low, 2=medium, 3=high, 4=ultra, 5=custom)
++     * and inert window frame generation preference (0/1). Appended for ABI. */
++    int  quality_preset;
++    int  external_frame_gen;
+ };
++#define RECOMP_LAUNCHER_HAS_QUALITY_PRESET 1
++#define RECOMP_LAUNCHER_HAS_EXTERNAL_FRAME_GEN 1
+ #define RECOMP_LAUNCHER_HAS_ZAPPER_SETTINGS 1
+ 
+ /* Largest run-ahead depth the launcher will offer for
+@@ -2442,6 +2448,15 @@ typedef struct RecompLauncherCGameInfo {
+      * Image Filtering mod) sets this so no control that nothing applies is
+      * drawn. Appended for ABI stability; zero keeps the row. */
+     int                linear_filter_hidden;
++
++    /* Generic quality preset selector & inert window frame generation pref.
++     * Appended for ABI stability; zero leaves them hidden. */
++    int                has_quality_preset;
++    int                has_external_frame_gen;
++    int (*apply_quality_preset)(void* userdata, int preset_index,
++                                RecompLauncherCSettings* settings);
++    int (*autodetect_graphics)(void* userdata, RecompLauncherCSettings* settings);
++    void*              graphics_preset_userdata;
+ } RecompLauncherCGameInfo;
+ /* RecompLauncherCGameInfo carries linear_filter_hidden. */
+ #define RECOMP_LAUNCHER_HAS_LINEAR_FILTER_HIDDEN 1
