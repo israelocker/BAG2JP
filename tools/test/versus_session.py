@@ -612,7 +612,9 @@ class Session:
             "BiO": 11, "BiOBAG2": 11, 
             "GasOBAG1": 12, "GasoBAG1": 12, "Gaso": 12, "GasO": 12,
             "FridaBAG2": 2, "SushiPlanet": 2, "FridaBAG1": 15,
-            "Random": 16
+            "Random": 16,
+            # cs_stage_order_expanded[3] == 5 (Shorty).
+            "Shorty": 3,
         }
         wanted = stage_map.get(stage, stage)
         for _ in range(17):
@@ -776,7 +778,7 @@ def build_parser(config: project_config.ProjectConfig) -> argparse.ArgumentParse
         parser.add_argument(f"--p{side}-character", default="Heat")
         parser.add_argument(f"--p{side}-version", choices=("BAG1", "BAG2"), default="BAG2")
         parser.add_argument(f"--p{side}-costume", choices=("A", "B"), default="A")
-    parser.add_argument("--stage", choices=("HeatBAG2", "HeatBAG1", "StrikeBAG2", "StrikeBAG1", "GasOBAG1", "GasoBAG1"), default="HeatBAG2")
+    parser.add_argument("--stage", choices=("HeatBAG2", "HeatBAG1", "StrikeBAG2", "StrikeBAG1", "GasOBAG1", "GasoBAG1", "Shorty"), default="HeatBAG2")
     parser.add_argument("--stage-survey", action="store_true",
                         help="shoot every stage carousel row before choosing the stage")
     parser.add_argument("--finish", action="store_true",
