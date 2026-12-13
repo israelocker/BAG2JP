@@ -2,11 +2,11 @@
 id: character-import-testing
 title: "Pruebas y diagnóstico reutilizables de importación de personajes"
 tags: ["bag1", "character", "testing", "acceptance", "debugging"]
-summary: "Gates observados del harness, calibración por runtime, matriz lado/traje, canción completa, conservación de mods/saves y fallos reales de Strike."
+summary: "Gates del harness, matriz lado/traje/CAUGHT y grabación WGC/audio por proceso; lecciones Strike/Gas-O sin aceptación automática."
 related: ["notes/character-alternate-entries.md", "notes/character-pipeline.md", "notes/game-controls.md", "notes/strike-recovery.md"]
 created: "2026-11-02"
-updated: "2026-11-06"
-edited: "2026-11-06"
+updated: "2026-11-15"
+edited: "2026-11-15"
 doc_kind: reference
 ---
 
@@ -28,6 +28,13 @@ al selector no demuestra por sí solo las demás.
   su proceso. Revisar `restoration.verified`, no asumirlo por exit code.
 - La identidad del proceso incluye ruta y tiempo de inicio: no aceptar PID
   reciclado, otra instalación ni logs de un arranque anterior.
+- Inventariar rutas efectivas de tarjetas, no solo sus nombres. Para una ruta
+  histórica externa usar únicamente el puente existente con copias protegidas y
+  restauración comprobada, sin normalizar preferencias permanentemente. No
+  sobrescribir cambios concurrentes del owner para imponer un baseline antiguo.
+- Registrar opciones/features efectivas y guard de publicación del candidato;
+  código latente no significa feature activo. Un fixture artificial se etiqueta
+  y no acredita el caso natural, ni su flag autoriza otra partida.
 - Una GPU local a la vez; no ejecutar modelos GPU durante capturas del juego.
 
 ## 2. Calibrar una vez por ejecutable cambiado
@@ -97,6 +104,22 @@ La regla nativa mirror puede cambiar automáticamente el traje del segundo jugad
 el driver lo rechaza si no coincide con el solicitado, no lo oculta.
 
 - Selección/popup: nombre, ID, versión, traje y puerto correctos.
+- Identidad al compartir casilla (Bi-O/Gas-O; futuro Comet/Frida): retrato y nombre
+  propios para cada versión, en ambos lados/trajes. Probar cambio y vuelta a BAG2,
+  preview/confirmación/cancelación, stage select y retorno; dos jugadores con
+  versiones opuestas de esa casilla no deben contaminarse. Comprobar assets nativos
+  y sus reemplazos HD si están activos, sin afectar a otros personajes. Ver el
+  contrato común «Identidad visual por versión» del pipeline, no copiar el parche.
+  Revisar también la **primera presentación** al retornar y cada consumidor por
+  lado, no solo el estado estabilizado: un retrato correcto puede coexistir con
+  un primer nombre obsoleto. Una cancelación simulada host no prueba cancelación
+  real por pad; conservar el alcance de cada evidencia.
+- Nombre sobre la barra de puntuación: **gate independiente del selector/retrato**.
+  Exigir que esté presente, completo, legible y en el lado correcto durante la
+  partida, con el nombre de la versión activa (Gas-O, no Bi-O ni vacío). Cubrir
+  P1/P2×A/B, mixtos y versiones opuestas de la misma casilla; al volver a BAG2,
+  restaurar su nombre nativo. Revisar las fases relevantes del flujo grabado para
+  detectar desapariciones, no darlo por válido solo porque se vea en el selector.
 - Modelo/texturas: frente/espalda, UV, CLUT, accesorios, articulaciones y escala.
 - Movimiento: normales/especiales, duración, transiciones y predecesores;
   ataques/defensas/reacciones, cansancio, caída y recuperación.
@@ -108,6 +131,98 @@ el driver lo rechaza si no coincide con el solicitado, no lo oculta.
 Comparar con referencia nativa del **mismo personaje/traje/versión**. Compartir
 coordenadas TIM o no colgarse no basta. Reutilizar video solo si coinciden hashes
 de motion/profile/catalog/runtime/evidencia; audio cambiado exige prueba de audio.
+
+### Aceptación ampliada tras Gas-O (2026-11-15)
+
+- Cubrir los cuatro casos lado/traje, versiones mixtas y espejo, en al menos dos
+  escenarios dentro del alcance. Si el harness no soporta una celda, dejarla
+  pendiente; no simular cobertura. Incluir ambos actores/compañeros en parejas.
+- CAUGHT debe revisarse en cada importado BAG1 y cada nativo BAG2: postura,
+  raíz/pies, hold sin deriva, re-hit, liberación y retorno. Conservar variantes
+  legítimas y no aceptar «fail-closed» como cobertura final.
+- Cues/tono: comparar dump SPU con control nativo cuando haya remuestreo o sospecha
+  de pitch; la escucha subjetiva no prueba el factor de resampling.
+- Separar «fever2 ejecutado» de fidelidad/aceptación del dueto; registrar versión,
+  contenido stock/adaptado y conformidad con alcance preciso.
+
+## Grabación: procedimiento vigente tras Gas-O
+
+Esta sección sustituye las recetas históricas basadas únicamente en dump/gdigrab.
+No autoriza partidas nuevas: rigen los permisos de AGENTS.md.
+
+1. Verificar exe instalado por hash y reutilizar calibración solo con inputs
+   idénticos. Aislar settings/tarjetas, comprobar baseline y restauración también
+   en fallos; no crear otro sistema de saves. No cerrar aplicaciones del owner.
+2. Pasar explícitamente flags de diagnóstico por el harness: `Session.start`
+   filtra `BAG2JP_*` heredadas. Comprobar allowlist y opciones realmente soportadas;
+   para actores de RAM ampliada solicitar dump de 8 MiB, no asumirlo del default.
+3. Elegir audio **por proceso** con `--audio-backend process`; el default del CLI
+   sigue siendo `dump` (cambiarlo es tarea aparte). Grabar solo el proceso verificado
+   del juego, nunca mezcla global. Mantener trace/heartbeat para ubicar eventos.
+4. Preferir `--capture-backend wgc` instalado y verificado; `auto` puede caer a
+   gdigrab, así que comprobar el backend real. WGC evita ventanas superpuestas, no
+   garantiza frames exactos; gdigrab exige ventana sin tapar y su guard reversible.
+   Visible, no minimizada, área completa y principal al 125 % siguen siendo el
+   entorno probado. No mezclar modelos GPU con la captura.
+5. Abrir el grabador antes del tramo relevante (normalmente selección de escenario)
+   y mantenerlo hasta el retorno al selector. Muestrear combate tras observar su
+   fase, no gastar todo el presupuesto en VS. Usar tags/ficheros únicos y ordenar
+   fotogramas por número/tiempo, no lexicográficamente.
+6. Esperar señales nativas observables, no sleeps fijos. Para save/load reutilizar
+   menú nativo y su handshake: `.pst` nuevo no vacío y `.thumb` completa de 49164 B
+   en el formato actual confirman guardado mejor que stderr bufferizado. No
+   generalizar ese tamaño a otro formato. Parar/cerrar el grabador **antes** que
+   el juego, también en la ruta de error.
+7. Finalizar una vez y exigir manifest `accepted=true`. Nunca recortar,
+   re-finalizar para rescatar, descartar pares a mano ni relajar gates. Si falla,
+   conservar evidencia y diagnosticar reloj/audio/ventana offline antes de repetir.
+   Pausas reales cerca de gf8000/12000/16000 se observaron repetidamente; causa
+   raíz pendiente. Audio por proceso resolvió el caso save/load citado, no prueba
+   que el emulador haya dejado de pausarse.
+8. Revisar primero que se ve BAG2JP y luego los eventos fotograma a fotograma,
+   contrastando trace/events y referencia nativa. `accepted=true` solo acepta la
+   captura: no certifica cámara, HUD, pose, guardado ni audio subjetivo. No prometer
+   precisión ±2; desfases observados de 3–4 frames no son calibración universal.
+9. Entregar video, frames, logs y límites solo después de revisar; preguntar por
+   conformidad del owner, no pedirle que haga la validación inicial del agente.
+
+Comandos grabador (`py -3.13 tools/test/bag2_record.py`): `record --tag <fresh>
+--capture-backend wgc --audio-backend process`, `finalize --tag <fresh>` y
+`frames --tag <fresh> --frame <gf> --span 12 --step 2`. Lanzar `record` en background
+con el harness existente y su política de cierre; no reconstruir un runner ad hoc.
+Evidencia de las correcciones: [Gas-O](gaso-import.md#retrospectiva-incorporada-al-estándar-2026-11-15),
+[grabador](tool-evidence/bag2-record.md) y [FFmpeg](tool-evidence/ffmpeg-skill.md).
+
+Combate grabado y jitter (2026-11-19): las tomas de combate se rechazaban por p99
+21–27 ms; `bag2jp_perf.log` mostró que la grabación quitaba CPU al hilo del juego
+(16 s <57 vbl/s grabando frente a 3 sin grabar). Correcciones: ffmpeg en vivo con
+`BELOW_NORMAL_PRIORITY_CLASS` y `render_thread`/`present_thread = true` en el
+`settings.toml` de exp-8mb (copia `settings.toml.bak-20261119-prethreads`). Toma
+`s0-heat-rec-20261119f` (Heat vs Strike) aceptada: p99 12,2 ms, 0 s lentos.
+Arrancar el grabador al aparecer `stage-selected.png` y crear `STOP` al aparecer
+`song-end.png` del run de versus; si el harness cierra antes, el grabador aborta
+por cambio de ventana. Pendiente: `test_bag2_record` tiene 6 errores previos
+(`consola.ttf` no encontrada en la configuración temporal de los tests).
+Goldfish 2026-11-19 (commit 7e0a992; `_work/goldfish/20261119-recorder-priority/`):
+veredicto OK. Se pidió gpt-6.1-sol, pero respondió DeepSeek V4.1 Flash Free. Hallazgos
+bajos pendientes: falta un test de `creationflags` y la prioridad no consta en `session.json`.
+Riesgos medios comprobados en la toma f: sin kill de ffmpeg, `dropped` 0 y `dropped_late` 2.
+
+VS Heat vs Comet replicado en el port (2026-12-13): la misma lógica de comandos
+(2P, Heat 1P vs Comet 2P) se ejecutó en DuckStation con 110/110 aciertos y en el port
+con la toma aceptada `portrt21`, 108/108 (criterio `judge+0x16` distinto de
+`0xFFFF`/`0x7C..0x80`). Al grabar con WGC el port se ralentizaba a media canción y
+los cierres fallaban: `vk_gpu_sync_internal` esperaba `vkQueueWaitIdle` y la captura
+elevaba la latencia de la cola de GPU (15-71 ms/frame, 300-860 ms/s), bloqueando el
+hilo de emulación. Correcciones: `patches/fix-vk-work-fence.patch` (esperar el fence
+del trabajo enviado) y `patches/fix-ntsc-vblank-rate.patch` (59.826 Hz,
+periodo 1000/59.826 ms; cadencia NTSC real). Límite: solo está verificado en este PC (RTX 3090, WGC, x264)
+y en una canción. **No está verificado en hardware más débil ni con codificación
+por GPU**: el fence elimina la espera de la cola entera, pero el hilo sigue
+esperando el trabajo de su fotograma; si la GPU va lenta o el streaming la carga,
+la pausa puede reaparecer. Repetir la medición (`port_vs_rt.py` + analizador de
+stalls) en esa máquina antes de prometer nada. Método completo en
+`_work/antibias/vs_rt_method.md` (fuera de Git).
 
 ## 5. Evidencia y señales de diagnóstico
 
@@ -123,6 +238,10 @@ de motion/profile/catalog/runtime/evidencia; audio cambiado exige prueba de audi
 
 No interpretar punteros/slots basura después de descargar el módulo como una
 animación real. `req65535` tampoco es automáticamente un rol aceptado.
+Identificar dominio/anclas de cada contador: song-frame, frame global, heartbeat,
+QPC y tiempo de video no son intercambiables. Usar `events.json`/clock del mismo
+run y las sondas existentes cuando estén disponibles; una pausa real no se explica
+por atribuirla sin contraste al reloj civil. Diagnóstico offline antes de retomar.
 
 Direcciones JP verificadas (no exportar a otra región sin revalidar):
 DF2_=0x8005D418; root=0x8005D3D4; fases=0x8005D3D8/DC/E0;

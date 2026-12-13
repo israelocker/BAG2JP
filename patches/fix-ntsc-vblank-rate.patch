@@ -1,0 +1,14 @@
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -1725,7 +1725,9 @@
+               (int)PSXRecompV4::PAD_MODE_DIGITAL);
+ static double        g_host_refresh_hz = 0.0;
+ static double        g_host_refresh_max_hz = 0.0;   /* panel maximum (VRR) */
+-static constexpr double PSX_FRAME_PERIOD_MS = 1000.0 / 59.94;
++/* Real NTSC PS1 VBlank: 15.734264 kHz line rate / 263 lines = 59.8261 Hz,
++ * the rate DuckStation emulates; 59.94 ran beat timing 0.19% fast. */
++static constexpr double PSX_FRAME_PERIOD_MS = 1000.0 / 59.826;
+ static double        g_guest_frame_period_ms = PSX_FRAME_PERIOD_MS;
+ static double        g_frame_period_ms = PSX_FRAME_PERIOD_MS;
+ static int           g_host_refresh_display_idx = -2;
