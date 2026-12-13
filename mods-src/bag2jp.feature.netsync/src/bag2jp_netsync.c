@@ -652,7 +652,7 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
                 s_clock_start = ns_clock_start_frame(c.vblank, c.start, (int32_t)s_vblanks, s_rtt_ms);
                 if (s_clock_start < (int32_t)s_vblanks) s_clock_start = (int32_t)s_vblanks;  /* late: start now */
                 s_clock_skew = ns_clock_skew(c.clock, ns_song_clock(), s_rtt_ms);
-                s_clock_known = 1;
+                s_clock_known = 1; s_clock_at = s_vblanks;
                 ns_log("v%u clock: start frame %d (host %d from vblank %d), skew %d", s_vblanks,
                        s_clock_start, c.start, c.vblank, s_clock_skew);
             }
@@ -1224,10 +1224,14 @@ static void ns_clock_tick(void) {
                c < 0 ? "held" : "advanced", s_clock_skew, s_clock_corrections);
 }
 
-/* Bar wait for this frame: 0 while the clock is agreed (plan 1.4), else NS_WAIT_MAX. */
+/* Bar wait for this frame: 0 while the clock is agreed (plan 1.4), else NS_WAIT_MAX.
+ * With prediction on, a short wait (half RTT + 2 frames) stays even when agreed: the real
+ * step must arrive before the bar closes or the 2.3 correction loses its safe window. */
 static int ns_wait_max(void) {
     const int known = s_clock_known && s_clock_started && ns_clock_fresh(s_vblanks, s_clock_at, NS_CLOCK_STALE);
-    return (int)ns_clock_wait_max(ns_clock_on(), known, s_clock_skew, NS_WAIT_MAX);
+    const int w = (int)ns_clock_wait_max(ns_clock_on(), known, s_clock_skew, NS_WAIT_MAX);
+    if (w == 0 && ns_predict_on()) return ns_clock_short_wait(s_rtt_ms, s_clock_skew, NS_WAIT_MAX);
+    return w;
 }
 
 static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
@@ -1273,7 +1277,7 @@ static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
     if (t->valid && t->bar == bar) { ns_check_scores(bar); return; }
     const int wm = ns_wait_max();
     if (++s_wait_frames <= wm) { cpu->gpr[2] = 1; return; }   /* hold the bar */
-    if (s_wait_frames == wm + 1) ns_log("v%u bar %d: no step from the other PC, scored as a miss", s_vblanks, bar);
+    if (s_wait_frames == wm + 1) ns_log("v%u bar %d: no step from the other PC, resolved without it", s_vblanks, bar);
 }
 
 /* Hold the beat that would start the next bar while this bar still waits for the other PC. */

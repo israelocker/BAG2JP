@@ -45,6 +45,16 @@ static inline int32_t ns_clock_skew(int32_t their_clock, int32_t my_clock, int32
     return my_clock - (their_clock + half);
 }
 
+/* Short bar wait kept while the clock is agreed and prediction is on (plan 1.4 allows a
+ * short safety wait): the real step arrives about half a round trip after our close, plus
+ * any skew we are ahead, so both must fit before the bar closes. Never above the safety. */
+static inline int ns_clock_short_wait(int32_t rtt_ms, int32_t skew, int safety) {
+    int w = (int)(ns_clock_rtt_frames(rtt_ms) / 2) + (skew > 0 ? (int)skew : 0) + 2;
+    if (w > safety) w = safety;
+    if (w < 0) w = 0;
+    return w;
+}
+
 /* Plan 1.3, one correction. Positive skew (ahead) holds the song clock one frame,
  * negative (behind) advances it one. Exactly at the threshold nothing changes. */
 static inline int32_t ns_clock_correction(int32_t skew) {

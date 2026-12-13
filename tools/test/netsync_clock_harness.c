@@ -64,6 +64,16 @@ int main(void) {
     /* Safety value is not hard-coded. */
     assert(ns_clock_wait_max(1, 1, 9, 12) == 12);
 
+    /* Short wait kept with prediction on: half RTT + skew ahead + 2, capped, never negative. */
+    assert(ns_clock_short_wait(-1, 0, 36) == 2);   /* unknown RTT */
+    assert(ns_clock_short_wait(0, 0, 36) == 2);
+    assert(ns_clock_short_wait(34, 0, 36) == 3);   /* 2 frames RTT -> 1 + 2 */
+    assert(ns_clock_short_wait(100, 0, 36) == 5);  /* 6 frames RTT -> 3 + 2 */
+    assert(ns_clock_short_wait(34, 2, 36) == 5);   /* we are ahead: their step arrives later */
+    assert(ns_clock_short_wait(34, -3, 36) == 3);  /* behind: no extra wait */
+    assert(ns_clock_short_wait(100000, 8, 36) == 36);
+    assert(ns_clock_short_wait(34, 0, 0) == 0);
+
     puts("netsync clock: rtt, start frame, skew, freshness, 1-frame correction, wait gate");
     return 0;
 }
