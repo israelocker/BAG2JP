@@ -1,0 +1,18 @@
+{
+  "active_task": {
+    "task": "shorty-import",
+    "plan": "plans/pending/shorty-import-plan.md",
+    "status": "colombo_chest_jump_and_stage208_recorded_awaiting_owner",
+    "acceptance": false,
+    "note": "notes/shorty-import.md",
+    "previous_task": "plans/pending/options-soundtracks-screen-plan.md",
+    "next_action": "Hitch plan Phases 1+2 built/host-tested/reviewed (patches psxrecomp-fix-incremental-overlay-rescan.patch, psxrecomp-fix-pad-thread.patch; log _work/antibias/hitch.md). Next (needs owner OK): deploy perf-next BAG2JP.exe to BAG2JP-exp-8mb (keep expanded-ram mod), recorded 16-min demo with stacksample+hitchscan plus pad plug/unplug; accept: no cache-scan stall, loader_index_published <2 ms, both players detected, no input hitch. Meanwhile Phase 3 (Ghidra mandatory) per _work/antibias/hitch-plan.md."
+  },
+  "gaps": [
+    "animation-grid-edges",
+    "fever-duet-sync"
+  ],
+  "history": "_work/current-state-history.json",
+  "handoff": "HANDOFF.md",
+  "timestamp": "2026-12-14T10:45:46"
+}
