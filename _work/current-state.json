@@ -6,7 +6,7 @@
     "acceptance": false,
     "note": "notes/shorty-import.md",
     "previous_task": "plans/pending/options-soundtracks-screen-plan.md",
-    "next_action": "Hitch plan: mid-song stall root cause fixed and verified. (1) DONE: durable hardening patch psxrecomp-index-publish-hardening (foreign-leaf shards indexed from their real dir, still confined to the cache root; Windows fallback rescan deferred to the next CD load and never while AC_RUNNING). Evidence: offline probe published=1 for an old-namespace shard (was reason=14), 6/6 host tests, full build rc=0, two cold-review rounds. (2) Residual: ~33 ms frames around 8000-8400 not yet explained. (3) Packaging must ship the matching toolchain header + recompiler (overlay_codegen_hash.h fc141295, psxrecomp-game.exe C793C080). (4) Pad plug/unplug still unverified (owner hardware). (5) Deferred rescan never fires if no CD load follows (accepted limit)."
+    "next_action": "Cache cleanup DONE (exp-8mb cache 1.12 GB -> 123 MB, backup deleted after a verified smoke run). Remaining hitch items: in-game validation of the hardened exe (be8ff49 patch not yet deployed/tested), unexplained ~33 ms frames around frame 8000-8400, pad plug/unplug test with real hardware, packaging must ship matching overlay_toolchain + psxrecomp-game.exe. Owner priority: zero stalls while dancing."
   },
   "gaps": [
     "animation-grid-edges",
