@@ -11,6 +11,29 @@ doc_kind: evidence
 
 # Gas-O — ledger canónico
 
+### Efectos BAG1 fuera de versus (campaña) — 2026-12-14
+
+- Síntoma (owner): en campaña Gas-O BAG1 hacía la pose CAUGHT pero sin humo de
+  entrada ni tanque; en versus 2P sí salían.
+- Causa (Ghidra SLPM_862.19 sha ea5a1668…): `main` despacha `PTR_FUN_8004e400[root]`;
+  root 19 = versus local (0x8009D264), el combate de campaña corre en root 15
+  (0x80096DD0; observado con mode 1, fases 1/3). Además 0x8005E6A0/A4 solo los
+  rellena versus/demo (FUN_8001e0f4). Los ticks de tanque/humo, llama de Heat y
+  Strike exigían root 19 (y Heat/Strike mode 2) y leían el personaje de 0x8005E6A0.
+- Cambio (`bag2jp_strike_shot.h`): `b2_in_combat()` acepta root 15 o 19;
+  `b2_side_character()` lee el id del danzarín (actor+4, lado actor+5, FUN_80031d3c).
+  Aplicado en `bag2jp_gaso_tank.h`, `bag2jp_heat_flame.h`, `bag2jp_strike_bag1_draw.h`,
+  `bag2jp_strike_shot.h`; se quitan los guards mode==2.
+- Evidencia: tomas t4 (sin root 15: ningún log de tick) y t6 grabada
+  (`_work/gaso-campaign/gaso-campaign-t6`); el owner confirmó en campaña humo y tanque.
+  Build final (sin diag, hash exe 633D44B02A40778B) añade también práctica (root 0x17/mode 3),
+  Dance View (0x19/mode 4) y demo (0x0B/mode 0); sin probar en juego. La toma t6 no dejó
+  grabación (`_work/recordings/gaso-campaign-t6` no existe): la única evidencia en juego es el
+  log t6 y la observación del propietario, no una validación grabada aceptada.
+  Pendiente: regresión versus (bloqueada: `versus_session.py` rechaza la calibración de
+  navegación por cambio de hash del exe; hay que recalibrar), Heat/Strike en campaña,
+  práctica/demo/Dance View, y commit (los 4 headers ya tenían cambios previos al empezar).
+
 ### Diagnóstico Pose al anunciar ganador — 2026-12-01
 
 - Encargo: contrastar el grupo Pose del viewer con Gas-O BAG1 B y Heat BAG2
@@ -6584,3 +6607,14 @@ Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue
   - Recorte entregado: `_work/recordings/gaso-smoke16-accepted/dance_only.mp4` (`173.600 s`, `duration_error_ms = 0.0`, `av_start_skew_seconds = 0.0`, inspeccionado con `look.py`) y comparativa lado a lado `_work/recordings/gaso-smoke16-accepted/bag1_vs_bag2_smoke_compare.png`.
   - Límites declarados: latencia de pantalla/compositor sin calibrar (desfase visual observado ~3–4 frames respecto al reloj del plugin); WGC puede repetir/omitir frames; calidad subjetiva del audio y conformidad visual final quedan a juicio del propietario.
   - Siguiente paso: esperar conformidad del propietario sobre `dance_only.mp4` y `bag1_vs_bag2_smoke_compare.png` (y decidir si crear checkpoint Git local).
+
+### 2026-12-13 - Caught nativo en Comet: la lista blanca del binding es una guarda real (experimento)
+
+- Reporte del owner: el ataque especial de Gas-O contra Comet dibuja el tanque, pero Comet queda tirada en la base sin la pose CAUGHT. Capturas: marcadores 5310/5310 y 17190/21060.
+- Corrida `caught1` (exp-8mb, binding canonico, Gas-O BAG1 P1 vs Comet P2, escenario 12): request 202 directo almacenado; `lookup char=2 version=0 ready clip=9f000000 bytes=348`; despues `slot1 publish refused side=2 actor=801a34ac (contract)` (linea 706 de bag2jp_gaso_caught.c). El tanque se dibuja aparte (`gaso_tank: spawn native mesh tank`), por eso hay tanque sin pose.
+- Causa: `b1cb_inspect` (bag2jp_caught_binding.h:175-176) solo admite personajes 0, 1 y 9 (Heat, Strike, Gas-O); Comet=2 queda fuera. `bag2jp_caught_loan.h:60` repite la restriccion, pero ese seam no esta conectado al runtime.
+- Experimento `caught2` (solo arbol de build, TEMP, revertido; backup del header en `_work/antibias/temp-backup/`): lista ampliada con `b->character != 2`. Resultado: `slot1 published side=2 clip=9f000000 bytes=348, a2 -> 1`, `slot1 entered side=2` y `slot1 restored side=2 (clip left slot1)` en varios ciclos; 117 ejecuciones, 87 aciertos, marcador 17192 21062.
+- Efecto visual en esa corrida (captura del owner, marcadores 17190/21060 = misma corrida): ruido de texturas (patron blanco/negro) en paredes, suelo y tanques del escenario; personajes y HUD limpios. Control `caught3` (binding canonico, 14 capturas de ventana f002970..f010770 con bag2_shots.ps1): escena limpia en f007170; en esa corrida no llego a producirse el ataque especial.
+- Interpretacion provisional (mecanismo sin confirmar): aplicar el clip autentico de Heat al esqueleto/tablas de Comet puede escribir fuera de rango durante la decodificacion de pose y corromper buffers de subida de texturas; la lista blanca evita ese dano. P2b (generacion autentica por receptor) sigue pendiente.
+- Siguiente: reproducir `caught2` con capturas para confirmar la repeticion y analizar el formato de tracks/esqueleto (conteo de huesos Comet vs Heat) para decidir si un retargeting acotado es viable.
+- Evidencia: `_work/antibias/caught1.out`, `caught2.out`, `caught3.out`, `_work/antibias/caught3/f007170_00.png`.

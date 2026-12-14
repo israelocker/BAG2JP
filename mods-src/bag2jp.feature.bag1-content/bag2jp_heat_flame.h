@@ -492,7 +492,7 @@ static inline void heat_compose_frame(HeatDrawCtx* c, int frame, const int16_t* 
 }
 
 static int bag2jp_heat_flame_tick(uint32_t frame) {
-    if (psx_mod_read_word(B2_ROOT_ADDR) != 19u || psx_mod_read_word(B2_MODE_ADDR) != 2u ||
+    if (!b2_in_combat() ||
         psx_mod_read_word(B2_PHASE1_ADDR) != 1u || psx_mod_read_word(B2_PHASE2_ADDR) != 3u ||
         psx_mod_read_word(B2_PHASE3_ADDR) != 3u) {
         if (s_heat_last_ot) bag2jp_heat_flame_reset();
@@ -504,7 +504,7 @@ static int bag2jp_heat_flame_tick(uint32_t frame) {
 
     /* Spawn on the imported attack (BAG1 anim 63 type-16 event at frame 1, life = remaining frames). */
     for (uint32_t side = 0; side < 2; ++side) {
-        uint32_t chr = psx_mod_read_word(side == 0 ? B2_CHAR_P1_ADDR : B2_CHAR_P2_ADDR);
+        uint32_t chr = b2_side_character(side);
         uint32_t dancer = dancers[side], opp = dancers[side ^ 1u];
         if (chr != HEAT_CHAR_ID || !bag2jp_bag1_get_version((int)HEAT_CHAR_ID, (int)side) ||
             !heat_valid_ptr(dancer) || !heat_valid_ptr(opp)) {
