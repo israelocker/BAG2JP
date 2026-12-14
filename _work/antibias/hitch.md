@@ -119,3 +119,13 @@ Alternativa: re-instrumentar la ruta Vulkan por fotograma (hunks de `PSX_VK_PERF
 - Cold review 1: DEFECTS (high: thread held s_lock during SDL reads/rumble -> readers could still stall; refcount on repeated open). Fixed: s_io_lock -> s_lock order, SDL reads/rumble outside s_lock, slot refs. Cold review 2: OK (nits: first pass of a new slot falls back to SDL; stop must run on emu thread).
 - Patch: patches/psxrecomp-fix-pad-thread.patch 17038 bytes (_work/antibias/mkpatch_padthread.py; reverse-check OK).
 - Pending (needs owner OK): deploy + demo run plugging/unplugging a pad; both players detected; no input-related hitch.
+
+## 2026-12-14 Phase 3 (step 1-2) Ghidra load path + compile-phase instrumentation
+- Ghidra MCP (SLPM_862.19, sha256 ea5a1668...851efe, 1324 fn): only code load path main -> FUN_8002bb98 (module switch; next module DAT_8005f7cc, current DAT_8005d3d4) -> FUN_8002bac8 (table 0x80051934 archive idx; idx>=5 decompress FUN_8001f560) -> FUN_8001fa6c copies to overlay base 0x8008F890, zeroes BSS, DrawSync, FlushCache. FlushCache other callers are only BIOS patch libs. Overlay code changes only on module switch.
+- Runtime: autocompile seeds only observed PCs (overlay_autocapture_tick -> autocompile_request); compile-on-load of a whole region needs tool support (open question for step 3).
+- Change: runtime/src/psx_phase_log.c + include/psx_phase_log.h, opt-in env PSX_AC_PHASE_LOG=8005d3d4,8005f7cc prints "psxrecomp: acphase frame= ev=capture|compile_start|dll_published|compile_done a= b= <addr>=<word>" to stderr. Hooks overlay_capture.c (2), autocompile.c (2), main.cpp bind(memory_get_ram_ptr, &g_psx_ram_mask, &s_frame_count).
+- Pre-existing host-test link failures fixed (from phase 1 rescan patch / host_span): overlay_loader_index_published stub in test_autocompile_degraded.c + test_autocompile_toolchain_hash.c; host_span_ring.c in overlay_capture_guard_word_test.
+- Host tests: new script _work/antibias/rt_tests.sh (standalone runtime project, PSX_RECOMP_UI=OFF; run exes with llvm-mingw x86_64-w64-mingw32/bin on PATH for libc++.dll). overlay_capture_retry, overlay_capture_guard_word, autocompile_publication, autocompile_degraded, autocompile_toolchain_hash: all rc=0. Full build rc=0 (0 errors).
+- Cold review 1: defect (medium: fixed 2 MB mask aliases addresses on 8 MB RAM) -> fixed with live g_psx_ram_mask. Cold review 2: OK.
+- Patch: patches/psxrecomp-phase-log.patch 9976 bytes (_work/antibias/mkpatch_phaselog.py; reverse-check OK).
+- Next: step 3 design (enqueue whole-overlay compile at module switch / block loading screen with timeout) - check whether compile_overlays.py can compile a region without seed PCs. Step 4 (cold-cache VS recorded run with PSX_AC_PHASE_LOG) needs owner OK.

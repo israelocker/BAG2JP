@@ -1,0 +1,251 @@
+diff --git a/runtime/include/psx_phase_log.h b/runtime/include/psx_phase_log.h
+new file mode 100644
+--- /dev/null
++++ b/runtime/include/psx_phase_log.h
+@@ -0,0 +1,25 @@
++/* Opt-in diagnostic: tags overlay capture/compile events with guest "phase"
++ * words so a run shows which code is first compiled during gameplay.
++ * PSX_AC_PHASE_LOG=<addr>[,<addr>...] lists up to 4 guest RAM words (title
++ * specific, e.g. the current/next module index) read at each event. Unset =
++ * no output and no cost beyond one cached getenv. Emulation thread only. */
++#ifndef PSX_PHASE_LOG_H
++#define PSX_PHASE_LOG_H
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* Called once by the runtime; until then psx_phase_log is a no-op (host
++ * tests link the instrumented modules without guest RAM). */
++void psx_phase_log_bind(uint8_t *(*ram)(void), const uint32_t *ram_mask,
++                        const uint64_t *frame);
++void psx_phase_log(const char *event, uint64_t a, uint64_t b);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/runtime/src/psx_phase_log.c b/runtime/src/psx_phase_log.c
+new file mode 100644
+--- /dev/null
++++ b/runtime/src/psx_phase_log.c
+@@ -0,0 +1,63 @@
++/* See include/psx_phase_log.h. */
++#include "psx_phase_log.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define PSX_PHASE_LOG_MAX_ADDRS 4
++
++static uint8_t *(*s_ram)(void);
++static const uint64_t *s_frame;
++static const uint32_t *s_ram_mask;
++
++static int s_state = -1; /* -1 unparsed, 0 off, 1 on */
++static uint32_t s_addrs[PSX_PHASE_LOG_MAX_ADDRS];
++static int s_count;
++
++static void phase_log_parse(void)
++{
++    const char *env = getenv("PSX_AC_PHASE_LOG");
++    s_state = 0;
++    if (!env || !env[0]) return;
++    const char *p = env;
++    while (*p && s_count < PSX_PHASE_LOG_MAX_ADDRS) {
++        char *end = NULL;
++        unsigned long v = strtoul(p, &end, 16);
++        if (end == p) break;
++        s_addrs[s_count++] = (uint32_t)(v & 0x7FFFFFu);
++        p = (*end == ',') ? end + 1 : end;
++        if (*end != ',') break;
++    }
++    s_state = 1;
++}
++
++void psx_phase_log_bind(uint8_t *(*ram)(void), const uint32_t *ram_mask,
++                        const uint64_t *frame)
++{
++    s_ram = ram;
++    s_ram_mask = ram_mask;
++    s_frame = frame;
++}
++
++void psx_phase_log(const char *event, uint64_t a, uint64_t b)
++{
++    if (!s_ram || !s_ram_mask) return;
++    if (s_state < 0) phase_log_parse();
++    if (!s_state) return;
++    const uint8_t *ram = s_ram();
++    char words[PSX_PHASE_LOG_MAX_ADDRS * 20] = "";
++    size_t len = 0;
++    for (int i = 0; i < s_count && ram; ++i) {
++        uint32_t w = 0;
++        /* Addresses beyond the live RAM size print 0 rather than an alias. */
++        if (s_addrs[i] <= *s_ram_mask)
++            memcpy(&w, ram + (s_addrs[i] & ~3u), sizeof(w));
++        len += (size_t)snprintf(words + len, sizeof(words) - len, " %08x=%x",
++                                0x80000000u | s_addrs[i], w);
++        if (len >= sizeof(words)) break;
++    }
++    fprintf(stderr, "psxrecomp: acphase frame=%llu ev=%s a=%llu b=%llu%s\n",
++            (unsigned long long)(s_frame ? *s_frame : 0), event, (unsigned long long)a,
++            (unsigned long long)b, words);
++}
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -246,6 +246,8 @@
+ #endif
+ #include "psx_sdl.h"
+ #include "psx_pad_thread.h"
++#include "psx_phase_log.h"
++#include "psx_memory.h"
+ #include "window_fullscreen.h"
+ #if defined(PSX_SDL3)
+ /*
+@@ -21245,6 +21247,7 @@
+     /* Before the handles open, so every player pad is read from the thread's
+      * snapshot (device enumeration off the emulation thread). */
+     psx_pad_thread_start();
++    psx_phase_log_bind(memory_get_ram_ptr, &g_psx_ram_mask, &s_frame_count);
+     refresh_player_devices();  /* open SDL handles to match the player config */
+ #ifndef PSX_SDL_NO_AUDIO
+     audio_trace_init();
+diff --git a/runtime/src/overlay_capture.c b/runtime/src/overlay_capture.c
+--- a/runtime/src/overlay_capture.c
++++ b/runtime/src/overlay_capture.c
+@@ -4,6 +4,7 @@
+ #include "dirty_ram_interp.h"
+ #include "code_provider.h"
+ #include "crc32.h"
++#include "psx_phase_log.h"
+ #include <stdlib.h>
+ #include <string.h>
+ #include <stdio.h>
+@@ -1209,6 +1210,7 @@
+         return 0;
+     }
+     if (cp->request && cp->request()) {
++        psx_phase_log("compile_start", (uint64_t)reg, 0);
+         s_autocap_backoff = 1;
+         s_autocap_sig_at_req = s_autocap_provider_sig_pending;
+         s_autocap_reg_at_req = reg;
+@@ -1492,6 +1494,7 @@
+     s_autocap_next_ok = s_frame_count + AUTOCAP_COOLDOWN_FRAMES;
+     s_autocap_next_ok_ms = now_ms + AUTOCAP_COOLDOWN_MS;
+     if (autocap_write_start()) {
++        psx_phase_log("capture", delta, insns_delta);
+         /* The queued job now owns this coherent evidence epoch. Start the next
+          * one immediately so later periodic manifests contain only newly seen
+          * PCs/pages instead of rewriting the entire session-wide union. Failed
+diff --git a/runtime/src/autocompile.c b/runtime/src/autocompile.c
+--- a/runtime/src/autocompile.c
++++ b/runtime/src/autocompile.c
+@@ -6,6 +6,7 @@
+ #include "autocompile.h"
+ #include "host_span_ring.h"
+ #include "overlay_loader.h"
++#include "psx_phase_log.h"
+ 
+ #include <stdarg.h>   /* autocompile_set_degraded takes a format + varargs */
+ #include <stdint.h>
+@@ -1447,6 +1448,7 @@
+         const int committed = overlay_loader_commit_published(published->image);
+         if (committed <= 0)
+             publish_note_load_failure();
++        psx_phase_log("dll_published", (uint64_t)(committed > 0), 0);
+         published->image = NULL; /* commit consumed it on every path */
+         free(published);
+         publish_commit_finished();
+@@ -1496,6 +1498,7 @@
+     if (s_shard_result_seen && s_shard_fail)
+         s_shard_fail_total += s_shard_fail;
+     ac_state_store(AC_IDLE);
++    psx_phase_log("compile_done", s_shard_ok, s_shard_fail);
+     /* Direct markers minimize handoff latency, then one idempotent batch-end
+      * rescan makes every successfully published artifact visible to additive
+      * cache queries and the lazy manifest index. This is intentionally once per
+diff --git a/runtime/runtime.cmake b/runtime/runtime.cmake
+--- a/runtime/runtime.cmake
++++ b/runtime/runtime.cmake
+@@ -494,6 +494,7 @@
+     ${PSXRECOMP_ROOT}/runtime/src/card_read_summary.c
+     ${PSXRECOMP_ROOT}/runtime/src/card_data_writes.c
+     ${PSXRECOMP_ROOT}/runtime/src/overlay_capture.c
++    ${PSXRECOMP_ROOT}/runtime/src/psx_phase_log.c
+     ${PSXRECOMP_ROOT}/runtime/src/overlay_loader.c
+     ${PSXRECOMP_ROOT}/runtime/src/overlay_path_canon.c
+     ${PSXRECOMP_ROOT}/runtime/src/overlay_posix.c
+diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -1269,6 +1269,7 @@
+     add_executable(overlay_capture_retry_test
+         tests/test_overlay_capture_retry.cpp
+         src/overlay_capture.c
++        src/psx_phase_log.c
+         src/host_span_ring.c
+         src/psx_ram_geometry.c)
+     target_include_directories(overlay_capture_retry_test PRIVATE
+@@ -1283,7 +1284,9 @@
+     # trailing delay-slot guard word (bead beads-eio.3.190).
+     add_executable(overlay_capture_guard_word_test
+         tests/test_overlay_capture_guard_word.cpp
+-        src/overlay_capture.c)
++        src/overlay_capture.c
++        src/psx_phase_log.c
++        src/host_span_ring.c)
+     target_include_directories(overlay_capture_guard_word_test PRIVATE
+         include ${PSX_SDL_INCLUDE_DIRS})
+     target_compile_definitions(overlay_capture_guard_word_test PRIVATE
+@@ -1596,6 +1599,7 @@
+         add_executable(autocompile_publication_test
+             tests/test_autocompile_publication.c
+             src/autocompile.c
++            src/psx_phase_log.c
+             src/host_span_ring.c)
+         target_include_directories(autocompile_publication_test PRIVATE include)
+         target_compile_definitions(autocompile_publication_test PRIVATE
+@@ -1609,6 +1613,7 @@
+         add_executable(autocompile_degraded_test
+             tests/test_autocompile_degraded.c
+             src/autocompile.c
++            src/psx_phase_log.c
+             src/host_span_ring.c)
+         target_include_directories(autocompile_degraded_test PRIVATE include)
+         add_test(NAME autocompile_degraded_test
+@@ -1619,6 +1624,7 @@
+         add_executable(autocompile_toolchain_hash_test
+             tests/test_autocompile_toolchain_hash.c
+             src/autocompile.c
++            src/psx_phase_log.c
+             src/host_span_ring.c)
+         target_include_directories(autocompile_toolchain_hash_test PRIVATE include)
+         add_test(NAME autocompile_toolchain_hash_test
+diff --git a/runtime/tests/test_autocompile_degraded.c b/runtime/tests/test_autocompile_degraded.c
+--- a/runtime/tests/test_autocompile_degraded.c
++++ b/runtime/tests/test_autocompile_degraded.c
+@@ -36,6 +36,7 @@
+ int  overlay_loader_commit_published(OverlayPreparedImage *image) { (void)image; return 0; }
+ void overlay_loader_discard_prepared(OverlayPreparedImage *image) { (void)image; }
+ void overlay_loader_rescan(void) { }
++int overlay_loader_index_published(const char *const *paths, int n) { (void)paths; (void)n; return 0; }
+ 
+ static int failures;
+ 
+diff --git a/runtime/tests/test_autocompile_toolchain_hash.c b/runtime/tests/test_autocompile_toolchain_hash.c
+--- a/runtime/tests/test_autocompile_toolchain_hash.c
++++ b/runtime/tests/test_autocompile_toolchain_hash.c
+@@ -17,6 +17,7 @@
+ int  overlay_loader_commit_published(OverlayPreparedImage *i) { (void)i; return 0; }
+ void overlay_loader_discard_prepared(OverlayPreparedImage *i) { (void)i; }
+ void overlay_loader_rescan(void) {}
++int overlay_loader_index_published(const char *const *paths, int n) { (void)paths; (void)n; return 0; }
+ 
+ static int failures;
+ #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
