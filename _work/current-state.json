@@ -6,7 +6,7 @@
     "acceptance": false,
     "note": "notes/shorty-import.md",
     "previous_task": "plans/pending/options-soundtracks-screen-plan.md",
-    "next_action": "Hitch plan Phases 1+2 built/host-tested/reviewed (patches psxrecomp-fix-incremental-overlay-rescan.patch, psxrecomp-fix-pad-thread.patch; log _work/antibias/hitch.md). Next (needs owner OK): deploy perf-next BAG2JP.exe to BAG2JP-exp-8mb (keep expanded-ram mod), recorded 16-min demo with stacksample+hitchscan plus pad plug/unplug; accept: no cache-scan stall, loader_index_published <2 ms, both players detected, no input hitch. Meanwhile Phase 3 (Ghidra mandatory) per _work/antibias/hitch-plan.md."
+    "next_action": "Hitch plan Phases 1+2 built/host-tested/reviewed; Phase 3 steps 1-2 done (Ghidra load path, opt-in PSX_AC_PHASE_LOG instrumentation, patches/psxrecomp-phase-log.patch; log _work/antibias/hitch.md). Next without owner: Phase 3 step 3 design (whole-overlay compile at module switch; check compile_overlays.py region compile without seed PCs). Needs owner OK: deploy perf-next BAG2JP.exe to BAG2JP-exp-8mb (keep expanded-ram mod), recorded 16-min demo + pad plug/unplug (phases 1+2) and cold-cache VS run with PSX_AC_PHASE_LOG=8005d3d4,8005f7cc (phase 3 step 4)."
   },
   "gaps": [
     "animation-grid-edges",
