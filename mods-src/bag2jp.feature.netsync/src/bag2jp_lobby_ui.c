@@ -761,6 +761,9 @@ void bag2jp_lobby_ui_open(int open) {
             s_chat_len = 0;
             s_chat_input[0] = '\0';
             s_banner_frames = 0;
+            /* The confirm button that opened the lobby is still held: absorb
+             * it so it is not read as a fresh edge (B/0x2000 closes the lobby). */
+            (void)poll_gamepad_edges();
             psx_host_set_ui_capture(1);
             if (!bag2jp_lobby_state()->connected) {
                 bag2jp_lobby_connect(s_server_host, s_server_port);
