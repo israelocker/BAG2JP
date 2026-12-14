@@ -1,0 +1,334 @@
+diff --git a/runtime/tests/test_overlay_capture_early_seed.cpp b/runtime/tests/test_overlay_capture_early_seed.cpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/tests/test_overlay_capture_early_seed.cpp
+@@ -0,0 +1,155 @@
++#include "code_provider.h"
++#include "dirty_ram_interp.h"
++#include "overlay_capture.h"
++
++#include "psx_sdl.h"
++
++#include <cstdio>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <iterator>
++#include <string>
++
++/* Compile-on-load seeding: a stable module entry table at PSX_AC_EARLY_SEED
++ * becomes dispatch seeds and forces exactly one capture, with no interpreted
++ * activity and no periodic interval elapsed. */
++
++extern "C" {
++uint32_t g_dirty_ram_exec_pc_bitmap[DIRTY_RAM_EXEC_BITMAP_WORDS]{};
++uint32_t g_dirty_ram_dispatch_pc_bitmap[DIRTY_RAM_EXEC_BITMAP_WORDS]{};
++uint32_t g_dirty_ram_dispatch_seg_bitmap[PSX_CODE_SEGMENT_COUNT]
++                                        [DIRTY_RAM_EXEC_BITMAP_WORDS]{};
++uint32_t g_dirty_ram_exec_page_bitmap[DIRTY_RAM_EXEC_PAGE_BITMAP_WORDS]{};
++uint64_t g_dirty_ram_insns_run = 0;
++uint64_t g_dirty_window_dispatches = 0;
++uint64_t s_frame_count = 0;
++uint32_t g_overlay_region_floor = 0x00010000u;
++}
++
++namespace {
++
++uint8_t g_ram[2u * 1024u * 1024u]{};
++uint32_t g_dirty_pages[DIRTY_RAM_EXEC_PAGE_BITMAP_WORDS]{};
++int g_provider_accepts = 0;
++
++int provider_available() { return 1; }
++int provider_request() { ++g_provider_accepts; return 1; }
++int provider_busy() { return 0; }
++
++const CodeProvider kProvider = {
++    "capture-early-seed-test", provider_available, provider_request,
++    provider_busy, nullptr,
++};
++
++void put_word(uint32_t phys, uint32_t value) {
++    std::memcpy(&g_ram[phys], &value, 4);
++    const uint32_t page = phys >> 12;
++    g_dirty_pages[page >> 5] |= 1u << (page & 31u);
++}
++
++std::string read_all(const std::filesystem::path &path) {
++    std::ifstream input(path, std::ios::binary);
++    return std::string(std::istreambuf_iterator<char>(input),
++                       std::istreambuf_iterator<char>());
++}
++
++int fail(const char *message, const std::filesystem::path &root) {
++    std::fprintf(stderr, "FAIL: %s\n", message);
++    overlay_capture_wait_pending();
++    std::error_code ignored;
++    std::filesystem::remove_all(root, ignored);
++    SDL_Quit();
++    return 1;
++}
++
++bool tick_until_accepts(int want) {
++    for (int i = 0; i < 400; ++i) {
++        ++s_frame_count;
++        overlay_autocapture_tick();
++        if (g_provider_accepts >= want) return true;
++        SDL_Delay(5);
++    }
++    return false;
++}
++
++}  // namespace
++
++extern "C" uint8_t *memory_get_ram_ptr(void) { return g_ram; }
++extern "C" uint32_t dirty_ram_get_bitmap_word_count(void) {
++    return DIRTY_RAM_EXEC_PAGE_BITMAP_WORDS;
++}
++extern "C" uint32_t dirty_ram_get_bitmap_word(uint32_t index) {
++    return index < DIRTY_RAM_EXEC_PAGE_BITMAP_WORDS ? g_dirty_pages[index] : 0u;
++}
++extern "C" int cdrom_load_in_progress(void) { return 0; }
++extern "C" int fntrace_is_game_started(void) { return 1; }
++extern "C" void overlay_loader_check_cache(uint32_t, uint32_t,
++                                             const uint8_t *) {}
++extern "C" int overlay_loader_registered_count(void) { return 0; }
++extern "C" const CodeProvider *code_provider_active(void) { return &kProvider; }
++extern "C" uint32_t crc32_compute(const uint8_t *data, size_t size) {
++    uint32_t hash = 2166136261u;
++    for (size_t i = 0; i < size; ++i) hash = (hash ^ data[i]) * 16777619u;
++    return hash ? hash : 1u;
++}
++
++int main() {
++#ifdef _WIN32
++    _putenv_s("PSX_AC_EARLY_SEED", "0x80020000");
++#else
++    setenv("PSX_AC_EARLY_SEED", "0x80020000", 1);
++#endif
++    if (psx_sdl_init(0) != 0) {
++        std::fprintf(stderr, "FAIL: SDL_Init: %s\n", SDL_GetError());
++        return 1;
++    }
++    const auto root = std::filesystem::temp_directory_path() /
++        ("psxrecomp-capture-early-" + std::to_string(
++            static_cast<unsigned long long>(SDL_GetPerformanceCounter())));
++    const auto capture = root / "overlay_captures.json";
++    std::error_code ignored;
++    std::filesystem::remove_all(root, ignored);
++    std::filesystem::create_directories(root);
++
++    overlay_capture_set_path(capture.string().c_str());
++    overlay_capture_set_enabled(1);
++    overlay_autocapture_set_enabled(1);
++
++    /* Header word, two entries separated by a zero, then a non-pointer. */
++    put_word(0x20000u, 5u);
++    put_word(0x20004u, 0x80020100u);
++    put_word(0x20008u, 0u);
++    put_word(0x2000Cu, 0x80020200u);
++    put_word(0x20010u, 0x47415453u);
++    put_word(0x20100u, 0x03E00008u);   /* jr ra */
++    put_word(0x20200u, 0x03E00008u);
++    overlay_capture_on_dma(0x20000u, 0x204u, &g_ram[0x20000]);
++    s_frame_count = 10u;   /* far below any periodic interval */
++
++    if (!tick_until_accepts(1))
++        return fail("stable entry table did not force a capture", root);
++    const std::string epoch = read_all(capture);
++    if (epoch.find("\"seeds\": [\"0x80020100\", \"0x80020200\"]") ==
++            std::string::npos)
++        return fail("entry table was not emitted as seeds", root);
++
++    /* The same table must not be captured again. */
++    for (int i = 0; i < 20; ++i) { ++s_frame_count; overlay_autocapture_tick(); }
++    if (g_provider_accepts != 1)
++        return fail("unchanged entry table was captured twice", root);
++
++    /* A new module (different table) is seeded again. */
++    put_word(0x20004u, 0x80020300u);
++    put_word(0x20300u, 0x03E00008u);
++    if (!tick_until_accepts(2))
++        return fail("changed entry table did not force a new capture", root);
++
++    overlay_capture_wait_pending();
++    std::filesystem::remove_all(root, ignored);
++    SDL_Quit();
++    std::puts("PASS: module entry table seeds one capture per load");
++    return 0;
++}
+diff --git a/runtime/src/overlay_capture.c b/runtime/src/overlay_capture.c
+--- a/runtime/src/overlay_capture.c
++++ b/runtime/src/overlay_capture.c
+@@ -1397,6 +1397,109 @@
+     return 0;
+ }
+ 
++/* Compile-on-load seeding (opt-in, PSX_AC_EARLY_SEED=<hex overlay base>).
++ * Some games load a code module at a fixed base whose image starts with a
++ * header word followed by a table of KSEG0 entry pointers (zero-separated).
++ * When that table changes and stays stable, its entries are injected as
++ * dispatch evidence and one capture is forced, so the module is compiled
++ * from its entry points right after load instead of from scattered PCs seen
++ * during play. The table is only a seed source: the recompiler still walks
++ * the live bytes, and a wrong guess merely compiles unused code. */
++#define EARLY_SEED_MAX_WORDS 64u
++#define EARLY_SEED_SPAN      0x00100000u
++static int      s_early_seed_state = -1;   /* -1 unparsed, 0 off, 1 on */
++static uint32_t s_early_seed_base;
++static uint32_t s_early_seed_done_sig;     /* table already seeded       */
++static uint32_t s_early_seed_seen_sig;     /* last tick's table          */
++static int      s_early_seed_force;
++static uint32_t s_early_seed_pcs[EARLY_SEED_MAX_WORDS];
++static uint32_t s_early_seed_count;
++static unsigned s_early_seed_attempts;
++static uint64_t s_early_seed_retry_frame;
++
++/* (Re)mark the seeded entries as dispatch evidence. Also called right before
++ * the forced write, because game stores into a freshly executed page clear
++ * that page's evidence (memory.c) between poll and capture. */
++static void early_seed_inject(void)
++{
++    for (uint32_t i = 0; i < s_early_seed_count; i++) {
++        uint32_t pc = s_early_seed_pcs[i];
++        uint32_t word = pc >> 2, bit = 1u << (word & 31u), page = pc >> 12;
++        g_dirty_ram_exec_pc_bitmap[word >> 5] |= bit;
++        g_dirty_ram_dispatch_pc_bitmap[word >> 5] |= bit;
++        g_dirty_ram_dispatch_seg_bitmap[1][word >> 5] |= bit;  /* KSEG0 */
++        g_dirty_ram_exec_page_bitmap[page >> 5] |= 1u << (page & 31u);
++    }
++}
++
++static void early_seed_config(void)
++{
++    const char *e = getenv("PSX_AC_EARLY_SEED");
++    unsigned long v;
++    s_early_seed_state = 0;
++    if (!e || !*e) return;
++    v = strtoul(e, NULL, 16);
++    if (!v || (v & 3u)) return;
++    s_early_seed_base = (uint32_t)v & 0x1FFFFFFFu;
++    s_early_seed_state = 1;
++}
++
++/* Reads the entry table after the header word; returns the entry count and a
++ * signature of the table words (0 when there is no valid entry). */
++static uint32_t early_seed_read(const uint8_t *ram, uint32_t live,
++                                uint32_t *pcs, uint32_t *sig_out)
++{
++    const uint32_t base = s_early_seed_base;
++    uint32_t n = 0, zeros = 0, sig = 2166136261u;
++    for (uint32_t i = 1; i <= EARLY_SEED_MAX_WORDS; i++) {
++        uint32_t off = base + i * 4u, w, phys;
++        if (off < base || off > live - 4u || live < 4u) break;
++        memcpy(&w, ram + off, 4);
++        if (w == 0) {
++            if (++zeros > 1u) break;
++            sig = (sig ^ 0x5A5A5A5Au) * 16777619u;
++            continue;
++        }
++        phys = w & 0x1FFFFFFFu;
++        if ((w & 0xE0000000u) != 0x80000000u || (phys & 3u) ||
++            phys <= base || phys >= live || phys - base >= EARLY_SEED_SPAN)
++            break;
++        zeros = 0;
++        pcs[n++] = phys;
++        sig = (sig ^ w) * 16777619u;
++    }
++    *sig_out = n ? (sig ? sig : 1u) : 0u;
++    return n;
++}
++
++static void early_seed_poll(void)
++{
++    extern uint8_t *memory_get_ram_ptr(void);
++    extern int cdrom_load_in_progress(void);
++    uint32_t pcs[EARLY_SEED_MAX_WORDS], sig, n;
++    const uint8_t *ram;
++    extern uint64_t s_frame_count;
++
++    if (s_early_seed_state < 0) early_seed_config();
++    if (s_early_seed_state != 1 || s_early_seed_force) return;
++    ram = memory_get_ram_ptr();
++    if (!ram || cdrom_load_in_progress()) return;
++    n = early_seed_read(ram, psx_ram_live_bytes(), pcs, &sig);
++    if (sig != s_early_seed_seen_sig) {        /* wait for one stable tick */
++        s_early_seed_seen_sig = sig;
++        return;
++    }
++    if (!sig || sig == s_early_seed_done_sig) return;
++    s_early_seed_done_sig = sig;
++    memcpy(s_early_seed_pcs, pcs, n * sizeof(pcs[0]));
++    s_early_seed_count = n;
++    s_early_seed_attempts = 0;
++    s_early_seed_retry_frame = s_frame_count;
++    early_seed_inject();
++    s_early_seed_force = 1;
++    psx_phase_log("early_seed", n, s_early_seed_base);
++}
++
+ void overlay_autocapture_tick(void)
+ {
+     extern uint64_t s_frame_count;
+@@ -1456,11 +1559,36 @@
+         s_autocap_gate_hit = AUTOCAP_GATE_DISABLED;
+         return;
+     }
++    early_seed_poll();
+     if (SDL_AtomicGet(&s_autocap_write_state) != 0) {
+         s_autocap_gate_hit = AUTOCAP_GATE_WRITE_BUSY;
+         return;
+     }
+     const uint64_t now_ms = autocap_now_ms();
++    if (s_early_seed_force) {
++        /* A freshly loaded module bypasses the interval, activity floor and
++         * cooldown, but still waits for a coherent, idle moment. */
++        if (cdrom_load_in_progress() || (cp->busy && cp->busy()) ||
++            s_frame_count < s_early_seed_retry_frame) return;
++        s_autocap_last_fire = s_frame_count;
++        early_seed_inject();
++        if (autocap_write_start()) {
++            s_early_seed_force = 0;
++            psx_phase_log("capture_early", 0, 0);
++            memset(g_dirty_ram_exec_pc_bitmap, 0,
++                   sizeof(g_dirty_ram_exec_pc_bitmap));
++            dirty_ram_dispatch_evidence_clear(0u, DIRTY_RAM_EXEC_BITMAP_WORDS);
++            memset(g_dirty_ram_exec_page_bitmap, 0,
++                   sizeof(g_dirty_ram_exec_page_bitmap));
++        } else {
++            /* Keep the force and the injected evidence; retry with the same
++             * bounded backoff as a failed periodic write. */
++            s_early_seed_attempts++;
++            s_early_seed_retry_frame = s_frame_count +
++                autocap_write_retry_delay(s_early_seed_attempts);
++        }
++        return;
++    }
+     if (s_frame_count - s_autocap_last_check < AUTOCAP_CHECK_FRAMES &&
+         now_ms - s_autocap_last_check_ms < AUTOCAP_CHECK_MS) {
+         s_autocap_gate_hit = AUTOCAP_GATE_INTERVAL;
+diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -1279,6 +1279,20 @@
+         $<$<BOOL:${PSX_SDL3}>:PSX_SDL3=1>)
+     target_link_libraries(overlay_capture_retry_test PRIVATE ${PSX_SDL_LIBRARIES})
+     add_test(NAME overlay_capture_retry_test COMMAND overlay_capture_retry_test)
++
++    add_executable(overlay_capture_early_seed_test
++        tests/test_overlay_capture_early_seed.cpp
++        src/overlay_capture.c
++        src/psx_phase_log.c
++        src/host_span_ring.c
++        src/psx_ram_geometry.c)
++    target_include_directories(overlay_capture_early_seed_test PRIVATE
++        include ${PSX_SDL_INCLUDE_DIRS})
++    target_compile_definitions(overlay_capture_early_seed_test PRIVATE
++        SDL_MAIN_HANDLED PSX_OVERLAY_CAPTURE_TEST=1
++        $<$<BOOL:${PSX_SDL3}>:PSX_SDL3=1>)
++    target_link_libraries(overlay_capture_early_seed_test PRIVATE ${PSX_SDL_LIBRARIES})
++    add_test(NAME overlay_capture_early_seed_test COMMAND overlay_capture_early_seed_test)
+ 
+     # PC evidence stays inside the dirty-page run: nothing recorded in the
+     # trailing delay-slot guard word (bead beads-eio.3.190).
