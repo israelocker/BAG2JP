@@ -128,7 +128,7 @@ static inline int strike_b1_draw_side(HeatDrawCtx* c, StrikeB1Fx* fx, int dt) {
 }
 
 static int bag2jp_strike_bag1_tick(uint32_t frame) {
-    if (psx_mod_read_word(B2_ROOT_ADDR) != 19u || psx_mod_read_word(B2_MODE_ADDR) != 2u ||
+    if (!b2_in_combat() ||
         psx_mod_read_word(B2_PHASE1_ADDR) != 1u || psx_mod_read_word(B2_PHASE2_ADDR) != 3u ||
         psx_mod_read_word(B2_PHASE3_ADDR) != 3u) { strike_b1_reset(); return 0; }
     uint32_t ot = psx_mod_read_word(B2_OT_ADDR), heap = psx_mod_read_word(B2_HEAP_ADDR);
@@ -149,7 +149,7 @@ static int bag2jp_strike_bag1_tick(uint32_t frame) {
     if (psx_mod_read_word(B2_PAUSE_ADDR) || dt < 0 || dt >= 8) dt = 0;
     int emitted = 0;
     for (uint32_t side = 0; side < 2; ++side) {
-        uint32_t chr = psx_mod_read_word(side ? B2_CHAR_P2_ADDR : B2_CHAR_P1_ADDR);
+        uint32_t chr = b2_side_character(side);
         uint32_t dancer = psx_mod_read_word(B2_DANCER_BASE + side * 8u);
         uint32_t opponent = psx_mod_read_word(B2_DANCER_BASE + (side ^ 1u) * 8u);
         /* Main-exe FUN_80031DAC: descriptor table [side * 19 + character]. */
