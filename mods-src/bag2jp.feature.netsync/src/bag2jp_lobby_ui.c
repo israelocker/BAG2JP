@@ -203,6 +203,8 @@ static int s_banner_frames = 0;
 /* P4: Dynamic XInput gamepad state + SDL3 per-window input sink queue */
 static uint16_t s_prev_pad = 0;
 static uint8_t s_sink_vk[256] = {0};
+/* SDL_GetTicksNS() when the lobby last opened; older presses belong to the menu. */
+static Uint64 s_open_ns = 0;
 static uint8_t s_frame_vk[256] = {0};
 /* UTF-8 text from SDL_EVENT_TEXT_INPUT, sink -> per-frame copy like the VK queue. */
 static char s_sink_text[128] = {0};
@@ -519,6 +521,7 @@ static int lobby_input_sink(const void* ev_ptr, void* ctx) {
             return 1;
         }
         if (s_mode == UI_CLOSED) return 0;
+        if (ev->key.timestamp < s_open_ns) return 1; /* the press that opened us */
         s_last_input_pad = 0;
         if (ev->key.key == s_key_cross) s_sink_btn |= BTN_CROSS;
         if (ev->key.key == s_key_circle) s_sink_btn |= BTN_CIRCLE;
@@ -528,6 +531,9 @@ static int lobby_input_sink(const void* ev_ptr, void* ctx) {
         return 1; /* consume while Lobby/Room is open */
     }
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && s_mode != UI_CLOSED) {
+        /* The menu confirm (circle = EAST = Escape here) can be delivered
+         * after ui_open; drop presses that happened before the lobby opened. */
+        if (ev->gbutton.timestamp < s_open_ns) return 1;
         int vk = 0;
         s_last_input_pad = 1;
         switch (ev->gbutton.button) {
@@ -764,6 +770,7 @@ void bag2jp_lobby_ui_open(int open) {
             /* The confirm button that opened the lobby is still held: absorb
              * it so it is not read as a fresh edge (B/0x2000 closes the lobby). */
             (void)poll_gamepad_edges();
+            s_open_ns = SDL_GetTicksNS();
             psx_host_set_ui_capture(1);
             if (!bag2jp_lobby_state()->connected) {
                 bag2jp_lobby_connect(s_server_host, s_server_port);

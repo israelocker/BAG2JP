@@ -1,4 +1,4 @@
-; Installer for BAG2JP release build (Bust A Groove 2 Dance Tengoku Mix recompiled).
+﻿; Installer for BAG2JP release build (Bust A Groove 2 Dance Tengoku Mix recompiled).
 ; Build (Windows): makensis -DPAYLOAD="<folder>" -DOUTDIR="<folder>" bag2jp_release.nsi
 ; Creates a single .exe installer that unpacks the full game folder.
 Unicode true
@@ -8,7 +8,7 @@ RequestExecutionLevel user
 !define APPNAME   "Bust A Groove 2"
 !define APPKEY    "BAG2JP"
 !ifndef VERSION
-  !define VERSION "0.2.8"
+  !define VERSION "0.2.10"
 !endif
 !ifndef PAYLOAD
   !error "pass -DPAYLOAD=<folder with the release files>"
