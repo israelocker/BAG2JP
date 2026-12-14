@@ -1,0 +1,488 @@
+diff --git a/runtime/include/psx_pad_thread.h b/runtime/include/psx_pad_thread.h
+new file mode 100644
+--- /dev/null
++++ b/runtime/include/psx_pad_thread.h
+@@ -0,0 +1,74 @@
++#pragma once
++
++/*
++ * Gamepad update thread (SDL3 only).
++ *
++ * SDL_UpdateJoysticks() runs the platform device detection under the global
++ * joystick lock. On Windows any HID device-change notification makes that a
++ * full DirectInput enumeration (~200 ms measured as an emulation-thread stall,
++ * hitchL 454.8 s). With the thread active, SDL's automatic joystick update in
++ * the event pump is disabled, a host thread calls SDL_UpdateJoysticks() every
++ * millisecond and copies the state of every opened gamepad into a snapshot,
++ * and rumble requests are applied by that thread. The emulation thread reads
++ * buttons, axes and attachment from the snapshot and never waits for a
++ * device enumeration.
++ *
++ * PSX_PAD_THREAD=0 keeps the previous in-pump behaviour (diagnostic).
++ * Include only from main.cpp, after psx_sdl.h: it remaps the SDL2-style
++ * controller names that main.cpp uses.
++ */
++
++#include "psx_sdl.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#if defined(PSX_SDL3)
++
++/* Starts the thread after the gamepad subsystem is initialized. Returns
++ * false (and leaves SDL's automatic update in place) when disabled or when
++ * the thread cannot be created. */
++bool psx_pad_thread_start(void);
++void psx_pad_thread_stop(void);
++bool psx_pad_thread_active(void);
++
++SDL_Gamepad *psx_pad_open(int device_index);
++void psx_pad_close(SDL_Gamepad *pad);
++bool psx_pad_get_button(SDL_Gamepad *pad, SDL_GamepadButton button);
++Sint16 psx_pad_get_axis(SDL_Gamepad *pad, SDL_GamepadAxis axis);
++bool psx_pad_get_attached(SDL_Gamepad *pad);
++bool psx_pad_rumble(SDL_Gamepad *pad, Uint16 low, Uint16 high, Uint32 ms);
++void psx_pad_update(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#undef SDL_GameControllerOpen
++#define SDL_GameControllerOpen psx_pad_open
++#undef SDL_GameControllerClose
++#define SDL_GameControllerClose psx_pad_close
++#undef SDL_GameControllerGetButton
++#define SDL_GameControllerGetButton psx_pad_get_button
++#undef SDL_GameControllerGetAxis
++#define SDL_GameControllerGetAxis psx_pad_get_axis
++#undef SDL_GameControllerGetAttached
++#define SDL_GameControllerGetAttached psx_pad_get_attached
++#undef SDL_GameControllerRumble
++#define SDL_GameControllerRumble psx_pad_rumble
++#undef SDL_GameControllerUpdate
++#define SDL_GameControllerUpdate psx_pad_update
++/* The thread must not outlive SDL. */
++#define SDL_Quit() (psx_pad_thread_stop(), SDL_Quit())
++
++#else
++
++#ifdef __cplusplus
++}
++#endif
++
++static inline bool psx_pad_thread_start(void) { return false; }
++static inline void psx_pad_thread_stop(void) {}
++
++#endif
+diff --git a/runtime/src/psx_pad_thread.c b/runtime/src/psx_pad_thread.c
+new file mode 100644
+--- /dev/null
++++ b/runtime/src/psx_pad_thread.c
+@@ -0,0 +1,262 @@
++/* Gamepad update thread: see include/psx_pad_thread.h. */
++#include "psx_pad_thread.h"
++
++#if defined(PSX_SDL3)
++
++#include <stdio.h>
++#include <string.h>
++
++#define PSX_PAD_THREAD_SLOTS 16
++#define PSX_PAD_THREAD_PERIOD_NS 1000000ull /* 1 ms */
++
++typedef struct {
++    SDL_Gamepad *pad;
++    int refs; /* SDL refcounts repeated opens of one device */
++    bool valid;
++    bool attached;
++    bool buttons[SDL_GAMEPAD_BUTTON_COUNT];
++    Sint16 axes[SDL_GAMEPAD_AXIS_COUNT];
++    bool rumble_pending;
++    Uint16 rumble_low;
++    Uint16 rumble_high;
++    Uint32 rumble_ms;
++    bool rumble_warned;
++} PadSlot;
++
++static SDL_Mutex *s_lock;
++static SDL_Thread *s_thread;
++static SDL_AtomicInt s_quit;
++static bool s_active;
++static PadSlot s_slots[PSX_PAD_THREAD_SLOTS];
++
++static PadSlot *find_slot(SDL_Gamepad *pad)
++{
++    for (int i = 0; i < PSX_PAD_THREAD_SLOTS; ++i)
++        if (s_slots[i].pad == pad) return &s_slots[i];
++    return NULL;
++}
++
++/* Lock order: s_io_lock -> s_lock; no SDL call runs while s_lock is held, so
++ * readers on the emulation thread never wait behind the joystick lock.
++ * s_io_lock keeps a handle alive while the thread uses it (held by close). */
++static SDL_Mutex *s_io_lock;
++
++/* Caller holds s_io_lock (not s_lock). Reads SDL into a local copy. */
++static void refresh_slot(int i)
++{
++    SDL_LockMutex(s_lock);
++    SDL_Gamepad *pad = s_slots[i].pad;
++    const bool rumble = s_slots[i].rumble_pending;
++    const Uint16 low = s_slots[i].rumble_low, high = s_slots[i].rumble_high;
++    const Uint32 ms = s_slots[i].rumble_ms;
++    s_slots[i].rumble_pending = false;
++    SDL_UnlockMutex(s_lock);
++    if (!pad) return;
++
++    PadSlot snap;
++    snap.attached = SDL_GamepadConnected(pad);
++    for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b)
++        snap.buttons[b] = SDL_GetGamepadButton(pad, (SDL_GamepadButton)b);
++    for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
++        snap.axes[a] = SDL_GetGamepadAxis(pad, (SDL_GamepadAxis)a);
++    const bool rumble_ok = !rumble || SDL_RumbleGamepad(pad, low, high, ms);
++
++    SDL_LockMutex(s_lock);
++    PadSlot *slot = &s_slots[i];
++    if (slot->pad == pad) {
++        slot->attached = snap.attached;
++        memcpy(slot->buttons, snap.buttons, sizeof(slot->buttons));
++        memcpy(slot->axes, snap.axes, sizeof(slot->axes));
++        slot->valid = true;
++        if (!rumble_ok && !slot->rumble_warned) {
++            fprintf(stderr, "psxrecomp runtime: pad thread rumble rejected: %s\n",
++                    SDL_GetError());
++            slot->rumble_warned = true;
++        }
++    }
++    SDL_UnlockMutex(s_lock);
++}
++
++static int SDLCALL pad_thread_main(void *unused)
++{
++    (void)unused;
++    while (!SDL_GetAtomicInt(&s_quit)) {
++        SDL_LockMutex(s_io_lock);
++        SDL_UpdateJoysticks();
++        for (int i = 0; i < PSX_PAD_THREAD_SLOTS; ++i) refresh_slot(i);
++        SDL_UnlockMutex(s_io_lock);
++        SDL_DelayPrecise(PSX_PAD_THREAD_PERIOD_NS);
++    }
++    return 0;
++}
++
++bool psx_pad_thread_start(void)
++{
++    if (s_active) return true;
++    const char *env = SDL_getenv("PSX_PAD_THREAD");
++    if (env && env[0] == '0') {
++        fprintf(stdout, "psxrecomp: pad thread disabled (PSX_PAD_THREAD=0)\n");
++        return false;
++    }
++    s_lock = SDL_CreateMutex();
++    s_io_lock = SDL_CreateMutex();
++    if (!s_lock || !s_io_lock) {
++        SDL_DestroyMutex(s_lock);
++        SDL_DestroyMutex(s_io_lock);
++        s_lock = s_io_lock = NULL;
++        return false;
++    }
++    SDL_SetAtomicInt(&s_quit, 0);
++    /* Set before the thread exists: from here on only the thread updates
++     * joysticks, so SDL_PumpEvents never runs device detection. */
++    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
++    s_active = true;
++    s_thread = SDL_CreateThread(pad_thread_main, "psx_pad", NULL);
++    if (!s_thread) {
++        s_active = false;
++        SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "1");
++        SDL_DestroyMutex(s_lock);
++        SDL_DestroyMutex(s_io_lock);
++        s_lock = s_io_lock = NULL;
++        fprintf(stderr, "psxrecomp runtime: pad thread not started: %s\n", SDL_GetError());
++        return false;
++    }
++    fprintf(stdout, "psxrecomp: pad thread active (SDL joystick update off the emulation thread)\n");
++    return true;
++}
++
++void psx_pad_thread_stop(void)
++{
++    if (!s_active) return;
++    SDL_SetAtomicInt(&s_quit, 1);
++    SDL_WaitThread(s_thread, NULL);
++    s_thread = NULL;
++    s_active = false;
++    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "1");
++    SDL_DestroyMutex(s_lock);
++    SDL_DestroyMutex(s_io_lock);
++    s_lock = s_io_lock = NULL;
++    memset(s_slots, 0, sizeof(s_slots));
++}
++
++bool psx_pad_thread_active(void)
++{
++    return s_active;
++}
++
++SDL_Gamepad *psx_pad_open(int device_index)
++{
++    SDL_Gamepad *pad = psx_sdl_game_controller_open(device_index);
++    if (!pad || !s_active) return pad;
++    SDL_LockMutex(s_lock);
++    /* SDL returns the same handle (refcounted) when it is already open. */
++    PadSlot *slot = find_slot(pad);
++    if (!slot) slot = find_slot(NULL);
++    if (slot && slot->pad != pad) {
++        memset(slot, 0, sizeof(*slot));
++        slot->pad = pad;
++    }
++    if (slot) ++slot->refs;
++    SDL_UnlockMutex(s_lock);
++    return pad;
++}
++
++void psx_pad_close(SDL_Gamepad *pad)
++{
++    if (!pad) return;
++    if (!s_active) {
++        SDL_CloseGamepad(pad);
++        return;
++    }
++    /* Rare; waits for the thread to stop using the handle. */
++    SDL_LockMutex(s_io_lock);
++    SDL_LockMutex(s_lock);
++    PadSlot *slot = find_slot(pad);
++    PadSlot last = {0};
++    if (slot && --slot->refs <= 0) {
++        last = *slot;
++        memset(slot, 0, sizeof(*slot));
++    } else if (slot && slot->rumble_pending) {
++        last = *slot;
++        slot->rumble_pending = false;
++    }
++    SDL_UnlockMutex(s_lock);
++    /* A queued stop (rumble 0 right before close) must still apply. */
++    if (last.rumble_pending)
++        (void)SDL_RumbleGamepad(pad, last.rumble_low, last.rumble_high, last.rumble_ms);
++    SDL_CloseGamepad(pad);
++    SDL_UnlockMutex(s_io_lock);
++}
++
++/* Snapshot read; falls back to SDL for handles the thread has not seen yet
++ * (unregistered, or opened since the last thread pass). */
++bool psx_pad_get_button(SDL_Gamepad *pad, SDL_GamepadButton button)
++{
++    if (s_active && pad && button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT) {
++        SDL_LockMutex(s_lock);
++        PadSlot *slot = find_slot(pad);
++        if (slot && slot->valid) {
++            const bool v = slot->buttons[button];
++            SDL_UnlockMutex(s_lock);
++            return v;
++        }
++        SDL_UnlockMutex(s_lock);
++    }
++    return SDL_GetGamepadButton(pad, button);
++}
++
++Sint16 psx_pad_get_axis(SDL_Gamepad *pad, SDL_GamepadAxis axis)
++{
++    if (s_active && pad && axis >= 0 && axis < SDL_GAMEPAD_AXIS_COUNT) {
++        SDL_LockMutex(s_lock);
++        PadSlot *slot = find_slot(pad);
++        if (slot && slot->valid) {
++            const Sint16 v = slot->axes[axis];
++            SDL_UnlockMutex(s_lock);
++            return v;
++        }
++        SDL_UnlockMutex(s_lock);
++    }
++    return SDL_GetGamepadAxis(pad, axis);
++}
++
++bool psx_pad_get_attached(SDL_Gamepad *pad)
++{
++    if (s_active && pad) {
++        SDL_LockMutex(s_lock);
++        PadSlot *slot = find_slot(pad);
++        if (slot && slot->valid) {
++            const bool v = slot->attached;
++            SDL_UnlockMutex(s_lock);
++            return v;
++        }
++        SDL_UnlockMutex(s_lock);
++    }
++    return SDL_GamepadConnected(pad);
++}
++
++/* Queued for the thread (applied within ~1 ms); the latest request wins. */
++bool psx_pad_rumble(SDL_Gamepad *pad, Uint16 low, Uint16 high, Uint32 ms)
++{
++    if (s_active && pad) {
++        SDL_LockMutex(s_lock);
++        PadSlot *slot = find_slot(pad);
++        if (slot) {
++            slot->rumble_low = low;
++            slot->rumble_high = high;
++            slot->rumble_ms = ms;
++            slot->rumble_pending = true;
++            SDL_UnlockMutex(s_lock);
++            return true;
++        }
++        SDL_UnlockMutex(s_lock);
++    }
++    return SDL_RumbleGamepad(pad, low, high, ms);
++}
++
++void psx_pad_update(void)
++{
++    if (!s_active) SDL_UpdateGamepads();
++}
++
++#endif
+diff --git a/runtime/tests/test_pad_thread.c b/runtime/tests/test_pad_thread.c
+new file mode 100644
+--- /dev/null
++++ b/runtime/tests/test_pad_thread.c
+@@ -0,0 +1,86 @@
++/* psx_pad_thread: snapshot reads must not wait for a held SDL joystick lock
++ * (stands in for a Windows DirectInput enumeration inside
++ * SDL_UpdateJoysticks), and must track a virtual gamepad's state. */
++#include "psx_pad_thread.h"
++
++#include <stdio.h>
++
++static int fails;
++#define CHECK(c, msg) do { if (!(c)) { fprintf(stderr, "FAIL: %s\n", msg); ++fails; } } while (0)
++
++static int SDLCALL hold_joystick_lock(void *ms)
++{
++    SDL_LockJoysticks();
++    SDL_Delay((Uint32)(uintptr_t)ms);
++    SDL_UnlockJoysticks();
++    return 0;
++}
++
++static void wait_passes(void) { SDL_Delay(20); }
++
++int main(void)
++{
++    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
++    if (SDL_Init(SDL_INIT_GAMEPAD) != 0) { /* psx_sdl.h: SDL2 return convention */
++        fprintf(stderr, "SKIP: SDL_Init: %s\n", SDL_GetError());
++        return 77;
++    }
++    SDL_VirtualJoystickDesc desc;
++    SDL_INIT_INTERFACE(&desc);
++    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
++    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
++    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
++    desc.name = "psx_pad_thread_test";
++    SDL_JoystickID vid = SDL_AttachVirtualJoystick(&desc);
++    CHECK(vid != 0, "attach virtual joystick");
++    SDL_Joystick *vjoy = SDL_OpenJoystick(vid);
++    CHECK(vjoy != NULL, "open virtual joystick");
++
++    CHECK(psx_pad_thread_start(), "thread start");
++    CHECK(psx_pad_thread_active(), "thread active");
++
++    int index = -1, count = 0;
++    SDL_JoystickID *ids = SDL_GetJoysticks(&count);
++    for (int i = 0; ids && i < count; ++i) if (ids[i] == vid) index = i;
++    SDL_free(ids);
++    SDL_Gamepad *pad = psx_pad_open(index);
++    CHECK(pad != NULL, "open gamepad through psx_pad_open");
++
++    SDL_SetJoystickVirtualButton(vjoy, SDL_GAMEPAD_BUTTON_SOUTH, true);
++    SDL_SetJoystickVirtualAxis(vjoy, SDL_GAMEPAD_AXIS_LEFTX, 12345);
++    wait_passes();
++    CHECK(psx_pad_get_button(pad, SDL_GAMEPAD_BUTTON_SOUTH), "button pressed via snapshot");
++    CHECK(psx_pad_get_axis(pad, SDL_GAMEPAD_AXIS_LEFTX) == 12345, "axis via snapshot");
++    CHECK(psx_pad_get_attached(pad), "attached via snapshot");
++
++    /* Hold the joystick lock 200 ms in another thread; reads must stay fast. */
++    SDL_Thread *holder = SDL_CreateThread(hold_joystick_lock, "holder", (void *)(uintptr_t)200);
++    SDL_Delay(10);
++    Uint64 worst = 0;
++    for (int i = 0; i < 100; ++i) {
++        const Uint64 t0 = SDL_GetTicksNS();
++        (void)psx_pad_get_button(pad, SDL_GAMEPAD_BUTTON_SOUTH);
++        (void)psx_pad_get_axis(pad, SDL_GAMEPAD_AXIS_LEFTX);
++        (void)psx_pad_get_attached(pad);
++        (void)psx_pad_rumble(pad, 0, 0, 0);
++        psx_pad_update();
++        const Uint64 dt = SDL_GetTicksNS() - t0;
++        if (dt > worst) worst = dt;
++        SDL_Delay(1);
++    }
++    SDL_WaitThread(holder, NULL);
++    printf("worst read while joystick lock held: %.3f ms\n", (double)worst / 1e6);
++    CHECK(worst < 5000000ull, "reads do not wait for the joystick lock (< 5 ms)");
++
++    SDL_SetJoystickVirtualButton(vjoy, SDL_GAMEPAD_BUTTON_SOUTH, false);
++    wait_passes();
++    CHECK(!psx_pad_get_button(pad, SDL_GAMEPAD_BUTTON_SOUTH), "button released after lock");
++
++    psx_pad_close(pad);
++    SDL_CloseJoystick(vjoy);
++    SDL_DetachVirtualJoystick(vid);
++    SDL_Quit();
++    CHECK(!psx_pad_thread_active(), "SDL_Quit stops the thread");
++    printf(fails ? "FAILED (%d)\n" : "PASS\n", fails);
++    return fails ? 1 : 0;
++}
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -245,6 +245,7 @@
+ extern "C" void psx_game_codegen_forward_if_built(int argc, char** argv);
+ #endif
+ #include "psx_sdl.h"
++#include "psx_pad_thread.h"
+ #include "window_fullscreen.h"
+ #if defined(PSX_SDL3)
+ /*
+@@ -21241,6 +21242,9 @@
+             g_players[s].deadzone = controller_deadzone;
+     }
+     controller_deadzone = g_players[0].deadzone;
++    /* Before the handles open, so every player pad is read from the thread's
++     * snapshot (device enumeration off the emulation thread). */
++    psx_pad_thread_start();
+     refresh_player_devices();  /* open SDL handles to match the player config */
+ #ifndef PSX_SDL_NO_AUDIO
+     audio_trace_init();
+diff --git a/runtime/runtime.cmake b/runtime/runtime.cmake
+--- a/runtime/runtime.cmake
++++ b/runtime/runtime.cmake
+@@ -373,6 +373,7 @@
+     ${PSXRECOMP_ROOT}/runtime/src/psx_sdl_audio.cpp
+     ${PSXRECOMP_ROOT}/runtime/src/psx_stick.c
+     ${PSXRECOMP_ROOT}/runtime/src/psx_jogcon_ffb_sdl.cpp
++    ${PSXRECOMP_ROOT}/runtime/src/psx_pad_thread.c
+     ${PSXRECOMP_ROOT}/runtime/src/local_mouse_policy.cpp
+     ${PSXRECOMP_ROOT}/runtime/src/local_mouse_sdl.cpp
+     ${PSXRECOMP_ROOT}/runtime/src/memory.c
+diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -853,6 +853,15 @@
+     add_executable(jogcon_ffb_sdl_test tests/test_jogcon_ffb_sdl.cpp
+                    src/psx_jogcon_ffb_sdl.cpp)
+     target_include_directories(jogcon_ffb_sdl_test PRIVATE include)
++    # Gamepad update thread: snapshot reads must not wait for the joystick
++    # lock (device enumeration). SDL3 only.
++    if(PSX_SDL3)
++        add_executable(pad_thread_test tests/test_pad_thread.c src/psx_pad_thread.c)
++        target_include_directories(pad_thread_test PRIVATE include)
++        target_link_libraries(pad_thread_test PRIVATE ${PSX_SDL_LIBRARIES})
++        target_compile_definitions(pad_thread_test PRIVATE PSX_SDL3=1)
++        add_test(NAME pad_thread_test COMMAND pad_thread_test)
++    endif()
+     target_link_libraries(jogcon_ffb_sdl_test PRIVATE ${PSX_SDL_LIBRARIES})
+     target_compile_definitions(jogcon_ffb_sdl_test PRIVATE
+         $<$<BOOL:${PSX_SDL3}>:PSX_SDL3=1>)
