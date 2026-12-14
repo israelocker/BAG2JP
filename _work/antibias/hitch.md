@@ -145,3 +145,8 @@ Alternativa: re-instrumentar la ruta Vulkan por fotograma (hunks de `PSX_VK_PERF
 - Cold review 1: defects (medium: failed write retried every tick without backoff; low: evidence cleared by game stores before forced capture) -> fixed. Cold review 2: OK; residual low notes: while a failed forced write waits, a newer module's table is not polled (old entries re-injected = unused code compiled at worst); a permanent write failure keeps the force branch blocking periodic captures.
 - Patch: patches/psxrecomp-early-seed.patch 13258 bytes (_work/antibias/mkpatch_earlyseed.py; reverse-check OK).
 - Not done: in-game measurement (needs owner OK): cold-cache VS run with PSX_AC_EARLY_SEED=8008F890 PSX_AC_PHASE_LOG=8005d3d4,8005f7cc, compare first-DLL frame vs song start and mid-song compile count. No loading-screen hold implemented (decide after measurement).
+
+## Phase 4 step 1 (2026-12-14)
+- cache_inventory.py: exp-8mb cache 1.00 GB; stale gcc.old 498 MB + tcc.old 74 MB; 211 leaked tcc_inc_* (~185 MB); region 0008F000 66 tiny .ranges fragments.
+- Fix: compile_overlays.py _bom_free_incdir registers atexit rmtree (patches/psxrecomp-tcc-incdir-cleanup.patch). Check: call + process exit -> dir removed (Test-Path False). Shipped overlay_toolchain copy not yet updated (deploy needs owner OK). Cold review optional (host tool), omitted.
+- Next: Phase 4 step 2 (dedupe/merge region fragments); deletion of stale cache dirs needs owner OK.
