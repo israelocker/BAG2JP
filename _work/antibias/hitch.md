@@ -149,4 +149,5 @@ Alternativa: re-instrumentar la ruta Vulkan por fotograma (hunks de `PSX_VK_PERF
 ## Phase 4 step 1 (2026-12-14)
 - cache_inventory.py: exp-8mb cache 1.00 GB; stale gcc.old 498 MB + tcc.old 74 MB; 211 leaked tcc_inc_* (~185 MB); region 0008F000 66 tiny .ranges fragments.
 - Fix: compile_overlays.py _bom_free_incdir registers atexit rmtree (patches/psxrecomp-tcc-incdir-cleanup.patch). Check: call + process exit -> dir removed (Test-Path False). Shipped overlay_toolchain copy not yet updated (deploy needs owner OK). Cold review optional (host tool), omitted.
-- Next: Phase 4 step 2 (dedupe/merge region fragments); deletion of stale cache dirs needs owner OK.
+- Dedupe analysis (cache_dedupe.py, read-only): region 0008F000 has 89 fragments with 633 identity entries but only 232 unique (entry, code_crc); 17 fragments are fully covered by others, so deleting them would reclaim 2.47 MB of DLLs and leave 72 fragments. Compared with the 572 MB of stale/leaked compiler dirs, dedupe is minor: the real cleanup for a shipped cache is dropping old codegen tags and tmp dirs.
+- Next: Phase 4 step 2 (coverage walk) needs in-game runs (owner OK). No cache files deleted in this session.

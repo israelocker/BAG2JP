@@ -6,7 +6,7 @@
     "acceptance": false,
     "note": "notes/shorty-import.md",
     "previous_task": "plans/pending/options-soundtracks-screen-plan.md",
-    "next_action": "Hitch plan Phases 1+2 built/host-tested/reviewed; Phase 3 steps 1-3 done (Ghidra load path, PSX_AC_PHASE_LOG instrumentation, compile-on-load seeding PSX_AC_EARLY_SEED=8008F890; patches psxrecomp-phase-log.patch, psxrecomp-early-seed.patch; log _work/antibias/hitch.md). Next without owner: Phase 4 step 1 (overlay cache inventory/dedupe of tiny .ranges fragments). Needs owner OK: deploy perf-next BAG2JP.exe to BAG2JP-exp-8mb (keep expanded-ram mod), recorded 16-min demo + pad plug/unplug (phases 1+2) and cold-cache VS run with PSX_AC_EARLY_SEED=8008F890 PSX_AC_PHASE_LOG=8005d3d4,8005f7cc (phase 3 step 4)."
+    "next_action": "Hitch plan: Phases 1-3 done (Phase 3 step 3 early-seed trigger; in-game measurement pending). Phase 4 step 1 done: cache inventory + dedupe analysis (exp-8mb cache 1.00 GB; 572 MB stale/leaked compiler dirs; region 0008F000 232 unique identities, 17 redundant fragments = 2.47 MB); tcc_inc leak fixed in compile_overlays.py (patches/psxrecomp-tcc-incdir-cleanup.patch). Next without owner: nothing left that does not need in-game runs. Needs owner OK: deploy perf-next BAG2JP.exe to BAG2JP-exp-8mb (keep expanded-ram mod), recorded 16-min demo + pad plug/unplug, cold-cache VS run with PSX_AC_EARLY_SEED=8008F890 PSX_AC_PHASE_LOG=8005d3d4,8005f7cc, and the Phase 4 coverage walk (all stages/characters/modes) that needs the game running."
   },
   "gaps": [
     "animation-grid-edges",
@@ -14,5 +14,5 @@
   ],
   "history": "_work/current-state-history.json",
   "handoff": "HANDOFF.md",
-  "timestamp": "2026-12-14T10:45:46"
+  "timestamp": "2026-12-14T12:13:25"
 }
