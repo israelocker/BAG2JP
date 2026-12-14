@@ -6618,3 +6618,10 @@ Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue
 - Interpretacion provisional (mecanismo sin confirmar): aplicar el clip autentico de Heat al esqueleto/tablas de Comet puede escribir fuera de rango durante la decodificacion de pose y corromper buffers de subida de texturas; la lista blanca evita ese dano. P2b (generacion autentica por receptor) sigue pendiente.
 - Siguiente: reproducir `caught2` con capturas para confirmar la repeticion y analizar el formato de tracks/esqueleto (conteo de huesos Comet vs Heat) para decidir si un retargeting acotado es viable.
 - Evidencia: `_work/antibias/caught1.out`, `caught2.out`, `caught3.out`, `_work/antibias/caught3/f007170_00.png`.
+
+## 2026-12-14: ancla del humo de Gas-O (rival vs Gas-O)
+
+- Corrección del owner: el tanque y las burbujas van anclados al rival; el humo (efecto de gas) es de Gas-O.
+- Evidencia: `_work/gaso/native-smoke-decompile/801d7c04.c` usa la matriz +0x840, traslación +0x854 y escala +0x43bc del actor del humo; `_work/gaso/native-tank-particle-binding-decompile/801d5de0.c` (tanque/burbujas) es quien lee `dancer_base[side ^ 1]`. El ancla anterior (hueso 8 del esqueleto) se sustituyó por la matriz de modelo de Gas-O (`B2_DANCER_MTX_OFF`); las partículas quedan en espacio de mundo y el dibujo aplica solo la cámara (BAG1 dibuja con la matriz de vista 0x8006f650).
+- Estado: compilado en el árbol perf-next; los escenarios host no cambian respecto a HEAD (diffs=0), pero el harness no ejerce la ruta del humo. Falta aceptación en juego del owner. Cambio sin commit.
+- Revisión fría: rondas 1 y 2 RECHAZADAS por defectos reales corregidos (mezcla de actores en dibujo; doble aplicación de la matriz); una ronda posterior quedó sin efecto tras la corrección del owner.
