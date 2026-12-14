@@ -1,0 +1,136 @@
+psxrecomp: idle_skip disabled
+psxrecomp: overlay_region_floor = 0x5D000 (game text end), text_image_lo = 0x10000
+psxrecomp: loaded game config D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\game.toml (BAG2JP, SLPM-86219)
+psxrecomp: additive overlay capture store = D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\overlay_captures.json (+ .d history)
+psxrecomp: tcc tier using bundled toolchain (D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\overlay_toolchain)
+psxrecomp: overlay autocompile interpreter: D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\overlay_toolchain\python\python.exe
+psxrecomp: overlay autocompile enabled (tcc); cache=D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\cache; captures=D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\overlay_captures.json
+psxrecomp: mod feature psx.enhancement.8mb-ram/8mb-ram activated implicitly (required by bag2jp.experimental.expanded-ram/expanded-ram)
+psxrecomp: mod selected external frame generation x0 (guest cadence unchanged)
+psxrecomp: mod selected fixed display aspect 16:9
+psxrecomp: texture pack: preloaded 82/82 images (524.8 MiB) in 523 ms (complete); 0 over the 1024 MiB preload cap, 0 failed (0 worker errors); the rest decode on demand
+psxrecomp: texture pack 'D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\mods\texture-packs\SLPM-86219': 82 replacements, 0 ambiguous, 0 ignored
+psxrecomp: HD textures: D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\mods\texture-packs\SLPM-86219 (replacements on, dumping off)
+psxrecomp runtime: loading BIOS from D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\bios/openbios.bin
+psxrecomp: renderer = vulkan (vulkan)
+psxrecomp: renderer backend requested: vulkan
+psxrecomp: host enhancements: Internal Resolution 4K
+psxrecomp: host enhancements: Image Filtering
+psxrecomp: geometry correction on, perspective texturing on, precise culling (PGXP mod)
+psxrecomp: widescreen 16:9 (GTE X-squash + stretched present; engages at game entry)
+psxrecomp: internal resolution 4K (reference 240 lines): 9x requested
+psxrecomp: supersampling 9x (antialiasing on, texture filter xbr)
+psxrecomp: disc region NTSC-J (serial SLPM-86219)
+psxrecomp: text image guard armed (0x80010000..0x8005D000, local EXE)
+[Keybinds] Loaded D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\keybinds.ini
+psxrecomp: pad thread active (SDL joystick update off the emulation thread)
+psxrecomp: host panel 144.0 Hz does not match guest cadence; keeping 59.83 Hz pacing
+psxrecomp: vulkan: device = NVIDIA GeForce RTX 3090 (maxImageDimension2D=32768, max_scale=16x, scale=9x)
+psxrecomp: vulkan: loaded pipeline cache (244260 bytes)
+psxrecomp: vulkan: swapchain present mode=IMMEDIATE images=3 (requested min 3) fg=0
+psxrecomp: vulkan fast path enabled (PSX_VK_FAST=1)
+psxrecomp: vulkan: instance/device/swapchain/VRAM + raw mirror/pipelines ready
+psxrecomp: present cadence: wall-clock pacer (16.7151 ms/frame)
+psxrecomp: bios_hle kernel-call tier unavailable on OPENBIOS (no DeliverEvent anchor); kernel calls stay LLE
+psxrecomp: bios_backend=LLE (recompiled BIOS)  bios_boot=HLE (shell skipped)  image=OPENBIOS
+psxrecomp runtime: executing from PC=0xBFC00000
+psxrecomp: thread scheduler = HLE (deterministic TCB) (PSX_HLE_SCHEDULER)
+psxrecomp: render thread on (Vulkan, 2 frame(s) in flight)
+psxrecomp: applied mod plan 050fd12bdf90b015ae4efd18c490d59ccb59da402354d52b13fff399eab6529c
+psxrecomp: adaptive frame pacer enabled (PSX_PACER_ADAPTIVE=1)
+psxrecomp: vulkan: swapchain present mode=IMMEDIATE images=3 (requested min 3) fg=0
+psxrecomp: vk_perf frame=150 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=450 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=750 oneshots=10 submits=1 syncs=1 wait_us=683 geo=2 tex=4 blits=2 wide=0
+psxrecomp: vk_perf frame=1050 oneshots=15 submits=1 syncs=1 wait_us=541 geo=2 tex=9 blits=2 wide=0
+psxrecomp: vk_perf frame=1350 oneshots=15 submits=1 syncs=1 wait_us=572 geo=2 tex=9 blits=2 wide=0
+psxrecomp: vk_perf frame=1650 oneshots=15 submits=1 syncs=1 wait_us=778 geo=2 tex=9 blits=2 wide=0
+psxrecomp: vk_perf frame=1950 oneshots=16 submits=1 syncs=1 wait_us=668 geo=2 tex=10 blits=2 wide=0
+psxrecomp: vk_perf frame=2250 oneshots=4 submits=1 syncs=1 wait_us=526 geo=0 tex=0 blits=2 wide=0
+psxrecomp: vk_perf frame=2550 oneshots=38 submits=1 syncs=1 wait_us=588 geo=1 tex=33 blits=2 wide=0
+psxrecomp: vk_perf frame=2850 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=3150 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=3450 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=3750 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=4050 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=4350 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=4650 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=4950 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=5250 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=5550 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=5850 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=6150 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=6450 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=6750 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=7050 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=7350 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=7650 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=7950 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=8250 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=8550 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=8850 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=9150 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=9450 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=9750 oneshots=1121 submits=1 syncs=1 wait_us=4584 geo=471 tex=643 blits=3 wide=0
+psxrecomp: vk_perf frame=10050 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=10350 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=10650 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=10950 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=11250 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=11550 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: lsfg: engine ready 1257x953 src_layers=2 dst_layers=1 (shared device)
+psxrecomp: mod selected external frame generation x2 (guest cadence unchanged)
+psxrecomp: vulkan: rebuilding swapchain for frame generation (was non-FIFO)
+psxrecomp: vulkan: swapchain present mode=FIFO images=4 (requested min 4) fg=1
+psxrecomp: lsfg: engine ready 1257x953 src_layers=2 dst_layers=1 (shared device)
+psxrecomp: vk_perf frame=11850 oneshots=562 submits=1 syncs=1 wait_us=3206 geo=265 tex=293 blits=2 wide=0
+psxrecomp: lsfg_rate presents_per_s=119.3 generated_per_s=58.9
+psxrecomp: vk_perf frame=12150 oneshots=461 submits=1 syncs=1 wait_us=3653 geo=230 tex=227 blits=2 wide=0
+psxrecomp: lsfg_rate presents_per_s=119.7 generated_per_s=59.8
+psxrecomp: vk_perf frame=12450 oneshots=523 submits=1 syncs=1 wait_us=2617 geo=237 tex=282 blits=2 wide=0
+psxrecomp: mod selected external frame generation x0 (guest cadence unchanged)
+psxrecomp: vk_perf frame=12750 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=13050 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=13350 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=13650 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=13950 oneshots=1265 submits=1 syncs=1 wait_us=4598 geo=569 tex=690 blits=3 wide=0
+psxrecomp: vk_perf frame=14250 oneshots=1266 submits=1 syncs=1 wait_us=4037 geo=564 tex=698 blits=2 wide=0
+psxrecomp: mod selected external frame generation x2 (guest cadence unchanged)
+psxrecomp: lsfg_rate presents_per_s=3.7 generated_per_s=1.9
+psxrecomp: vk_perf frame=14550 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: lsfg_rate presents_per_s=119.4 generated_per_s=59.6
+psxrecomp: vk_perf frame=14850 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: lsfg_rate presents_per_s=114.6 generated_per_s=57.2
+psxrecomp: mod selected external frame generation x0 (guest cadence unchanged)
+psxrecomp: vk_perf frame=15150 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=15450 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=15750 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=16050 oneshots=828 submits=1 syncs=1 wait_us=2888 geo=372 tex=449 blits=3 wide=0
+psxrecomp: vk_perf frame=16350 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=16650 oneshots=930 submits=1 syncs=1 wait_us=3816 geo=425 tex=498 blits=3 wide=0
+psxrecomp: vk_perf frame=16950 oneshots=1116 submits=1 syncs=1 wait_us=3116 geo=514 tex=595 blits=3 wide=0
+psxrecomp: vk_perf frame=17250 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=17550 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=17850 oneshots=4 submits=1 syncs=1 wait_us=450 geo=0 tex=0 blits=2 wide=0
+psxrecomp: vk_perf frame=18150 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=18450 oneshots=357 submits=1 syncs=1 wait_us=2139 geo=152 tex=201 blits=2 wide=0
+psxrecomp: vk_perf frame=18750 oneshots=269 submits=1 syncs=1 wait_us=2162 geo=90 tex=166 blits=6 wide=0
+psxrecomp: vk_perf frame=19050 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=19350 oneshots=868 submits=1 syncs=1 wait_us=6464 geo=334 tex=527 blits=3 wide=0
+psxrecomp: vk_perf frame=19650 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=19950 oneshots=778 submits=1 syncs=1 wait_us=5271 geo=345 tex=429 blits=2 wide=0
+psxrecomp: vk_perf frame=20250 oneshots=322 submits=1 syncs=1 wait_us=2644 geo=129 tex=186 blits=3 wide=0
+psxrecomp: vk_perf frame=20550 oneshots=521 submits=1 syncs=1 wait_us=2186 geo=252 tex=265 blits=2 wide=0
+psxrecomp: vk_perf frame=20850 oneshots=640 submits=1 syncs=1 wait_us=3580 geo=293 tex=338 blits=4 wide=0
+psxrecomp: vk_perf frame=21150 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=21450 oneshots=1279 submits=1 syncs=1 wait_us=3163 geo=554 tex=718 blits=3 wide=0
+psxrecomp: vk_perf frame=21750 oneshots=564 submits=1 syncs=1 wait_us=2414 geo=252 tex=308 blits=2 wide=0
+psxrecomp: vk_perf frame=22050 oneshots=874 submits=1 syncs=1 wait_us=2167 geo=394 tex=476 blits=2 wide=0
+psxrecomp: vk_perf frame=22350 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=22650 oneshots=696 submits=1 syncs=1 wait_us=3829 geo=320 tex=369 blits=3 wide=0
+psxrecomp: vk_perf frame=22950 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=23250 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=23550 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=23850 oneshots=0 submits=0 syncs=1 wait_us=0 geo=0 tex=0 blits=0 wide=0
+psxrecomp: vk_perf frame=24150 oneshots=42 submits=1 syncs=1 wait_us=898 geo=1 tex=37 blits=2 wide=0
+psxrecomp: vk_perf frame=24450 oneshots=115 submits=1 syncs=1 wait_us=2506 geo=28 tex=83 blits=2 wide=0
