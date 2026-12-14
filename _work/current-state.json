@@ -6,7 +6,7 @@
     "acceptance": false,
     "note": "notes/shorty-import.md",
     "previous_task": "plans/pending/options-soundtracks-screen-plan.md",
-    "next_action": "Cache cleanup DONE (exp-8mb cache 1.12 GB -> 123 MB, backup deleted after a verified smoke run). Remaining hitch items: in-game validation of the hardened exe (be8ff49 patch not yet deployed/tested), unexplained ~33 ms frames around frame 8000-8400, pad plug/unplug test with real hardware, packaging must ship matching overlay_toolchain + psxrecomp-game.exe. Owner priority: zero stalls while dancing."
+    "next_action": "Hitch hardening DEPLOYED and VALIDATED in-game (exe D799375B... in exp-8mb): practice run and 2P run (-Downs 1) both with zero frames >100 ms and compile windows at 16.8-17.1 ms. Remaining: unexplained ~33-41 ms single frames mid-game (e.g. frame 13114 practice), pad plug/unplug test with real hardware, packaging must ship matching overlay_toolchain + psxrecomp-game.exe, optional .ranges dedupe (cache_dedupe.py). Owner priority: zero stalls while dancing."
   },
   "gaps": [
     "animation-grid-edges",
