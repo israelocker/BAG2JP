@@ -1,12 +1,12 @@
 ---
 id: bag2jp-audio-latency
-title: "Latencia de audio percibida: cadena del host, no el emulador"
-tags: ["diagnostico", "audio", "host", "wasapi", "sonar"]
-summary: "Procedimiento y números medidos para descartar el emulador cuando el sonido del menú llega tarde. Caso 2026-12-01: ~0,5 s de retraso de audio con vídeo instantáneo; la causa estaba en la cadena de audio de Windows (SteelSeries Sonar), no en BAG2JP, y un reinicio la eliminó."
-related: ["notes/assets.md", "notes/online.md", "config/project.toml"]
+title: "Latencia de audio percibida: cadena del host y compensación de música"
+tags: ["diagnostico", "audio", "host", "wasapi", "sonar", "sincronizacion"]
+summary: "Medición y diagnóstico de latencia de audio. Caso 2026-12-01: ~0,5 s de retraso con vídeo instantáneo; la causa era SteelSeries Sonar y un reinicio la eliminó. Caso 2026-12-15: desfase música/juego en solos; modelo PS1 frente al port, desglose de la latencia A, tabla de opciones y compensación de la música por la latencia de salida (PSX_AUDIO_SYNC_COMP)."
+related: ["notes/assets.md", "notes/online.md", "config/project.toml", "notes/character-import-testing.md"]
 created: "2026-12-01"
-updated: "2026-12-01"
-edited: "2026-12-01"
+updated: "2026-12-15"
+edited: "2026-12-15"
 doc_kind: topic
 ---
 
@@ -76,3 +76,84 @@ de WASAPI (`GetStreamLatency` devuelve 0 y el endpoint no expone `IAudioClock`).
 Advertencia de método: PrintWindow devuelve fotogramas duplicados o parciales con
 GL y no sirve para medir latencia; gdigrab captura el escritorio y puede grabar
 otras ventanas del owner (ocurrió), así que no usarlo sin confirmar el foco.
+
+## Caso 2026-12-15: desfase música/juego en los solos (compensación implementada, pendiente de aceptación)
+
+Síntoma del owner: en los solos el juego parece ir **por delante** de la música y
+el desfase sobrevive a reiniciar el combate. Requisito del owner: "el juego debe
+respetar al audio como master", sin tirones mientras se baila.
+
+### Modelo PS1 frente al port
+
+En la PS1 la CPU y la SPU comparten un solo reloj (33,8688 MHz; 44,1 kHz =
+768 ciclos por muestra) y el audio tenía un FIFO hardware mínimo: por diseño no
+se podía acumular un desfase entre lo que suena y lo que el juego juzga. El port
+tiene **dos relojes independientes** - el compás de frames (16,715 ms/frame,
+59,83 Hz medidos) y la tarjeta de sonido (44,1 kHz o la frecuencia del host) -
+unidos por búferes de software: anillo de audio (rab/DRC), búfer del dispositivo
+SDL, motor WASAPI y mezclador virtual.
+
+### Desglose de la latencia A (salida de audio)
+
+| Componente | Valor | Fuente |
+|---|---|---|
+| Anillo DRC (`[audio] buffer_ms`) | 40 ms desplegado (45 ms árbol de compilación) | `game.toml` + `PSX_AUDIO_LOG` (fill ~40,0) |
+| Dispositivo SDL | 256 frames = **5,8 ms** a 44100 Hz | línea de arranque del runtime |
+| Motor WASAPI | periodo ~10 ms | medición 2026-12-01 |
+| Mezclador virtual / DAC | no medible | Sonar no expone `IAudioClock`; `GetStreamLatency` = 0 |
+
+Suma visible por software: **45 ms** (anillo 40 + dispositivo 5,8). La latencia de
+vídeo V (~2 frames del present ring ≈ 33 ms + salida de pantalla) no la corrige el
+compás: retrasar frames retrasa audio y vídeo por igual.
+
+### Medición de extremo a extremo: no factible en este host
+
+La captura por loopback WASAPI devuelve **silencio** en este entorno: tanto el
+loopback del proceso del juego (los `process_audio.f32` de `_work/recordings` son
+ruido denormal) como el loopback de un pitido de 1 s por `winsound` en el endpoint
+por defecto (pico 5,8e-6). No se puede medir la cadena completa por software; lo
+que queda medible son los contadores internos (anillo) y los números de
+dispositivo, y el juicio final del desfase es del owner por oído.
+
+### Opciones comparadas
+
+| Opción | Latencia esperada | Estabilidad | Riesgo de tirón | Complejidad | Invasión del juego |
+|---|---|---|---|---|---|
+| (a) compás guiado por el reloj de audio | no reduce A; añade hasta ~A de retraso al vídeo | estable si el servo es lento | medio (el servo ya limita ±2 %) | alta | nula (runtime) |
+| (b) compensar en el juicio | elimina el error de juicio; deja notas/música desalineadas visualmente | alta | ninguno | media-alta | sí (MIPS/Ghidra) |
+| (c) resync acotado | ya existe: recorte a target+~5,8 ms en el DRC | buena | recorte audible posible | baja (hecho) | nula |
+| (d) remuestreo exacto + integrador | corrige deriva, no A | mejor con `ki_per_s` > 0 (hoy 0 por diseño P-only) | bajo | baja | nula |
+| (e) recortar latencia de vídeo | reduce V (≈33 ms) | - | bajo | media | nula |
+| **(f) adelantar la música por A al inicio de la canción** | cancela A en la relación música-baile/juicio (promedio) | alta: no toca el anillo ni el compás | muy bajo (un salto al inicio) | baja | nula (usa el mecanismo `[song_sync]`) |
+
+Recomendación: **(f)**. Alinear la música oída con el chart corrige a la vez el
+juicio y la relación baile-música sin tocar el reloj del juego; (b) requeriría
+cambiar lógica MIPS y dejaría las notas desalineadas; (e) sola empeora la relación
+(las notas quedarían aún más adelantadas respecto a la música).
+
+### Implementación (árbol de compilación, 2026-12-15)
+
+- `PSX_AUDIO_SYNC_COMP=1`: al abrir el dispositivo de audio se calcula
+  `comp_ms = buffer ring + frames del dispositivo` (+ `PSX_AUDIO_SYNC_COMP_EXTRA_MS`
+  opcional) y se llama `cdrom_set_audio_latency_comp(comp_ms)` (0..5000).
+- En el primer seek XA lejano de cada canción de baile con nombre, `cdrom.c` arma
+  el recorte; `xa_audio_offset_apply` descarta esos frames del PCM XA decodificado
+  con `memmove` (precisión de muestra; por sector se cuantizaría a 8 sectores =
+  53-107 ms). El `[song_sync]` manual sigue aplicándose encima y nunca se toca el
+  reloj del juego.
+- Evidencia: `xa-seek ... song=heat ... comp_ms=45` (por defecto) y
+  `comp_ms=1045` con `EXTRA_MS=1000`; `PSX_AUDIO_LOG` mantiene fill ~40,0 con 231
+  frames de underrun en la corrida de 1045 ms (sin desestabilizar el anillo);
+  prueba de host `test_cdrom_sector_fifo` (`audio_latency_comp`) en verde.
+
+### Límites conocidos
+
+- El nombre de la canción lo infiere un namer del mod de contenido BAG1 según el
+  estado del juego en el seek; en 1 de 3 corridas el seek de la canción salió sin
+  nombre y la compensación no se aplicó (limitación heredada del `[song_sync]`).
+- La latencia del mezclador virtual (0,5 s en el caso 2026-12-01) no es medible;
+  se ajusta a oído con `PSX_AUDIO_SYNC_COMP_EXTRA_MS` o `[song_sync]`.
+- Los underruns con target 40 ms son previos a este cambio y dependen de picos de
+  producción, no de frames lentos sostenidos.
+- **Nada de esto está aceptado**: hace falta que el owner lo pruebe en partida
+  (solo, con `PSX_AUDIO_SYNC_COMP=1` frente a sin la variable).
