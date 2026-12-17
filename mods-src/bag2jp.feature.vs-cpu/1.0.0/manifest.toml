@@ -37,5 +37,20 @@ label = "Default CPU Level"
 description = "Default CPU AI difficulty level in VS CPU mode (can also be chosen in the CPU LEVEL popup)."
 group = "Gameplay"
 type = "choice"
-choices = ["easy", "normal", "hard", "very_hard"]
 default = "normal"
+
+[[option.choice]]
+value = "easy"
+label = "Easy (20)"
+
+[[option.choice]]
+value = "normal"
+label = "Normal (50)"
+
+[[option.choice]]
+value = "hard"
+label = "Hard (85)"
+
+[[option.choice]]
+value = "very_hard"
+label = "Very Hard (110)"

@@ -7,6 +7,7 @@
 #include "bag2jp_hud.h"
 #include <SDL3/SDL.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,6 +74,23 @@ static uint16_t s_last_raw_p0 = 0xFFFFu;
 static uint16_t s_last_raw_p1 = 0xFFFFu;
 static uint16_t s_last_eff_p0 = 0xFFFFu;
 static uint16_t s_last_eff_p1 = 0xFFFFu;
+
+static FILE* s_logf;
+static void vscpu_log(const char* fmt, ...) {
+    if (!s_logf) {
+        const char* b = SDL_GetBasePath();
+        char p[1024];
+        snprintf(p, sizeof p, "%sbag2jp_vs_cpu.log", b ? b : "");
+        s_logf = fopen(p, "w");
+        if (!s_logf) return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(s_logf, fmt, ap);
+    va_end(ap);
+    fputc('\n', s_logf);
+    fflush(s_logf);
+}
 
 /* ------------------------------------------------------------------ helpers */
 static int cs_screen_active(void) {
@@ -181,6 +199,11 @@ static void vscpu_run_step(void) {
     atomic_store(&s_level_open, (s_ctx.state == VSCPU_LEVEL_POPUP && s_ctx.replay_t == 0) ? 1 : 0);
     atomic_store(&s_level_sel, s_ctx.cpu_level_idx);
     atomic_store(&s_level_open_t, s_ctx.level_open_t);
+    if (prev_state != s_ctx.state) {
+        vscpu_log("state %d -> %d (mode=%d scr=%d phase=%u p1=%d p2=%d want=%d)",
+                  (int)prev_state, (int)s_ctx.state, in.mode, (int)in.screen,
+                  in.cs_phase, in.p1_state, in.p2_state, res.want_vram_cpu);
+    }
     if (prev_state != s_ctx.state || prev_sel != s_ctx.cpu_level_idx)
         bag2jp_charsel_mark_dirty();
 }
@@ -218,12 +241,12 @@ int bag2jp_vs_cpu_port1(const PSXModPadFrame* in, PSXModPadOutput* out) {
 }
 
 /* ------------------------------------------------------------------ VRAM swap & SFX (007.dbi) */
-static void vscpu_upload_vram(struct CPUState* cpu, uint32_t rx, uint32_t ry,
-                              uint32_t rw, uint32_t rh, const uint8_t* data, size_t len) {
-    const uint32_t scratch = (cpu->gpr[29] - 0x680u) & ~15u;
-    if (scratch < 0x80010000u || scratch + len > 0x80200000u) return;
+static int vscpu_upload_vram(struct CPUState* cpu, uint32_t rx, uint32_t ry,
+                             uint32_t rw, uint32_t rh, const uint8_t* data, size_t len) {
+    (void)cpu;
+    const uint32_t scratch = 0x801FF000u; /* < 2 MB main RAM (psx_mod_psyq_load_image rejects > 2 MB) */
     uint8_t saved[1344];
-    if (len > sizeof saved) return;
+    if (len > sizeof saved) return 0;
     for (size_t i = 0; i < len; i += 4) {
         const uint32_t w = psx_mod_read_word(scratch + (uint32_t)i);
         saved[i + 0] = (uint8_t)(w & 0xFFu);
@@ -234,12 +257,13 @@ static void vscpu_upload_vram(struct CPUState* cpu, uint32_t rx, uint32_t ry,
                             ((uint32_t)data[i + 2] << 16) | ((uint32_t)data[i + 3] << 24);
         psx_mod_write_word(scratch + (uint32_t)i, nw);
     }
-    (void)psx_mod_psyq_load_image(rx, ry, rw, rh, scratch);
+    const int ok = psx_mod_psyq_load_image(rx, ry, rw, rh, scratch);
     for (size_t i = 0; i < len; i += 4) {
         const uint32_t ow = (uint32_t)saved[i] | ((uint32_t)saved[i + 1] << 8) |
                             ((uint32_t)saved[i + 2] << 16) | ((uint32_t)saved[i + 3] << 24);
         psx_mod_write_word(scratch + (uint32_t)i, ow);
     }
+    return ok;
 }
 
 static void vscpu_cs_entry_hook(struct CPUState* cpu, uint32_t address) {
@@ -255,12 +279,13 @@ static void vscpu_cs_entry_hook(struct CPUState* cpu, uint32_t address) {
     if (phase == 0u) { s_vram_mode = -1; return; }
     const int want = atomic_load(&s_want_vram);
     if (want != s_vram_mode) {
-        vscpu_upload_vram(cpu, 534u, 348u, 24u, 28u,
-                          want ? VSCPU_ART_BANNER_CPU : VSCPU_ART_BANNER_2P,
-                          sizeof VSCPU_ART_BANNER_CPU);
-        vscpu_upload_vram(cpu, 544u, 384u, 5u, 8u,
-                          want ? VSCPU_ART_BADGE_CPU : VSCPU_ART_BADGE_2P,
-                          sizeof VSCPU_ART_BADGE_CPU);
+        const int ok1 = vscpu_upload_vram(cpu, 534u, 348u, 24u, 28u,
+                                          want ? VSCPU_ART_BANNER_CPU : VSCPU_ART_BANNER_2P,
+                                          sizeof VSCPU_ART_BANNER_CPU);
+        const int ok2 = vscpu_upload_vram(cpu, 544u, 384u, 5u, 8u,
+                                          want ? VSCPU_ART_BADGE_CPU : VSCPU_ART_BADGE_2P,
+                                          sizeof VSCPU_ART_BADGE_CPU);
+        vscpu_log("vram upload want=%d ok_banner=%d ok_badge=%d", want, ok1, ok2);
         s_vram_mode = want;
     }
 }
@@ -385,11 +410,14 @@ static void vscpu_vblank(void) {
 }
 
 static void vscpu_activate(void) {
+    s_enabled = 1;
     vscpu_init(&s_ctx, 1);
     read_options();
     s_vram_mode = -1;
     bag2jp_vs_cpu_reattach();
     bag2jp_hud_add(vscpu_hint_draw, NULL);
+    vscpu_log("activate: enabled=%d env_human=%d level=%d",
+              s_enabled, s_env_human_2p, s_ctx.default_level_idx);
 }
 static void vscpu_reset(void) {
     s_enabled = 0;
