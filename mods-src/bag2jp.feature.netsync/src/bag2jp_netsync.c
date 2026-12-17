@@ -63,6 +63,7 @@
 int bag2jp_mods_menu_pad_filter(const PSXModPadFrame* in, PSXModPadOutput* out);
 void bag2jp_mods_menu_reattach(void);
 void bag2jp_charsel_reattach(void);
+void bag2jp_vs_cpu_reattach(void);
 int bag2jp_charsel_enabled(void);
 int bag2jp_charsel_filter_side(int side, const PSXModPadFrame* in, PSXModPadOutput* out);
 uint32_t bag2jp_bag1_content_id(void);
@@ -925,6 +926,7 @@ static void ns_pads_frame(void) {
         b = psx_mod_set_controller_source(1, s_linked ? ns_port2_source : NULL) +
             2 * psx_mod_set_pad_transform(1, s_linked ? &t : NULL);
         if (!s_linked && bag2jp_charsel_enabled()) bag2jp_charsel_reattach();   /* select-screen popup */
+        if (!s_linked) bag2jp_vs_cpu_reattach();
         ns_log("v%u pad transforms %s %d %d", s_vblanks, s_linked ? "on" : "off", a, b);
     }
     const int want = s_linked && mode == 2;
@@ -1192,6 +1194,7 @@ static void ns_disconnect_locked(const char* why) {
     (void)psx_mod_set_controller_source(1, NULL);
     (void)psx_mod_set_pad_transform(1, NULL);
     if (bag2jp_charsel_enabled()) bag2jp_charsel_reattach();
+    bag2jp_vs_cpu_reattach();
     if (s_data != INVALID_SOCKET) { closesocket(s_data); s_data = INVALID_SOCKET; }
     if (s_disc != INVALID_SOCKET) { closesocket(s_disc); s_disc = INVALID_SOCKET; }
     mq_drop(why);

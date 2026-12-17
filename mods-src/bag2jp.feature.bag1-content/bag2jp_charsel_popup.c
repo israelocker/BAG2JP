@@ -21,6 +21,7 @@
 #include "cpu_state.h"
 #include "gpu_gl_renderer.h"
 #include "bag2jp_hud.h"
+#include "bag2jp_vs_cpu.h"
 #include "../psxrecomp/runtime/third_party/stb_image.h"
 #include <SDL3/SDL.h>
 #include <stdatomic.h>
@@ -243,7 +244,7 @@ static void cs_compose_one(const CsPopup* p) {
     s_popup_dx = s_popup_transform ? (int)(shake[p->open_t] * CV_SX) : 0;
     cv_round_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 6, 0x90303848u);       /* shadow */
     cv_round_rect(x0, y0, x1, y1, 6, 0xFFF2F2F2u);
-    cv_text(p->side ? "PLAYER 2" : "PLAYER 1", x0 + 9, y0 + 6, 1, 0.85);
+    cv_text(p->side ? (bag2jp_vs_cpu_is_side2_cpu() ? "CPU" : "PLAYER 2") : "PLAYER 1", x0 + 9, y0 + 6, 1, 0.85);
     for (int r = 0; r < rows; ++r) {
         const int is_version = p->has_version && r == 0;
         const int sel = r == p->row;
@@ -265,6 +266,29 @@ static void cs_compose_one(const CsPopup* p) {
     cv_text("O OK  X BACK", x0 + 9, y1 - 14, 0, 0.58);
     s_popup_transform = 0;
 }
+static void cs_compose_level_popup(const Bag2jpVsCpuLevelView* lv) {
+    static const char* const k_names[4] = {"EASY", "NORMAL", "HARD", "VERY HARD"};
+    const double w = 150, x0 = 512 - 6 - w, x1 = x0 + w, k = 0.6;
+    const int rows = 4;
+    const double row_h = s_glyph_h * k + 8, top = 74, y0 = top - 26, y1 = top + rows * row_h + 20;
+    static const int shake[8] = {0, -2, 2, -1, 1, -1, 1, 0};
+    const int ot = lv->open_t < 0 ? 0 : (lv->open_t > 8 ? 8 : lv->open_t);
+    s_popup_transform = ot < 8;
+    s_popup_scale = (ot + 1) / 8.0;
+    s_popup_center = (y0 + y1) * 0.5 * CV_SY;
+    s_popup_dx = s_popup_transform ? (int)(shake[ot] * CV_SX) : 0;
+    cv_round_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 6, 0x90303848u);
+    cv_round_rect(x0, y0, x1, y1, 6, 0xFFF2F2F2u);
+    cv_text("CPU LEVEL", x0 + 9, y0 + 6, 1, 0.85);
+    for (int r = 0; r < rows; ++r) {
+        const int sel = (r == lv->sel);
+        const double y = top + r * row_h, cy = y + s_glyph_h * k * 0.5;
+        if (sel) cv_dot(x0 + 8, cy, 7.0, 0xFFD85840u);
+        cv_text(k_names[r], x0 + 18, y, sel, k);
+    }
+    cv_text("O OK  X BACK", x0 + 9, y1 - 14, 0, 0.58);
+    s_popup_transform = 0;
+}
 #include "bag2jp_stage_select.inc"
 
 static void cs_compose(void) {
@@ -272,11 +296,16 @@ static void cs_compose(void) {
     if (!s_canvas) return;
     memset(s_canvas, 0, (size_t)CV_W * CV_H * 4);
     for (int i = 0; i < 2; ++i) if (s_draw[i].phase == P_OPEN) cs_compose_one(&s_draw[i]);
+    Bag2jpVsCpuLevelView lv = {0};
+    bag2jp_vs_cpu_get_level_view(&lv);
+    if (lv.open) cs_compose_level_popup(&lv);
     cs_stage_compose();
 }
 static void cs_draw(int width, int height, void* ctx) {
     (void)ctx;
-    if (!atomic_load(&s_visible) && !atomic_load(&cs_stage_visible)) return;
+    Bag2jpVsCpuLevelView lv = {0};
+    bag2jp_vs_cpu_get_level_view(&lv);
+    if (!atomic_load(&s_visible) && !atomic_load(&cs_stage_visible) && !lv.open) return;
     const int upload = atomic_exchange(&s_dirty, 0);
     if (upload) cs_compose();
     if (s_canvas) gl_renderer_draw_host_overlay(s_canvas, CV_W, CV_H, upload, width, height);
@@ -549,9 +578,19 @@ int bag2jp_charsel_filter_side(int side, const PSXModPadFrame* in, PSXModPadOutp
 }
 static int cs_port0(const PSXModPadFrame* in, PSXModPadOutput* out) {
     if (bag2jp_mods_menu_pad_filter(in, out)) return 1;      /* MODS screen first */
+    if (bag2jp_vs_cpu_port0(in, out)) return 1;
     return cs_filter(0, in, out);
 }
-static int cs_port1(const PSXModPadFrame* in, PSXModPadOutput* out) { return cs_filter(1, in, out); }
+static int cs_port1(const PSXModPadFrame* in, PSXModPadOutput* out) {
+    if (bag2jp_vs_cpu_port1(in, out)) return 1;
+    return cs_filter(1, in, out);
+}
+int bag2jp_charsel_popup_open(int side) {
+    return (side >= 0 && side <= 1) ? (s_pop[side].phase != P_IDLE) : 0;
+}
+void bag2jp_charsel_mark_dirty(void) {
+    atomic_store(&s_dirty, 1);
+}
 
 static const PSXModPadTransform s_tr0 = { sizeof(PSXModPadTransform), PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DIGITAL) |
                                           PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DUALSHOCK), PSX_MOD_PAD_DIGITAL, cs_port0 };
@@ -649,6 +688,7 @@ static void cs_vs_name_hook(struct CPUState* cpu, uint32_t address) {
 }
 
 static void cs_vblank(void) {
+    if (cs_screen_active() && !s_have_glyphs) cs_read_glyphs();
     cs_update_forced_portraits();
     cs_stage_vblank();
     cs_mirror_patch();

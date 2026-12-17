@@ -1,0 +1,41 @@
+format_version = 5
+id = "bag2jp.feature.vs-cpu"
+version = "1.0.0"
+name = "VS CPU in 2-Player Mode"
+author = "BAG2JP"
+description = "Starts 2 player game against native CPU AI. P1 picks the CPU rival, its command set, CPU level, and stage; P2 can press Start at any time in selection to join as a human player."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLPM-86219"
+
+[[feature]]
+id = "vs-cpu"
+name = "VS CPU in 2P Mode"
+description = "When enabled, entering 2 player game starts with CPU on side 2 until P2 presses Start."
+group = "Gameplay"
+default_enabled = true
+
+[[plugin]]
+feature = "vs-cpu"
+id = "bag2jp.vs_cpu"
+
+[[option]]
+feature = "vs-cpu"
+id = "active"
+label = "Active"
+description = "Start 2 player game against CPU by default."
+group = "Gameplay"
+type = "boolean"
+default = "true"
+
+[[option]]
+feature = "vs-cpu"
+id = "cpu_level"
+label = "Default CPU Level"
+description = "Default CPU AI difficulty level in VS CPU mode (can also be chosen in the CPU LEVEL popup)."
+group = "Gameplay"
+type = "choice"
+choices = ["easy", "normal", "hard", "very_hard"]
+default = "normal"
