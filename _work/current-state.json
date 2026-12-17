@@ -1,0 +1,18 @@
+{
+  "active_task": {
+    "task": "shorty-import",
+    "plan": "plans/pending/shorty-import-plan.md",
+    "status": "colombo_chest_jump_and_stage208_recorded_awaiting_owner",
+    "acceptance": false,
+    "note": "notes/shorty-import.md",
+    "previous_task": "plans/pending/options-soundtracks-screen-plan.md",
+    "next_action": "Release 0.3.0 built & deployed (MODS/SOUNDTRACKS Beat Guide, Global Sync -220ms, menu SFX & limit fix, Configurator HUD LSFG mailbox sync). CAUGHT all rivals: need a run where the special attack actually hits Comet. Extend port_caught to force the attack (RNG result 0x6E path, notes/online.md L150; analyze in Ghidra), then compare canonical vs whitelist+char2 (_work/antibias/caught_binding.h.canonical) with recorded runs."
+  },
+  "gaps": [
+    "animation-grid-edges",
+    "fever-duet-sync"
+  ],
+  "history": "_work/current-state-history.json",
+  "handoff": "HANDOFF.md",
+  "timestamp": "2026-12-16T21:30:00"
+}

@@ -2,15 +2,19 @@
 # Overrides the bundled game.toml; the command line overrides this file.
 
 [video]
-renderer          = "opengl"
+renderer          = "vulkan"
 window_width      = 1920
 fast_boot         = false
 bios_hle          = true
 fullscreen        = 0
-render_thread = false
-present_thread = false
+render_thread = true
+present_thread = true
 frame_generation = false
-vsync             = "on"
+external_frame_gen = true
+external_frame_gen_multiplier = 2
+external_frame_gen_override_present_mode = false
+external_frame_gen_pacing_mode = "mailbox"
+vsync             = "mailbox"
 frame_interpolation = false
 frame_interpolation_fps = 0
 aspect_ratio      = "4:3"
@@ -26,30 +30,60 @@ fast_forward_toggle_pad = 0
 [launcher]
 skip_launcher = false
 
-[netplay]
-player_name = "Player"
-lobby_url = "ws://netplay.retcomm.net:8765"
-
 [disc]
-path = "disc_image/game.cue"
+path = "disc/Bust A Move 2 - Dance Tengoku Mix (Japan).cue"
 
 [memcard]
-dir     = "saves"
-card1   = "saves/card1.mcd"
-card2   = "saves/card2.mcd"
+dir = "saves"
+card1 = "saves/card1.mcd"
+card2 = "saves/card2.mcd"
 enable1 = true
 enable2 = true
 
 [controller]
-p1_device = "keyboard"
+p1_device = "gamepad"
 p1_mode   = "digital"
 p1_deadzone = 3276
-p2_device = "none"
+p2_device = "keyboard"
 p2_mode   = "digital"
 p2_deadzone = 3276
-multitap  = true
-multitap_analog = true
+multitap  = false
+multitap_analog = false
 deadzone  = 3276
 
 [localization]
 language = "en"
+
+
+
+[song_sync]
+# Music-only offset (ms) for the in-game dance song. 0 = default.
+# Per-song keys: -5000..5000 (out-of-range values are saturated and corrected
+# at boot; OPTIONS > SOUNDTRACKS > SYNC edits them). start_offset_ms: -10000..10000.
+# Positive = music starts later. Negative = music starts that far into the song
+# (it then ends that much before the dance ends).
+# start_offset_ms is added to every dance song.
+start_offset_ms = -220
+# BAG2 songs
+heat = 0
+strike = 0
+comet = 0
+tsutomu = 0
+kelly = 0
+shorty = 0
+pander = 0
+kitty_n = 0
+hiro = 0
+bi_o = 0
+capoeira = 0
+robo_z = 0
+columbo = 0
+sushi_boy = 0
+chichi_sally = 0
+michael_doi = 0
+# BAG1 songs
+bag1_heat = 0
+bag1_strike = 0
+bag1_frida = 0
+bag1_shorty = 0
+bag1_gaso = 0

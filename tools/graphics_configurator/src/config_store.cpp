@@ -30,11 +30,11 @@ std::string to_lower(std::string s) {
     return s;
 }
 
-// FRAME GEN choice: off | 60 | 120 | 144 (anything unknown falls back to the mod default).
+// FRAME GEN choice: off | 60 | 120 (legacy "144" or unknown falls back to "120").
 std::string normalize_frame_gen_multiplier(const std::string& raw) {
     const std::string v = to_lower(trim(raw));
-    if (v == "off" || v == "60" || v == "120" || v == "144") return v;
-    return "144";
+    if (v == "off" || v == "60" || v == "120") return v;
+    return "120";
 }
 
 std::string strip_inline_comment(const std::string& s) {
@@ -525,14 +525,20 @@ bool save_config(
             ensure_initial_backup(settings_path);
         }
 
+        const std::string fg_mult = normalize_frame_gen_multiplier(state.frame_gen_multiplier);
+        const int fg_num = (state.external_frame_gen && fg_mult == "120") ? 2 : 1;
+
         std::vector<std::pair<std::string, std::string>> updates = {
             {"renderer", "\"" + renderer + "\""},
             {"window_width", std::to_string(win_w)},
             {"render_thread", rt ? "true" : "false"},
             {"present_thread", "true"},
-            {"vsync", "\"immediate\""},
+            {"vsync", "\"mailbox\""},
             {"quality_preset", "\"" + preset_to_key(preset) + "\""},
-            {"external_frame_gen", state.external_frame_gen ? "true" : "false"}
+            {"external_frame_gen", state.external_frame_gen ? "true" : "false"},
+            {"external_frame_gen_multiplier", std::to_string(fg_num)},
+            {"external_frame_gen_override_present_mode", "false"},
+            {"external_frame_gen_pacing_mode", "\"mailbox\""}
         };
 
         std::string updated = update_toml_section(orig, "video", updates);

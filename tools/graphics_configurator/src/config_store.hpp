@@ -13,13 +13,13 @@ struct ConfigState {
     int window_width = 1920;
     bool render_thread = true;
     bool present_thread = true;
-    std::string vsync = "immediate";
+    std::string vsync = "mailbox";
 
     std::string quality_preset_saved; // raw value from settings.toml if present
     QualityPreset effective_preset = QualityPreset::Ultra;
     bool external_frame_gen = false;
-    // FRAME GEN mod option (bag2jp.enhancement.frame-gen / multiplier): off|60|120|144.
-    std::string frame_gen_multiplier = "144";
+    // FRAME GEN mod option (bag2jp.enhancement.frame-gen / multiplier): off|60|120 (legacy 144 normalizes to 120).
+    std::string frame_gen_multiplier = "120";
     bool internal_frame_generation = false; // read-only, never modified
 
     EffectiveModSettings mods;

@@ -17,7 +17,7 @@
     current: {
       preset: 'ultra',
       renderer: 'vulkan',
-      external_frame_gen: false,
+      external_frame_gen: true,
       frame_gen_multiplier: '120',
       mods: null,
       render_thread: true
