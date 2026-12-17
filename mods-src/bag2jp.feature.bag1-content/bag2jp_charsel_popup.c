@@ -568,6 +568,8 @@ static int cs_filter(int port, const PSXModPadFrame* in, PSXModPadOutput* out) {
     return cs_run(side, in, out);
 }
 int bag2jp_charsel_pad_filter(const PSXModPadFrame* in, PSXModPadOutput* out) {
+    if ((int)in->player == 0 && bag2jp_vs_cpu_port0(in, out)) return 1;
+    if ((int)in->player == 1 && bag2jp_vs_cpu_port1(in, out)) return 1;
     return cs_filter((int)in->player, in, out);
 }
 /* online (bag2jp_netsync.c): this PC's own pad drives its own side only, before the buttons are
@@ -578,12 +580,10 @@ int bag2jp_charsel_filter_side(int side, const PSXModPadFrame* in, PSXModPadOutp
 }
 static int cs_port0(const PSXModPadFrame* in, PSXModPadOutput* out) {
     if (bag2jp_mods_menu_pad_filter(in, out)) return 1;      /* MODS screen first */
-    if (bag2jp_vs_cpu_port0(in, out)) return 1;
-    return cs_filter(0, in, out);
+    return bag2jp_charsel_pad_filter(in, out);
 }
 static int cs_port1(const PSXModPadFrame* in, PSXModPadOutput* out) {
-    if (bag2jp_vs_cpu_port1(in, out)) return 1;
-    return cs_filter(1, in, out);
+    return bag2jp_charsel_pad_filter(in, out);
 }
 int bag2jp_charsel_popup_open(int side) {
     return (side >= 0 && side <= 1) ? (s_pop[side].phase != P_IDLE) : 0;
