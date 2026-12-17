@@ -194,13 +194,14 @@ static uint32_t s_gaso_smoke_last_ot;
 #endif
 
 /* Native BAG1 4-group x 8-particle smoke system (FUN_801d7c04 / FUN_801d7e6c / 0x800330dc).
- * Belongs to Gas-O: spawn uses his model matrix (+0x840), translation (+0x854) and scale
- * (+0x43bc). The tank/bubble binding (FUN_801d5de0, dancer_base[side ^ 1]) is a separate
- * rival-anchored effect. Particles are world-space, so the draw applies the camera only.
- * Animates through all 16 G_COMMON smoke frames (age >> 2) and draws additive (ABR=1)
- * depth-sorted POLY_FT4 quads. */
+ * Spawns from Gas-O's upper-chest bone 8 (+0x28 + 8*0xB0 + 0x2C, matching BAG1 +0x840),
+ * drifts in dancer-origin world space with BAG1 velocity/damping, animates through all 16
+ * G_COMMON smoke frames (age >> 2), and draws additive (ABR=1) depth-sorted POLY_FT4 quads. */
 #define GASO_SMOKE_GROUPS   4u
 #define GASO_SMOKE_PER_GRP  8u
+#define GASO_SMOKE_BONE_IDX 8u
+#define GASO_SMOKE_BONE_STRIDE 0xB0u
+#define GASO_SMOKE_BONE_MTX 0x2Cu
 #define GASO_SMOKE_B1_SCALE 116
 typedef struct {
     int32_t x, y, z;       /* dancer-origin position (fixed at spawn, drifts independently) */
@@ -208,7 +209,7 @@ typedef struct {
     int32_t alpha;         /* 0x80 -> 0x00 (-2 * dt per tick, ~64 vblanks) */
     int32_t scale;         /* BAG1 scale: starts at 116, grows +dt per tick */
     int32_t age;           /* ticks (+dt per tick); sprite frame = min(15, age >> 2) */
-    int32_t bone_scale;    /* rival model-matrix norm at spawn (BAG1 +0x43bc scale) */
+    int32_t bone_scale;    /* Gas-O bone 8 matrix norm at spawn (auto-adapts to stage scale) */
     uint8_t active;
 } GasoSmokeParticle;
 typedef struct {
@@ -699,8 +700,13 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
         if (trigger) {
             int16_t b8_rot[9] = { GASO_SMOKE_B1_SCALE, 0, 0, 0, GASO_SMOKE_B1_SCALE, 0, 0, 0, GASO_SMOKE_B1_SCALE };
             int32_t b8_pos[3] = { 0, 0, 0 };
-            /* BAG1 FUN_801d7c04 anchors the smoke to Gas-O's model matrix (+0x840). */
-            strike_read_matrix(dancer + B2_DANCER_MTX_OFF, b8_rot, b8_pos);
+            const uint32_t b8_off = GASO_SMOKE_BONE_IDX * GASO_SMOKE_BONE_STRIDE + GASO_SMOKE_BONE_MTX;
+            uint32_t bones = psx_mod_read_word(dancer + 0x28u);
+            if (bones >= 0x80010000u && (bones & 3u) == 0u && bones <= 0x80800000u - (b8_off + 0x20u)) {
+                strike_read_matrix(bones + b8_off, b8_rot, b8_pos);
+            }
+            /* Invalid bone pointer: keep the dancer-space origin; the draw
+             * already applies the model matrix, so the root must not be added. */
             int64_t n2 = (int64_t)b8_rot[0] * (int64_t)b8_rot[0] +
                          (int64_t)b8_rot[1] * (int64_t)b8_rot[1] +
                          (int64_t)b8_rot[2] * (int64_t)b8_rot[2];
@@ -760,14 +766,10 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
 
         if (!sm->running || !smoke_new_frame) continue;
 
-        int16_t smoke_rot[9];
-        int32_t smoke_pos[3];
-        /* Spawn already applied the rival model matrix (world-space particles), so the
-         * draw applies only the camera transform (BAG1 FUN_801d7e6c uses GTE 0x8006f650). */
-        memcpy(smoke_rot, cam_rot, sizeof(smoke_rot));
-        smoke_pos[0] = cam_pos[0];
-        smoke_pos[1] = cam_pos[1];
-        smoke_pos[2] = cam_pos[2];
+        int16_t smoke_model_rot[9], smoke_rot[9];
+        int32_t smoke_model_pos[3], smoke_pos[3];
+        strike_read_matrix(dancer + B2_DANCER_MTX_OFF, smoke_model_rot, smoke_model_pos);
+        strike_comp_matrix(cam_rot, cam_pos, smoke_model_rot, smoke_model_pos, smoke_rot, smoke_pos);
 
         int damp_steps = 0;
         if (smoke_dt == 1) {
