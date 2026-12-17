@@ -31,7 +31,8 @@ RESULT_STATE = 0x8005D3E0  # result-screen announcer state (overlay at 0x80098C8
 HELPER_CALLS = 0
 MAX_WATCH = 32  # bag2jp_anim_trace.c MAX_WATCH; the runtime silently drops extra entries
 DEBUG_ENV_ALLOWLIST = ("BAG2JP_TEST_HEAT_ATTACK", "BAG2JP_TEST_STRIKE_ATTACK", "BAG2JP_TEST_GASO_ATTACK",
-                       "BAG2JP_TEST_ORDERED_DUEL", "BAG2JP_TEST_B1M_TIMING", "BAG2JP_TEST_P1_DUET")
+                       "BAG2JP_TEST_ORDERED_DUEL", "BAG2JP_TEST_B1M_TIMING", "BAG2JP_TEST_P1_DUET",
+                       "BAG2JP_TEST_2P_HUMAN")
 # A runner may declare these per Session; inherited environment still obeys DEBUG_ENV_ALLOWLIST.
 # HEAT_STRIKE_DUEL is the Strike batch side-2 fixture read by bag2jp_anim_trace.c.
 DECLARED_FIXTURE_ALLOWLIST = DEBUG_ENV_ALLOWLIST + ("BAG2JP_TEST_HEAT_STRIKE_DUEL", "BAG2JP_TEST_CAMPAIGN_RIVAL",
@@ -111,6 +112,7 @@ def build_game_env(environ: dict[str, str]) -> dict[str, str]:
     env = {key: value for key, value in environ.items() if not key.startswith("BAG2JP_")}
     env.update(armed_debug_fixtures(environ))
     env["BAG2JP_ANIM_TRACE"] = "1"
+    env.setdefault("BAG2JP_TEST_2P_HUMAN", "1")
     return env
 
 

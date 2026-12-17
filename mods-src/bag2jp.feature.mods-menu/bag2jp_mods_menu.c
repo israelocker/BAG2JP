@@ -79,6 +79,8 @@ static MmItem s_items[] = {
     {"HD FONT",         "psx.enhancement.hd-textures", "hd-textures", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 0, 0},
     {"FRAME GEN",       "bag2jp.enhancement.frame-gen", "frame-gen", "multiplier", 3, {"off", "60", "120"}, {"OFF", "60 FPS", "120 FPS"}, 2, 1},
     {"AUTOPLAY",        "bag2jp.feature.autoplay", "autoplay", "active", 2, {"false", "true"}, {"OFF", "ON"}, 1, 1},
+    {"VS CPU",          "bag2jp.feature.vs-cpu", "vs-cpu", "active", 2, {"false", "true"}, {"OFF", "ON"}, 1, 1},
+    {"CPU LEVEL",       "bag2jp.feature.vs-cpu", "vs-cpu", "cpu_level", 4, {"easy", "normal", "hard", "very_hard"}, {"EASY", "NORMAL", "HARD", "VERY HARD"}, 1, 1},
     {"KEYBOARD",        "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 2},
     {"SOUNDTRACKS",     "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 3},
 };
