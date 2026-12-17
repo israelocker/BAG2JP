@@ -324,3 +324,16 @@ settings/state/disc.cfg/keybinds). El arranque en juego no se re-ejecutó porque
 tenía su sesión en curso; exe/dll/disco son idénticos a la beta 0.2.1 verificada y solo
 cambia la configuración de input: la confirmación P1/P2 separados queda en su siguiente
 sesión tras reiniciar.
+
+
+## Actualización 2026-12-16 — 120 FPS Vulkan + LSFG-VK sin ghosting ni slowdowns
+- **Correcciones en `gpu_vk_renderer.c` + `lsfg_host.cpp`**:
+  - Orden de presentación corregido: frames generados primero (`lsfg_present_generated`), frame real `N` al final.
+  - Índice de capa `s_lsfg_dispatch_idx` incrementado únicamente tras `lsfg_host_dispatch` exitoso.
+  - Detección de flips 3D únicos (30 Hz) mediante `s_vk_tri_count` / `s_vk_tri_hash` + fallback 2D por `disp_x, disp_y`, generando `3` frames por flip 30 Hz (`119.7 presents/s`, `89.9 generated/s`, `skips=150/5s`).
+  - `VK_PRESENT_MODE_MAILBOX_KHR` + hilo dedicado `vk_present_pacer_thread` con temporizador waitable de alta resolución (`8358 us` = `119.65 Hz`), `s_vk_queue_mutex`, `vk_pacer_drain()` en `acquire_present()` / `set_present_mode()` / `set_external_frame_gen()`, y `vk_pacer_shutdown()` en `vk_renderer_shutdown()`.
+  - Variables de entorno `PSX_LSFG_FLOW_SCALE` (default `1.0`), `PSX_LSFG_PERF_MODE` (default `false`) y `BAG2JP_LSFG_LOG`.
+- **Evidencia medida en `root = 15` (`BAG2JP-exp-8mb`, 4K + xBR)**:
+  - Vulkan (`vk-f2-pacer` / `vk-final-1p`): `captured_fps = 120.0`, `max_pts_gap_ms = 8.33 ms`, `unique_visual_fps = 106.31–108.48` (`dxcam` `got_new = 3821–3850 / 4200`), `sign_reversal_rate_pct = 0.0%`, `motion_step_cv = 0.0–0.213`, `lap_ratio = 0.999–1.007`, `0` vbl drops, `p99_ms = 16.857 ms`, `gt33_count = 0`. Tiras `strips/dancer_strip.png` y `strips/hud_strip.png` inspeccionadas: 4 frames distintos, nítidos y sin ghosting.
+  - OpenGL (`gl-reproj-test`, `settings.toml` restaurado a `vulkan` después): `unique_visual_fps = 30.21`, `mean_cpu_1core = 90.09%`, `max_cpu_1core = 126.6%` (inviable para 120 FPS en 4K+xBR).
+- **Revisión en frío Goldfish Tier 1**: `gpu_gl_renderer.c` PASS; en `gpu_vk_renderer.c` se corrigieron `s_frame_idx++`, `s_lsfg_pacer_failed` diferido a `acquire_present()`, `vk_pacer_drain()` y `s_vk_queue_mutex`. Parche guardado en `patches/psxrecomp-120fps-lsfg-timing.patch`.

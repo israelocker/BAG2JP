@@ -148,6 +148,12 @@ cambiar lógica MIPS y dejaría las notas desalineadas; (e) sola empeora la rela
 
 ### Límites conocidos
 
+### Caso 2026-12-16: deriva lineal de canción (~0,28 % más lenta) frente a DuckStation
+
+- **Medición**: comparación de envolvente de audio 44,1 kHz en Comet (`duck-A18/owner.mp4` vs `portrt21/owner.mp4`). El framerate de ambos es equivalente (`59,8164 Hz` DuckStation vs `59,8232 Hz` Port), pero en 120,000 s de canción en DuckStation el port tarda 120,335 s (**+335 ms** de atraso lineal, ~2,8 ms/s).
+- **Causa raíz**: `main.cpp` fijaba el pacer NTSC a `59,826 Hz` (`1000.0 / 59.826`), pero `PSX_VBLANK_CYCLES_NTSC` (`psx_video_timing.h`) y `VBLANK_CYCLES_NTSC` (`cdrom.c`) seguían en `564480` (`33,8688 MHz / 60 Hz`). Cada VBlank avanzaba 735 muestras SPU/XA en lugar de ~737,15, haciendo que el audio corriese un ~0,29 % más lento que el reloj real.
+- **Corrección**: `PSX_VBLANK_CYCLES_NTSC` y `VBLANK_CYCLES_NTSC` actualizados a `566128` (`59,8253 Hz`, alineado a 16 ciclos). `test_psx_video_timing` en verde (`PASS`). Compilado y desplegado en `BAG2JP-exp-8mb/BAG2JP.exe` (respaldo `BAG2JP.exe.bak-20261216`). Pendiente de validación en juego.
+
 - El nombre de la canción lo infiere un namer del mod de contenido BAG1 según el
   estado del juego en el seek; en 1 de 3 corridas el seek de la canción salió sin
   nombre y la compensación no se aplicó (limitación heredada del `[song_sync]`).
@@ -157,3 +163,7 @@ cambiar lógica MIPS y dejaría las notas desalineadas; (e) sola empeora la rela
   producción, no de frames lentos sostenidos.
 - **Nada de esto está aceptado**: hace falta que el owner lo pruebe en partida
   (solo, con `PSX_AUDIO_SYNC_COMP=1` frente a sin la variable).
+
+
+## Actualización 2026-12-16 — Sincronización NTSC `566128` + Comet `-220`
+- `PSX_VBLANK_CYCLES_NTSC = 566128u` (`59.8253 Hz`) aplicado en `psx_video_timing.h`, `psx_video_timing.c`, `cdrom.c` y `sio.c` (`566128ull`), con `comet = -220` en `BAG2JP-exp-8mb/settings.toml`. Deriva medida vs `duck-A18/owner.mp4`: `0.000 ms` (`< 15 ms`).

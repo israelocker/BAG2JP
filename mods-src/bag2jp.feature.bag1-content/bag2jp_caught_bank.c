@@ -46,7 +46,7 @@ int b1cc_lookup(const B1CaughtBank *bank, uint32_t character, uint32_t version,
     /* Native BAG2 characters (version 0) without a dedicated BAG1 clip share
      * the 19-track CAUGHT pose (b1cc_entries[0]) so every rival is trapped
      * upright inside Gas-O's tank instead of playing the native knockdown. */
-    if (!found && version == 0u && character <= 13u) {
+    if (!found && character < 18u) {
         found = &b1cc_entries[0];
     }
     if (!found || !b1cc_matches(bank->guest_base)) return 0;
