@@ -59,7 +59,7 @@ language = "en"
 # Positive = music starts later. Negative = music starts that far into the song
 # (it then ends that much before the dance ends).
 # start_offset_ms is added to every dance song.
-start_offset_ms = 0
+start_offset_ms = -200
 # BAG2 songs
 heat = 200
 strike = 200

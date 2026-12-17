@@ -33,6 +33,7 @@ de contexto en AGENTS no son medición actual; medir con el checker documental.
 | Regional/online | [Regional](notes/regional.md), [online](notes/online.md) |
 | Latencia de audio percibida (host, no emulador) | [Diagnóstico](notes/audio-latency.md) |
 | Generación de fotogramas externa (lsfg-vk) | [Plan](plans/pending/lsfg-vk-frame-generation-plan.md), [nota](notes/lsfg-vk.md) |
+| **120 FPS estables y sin efecto fantasma (Vulkan + OpenGL)** | **[Plan maestro](plans/pending/120fps-smooth-no-ghosting-plan.md)** |
 | Assets | [Inventario](notes/assets.md) |
 | Herramientas: uso pertinente e historial de efectividad | [Criterios y logs individuales](notes/assets.md#historial-por-herramienta-y-pertinencia) |
 | Auditoría documental | [Resultados](notes/documentation-audit.md) |
