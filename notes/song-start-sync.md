@@ -122,3 +122,9 @@ Pending: confirm in a recorded port run (`PSX_RB_CD_BISECT=1` logs ReadS arm), t
 - **Root cause:** On `Enter -> Retry` after >48 s (`diff >= 7200` sectors -> sled seek ~310-355 ms), `start_read_stream()` in `cdrom.c` armed the seek delay without invalidating `last_sector_lba`, and `GetlocL` (`0x10`) returned the stale end-of-song LBA (`> start_lba`) on frame +1, causing `005.dbi` (`0x80098708-8009871c`) to open the dance/chart gate immediately while audio waited ~310-355 ms.
 - **Fix:** `read_awaiting_first_sector` in `cdrom.c` (set when `start_read_stream` consumes `setloc_pending`, cleared on `read_sector_at_with_raw`, `stop_read_stream`, `cdrom_init`, `cdrom_resident_complete_read`, `cdrom_snap_parse`, `cdrom_disc_select`); `GetlocL` returns `INT5(stat_reg | CDSTAT_ERROR, 0x80)` while `read_awaiting_first_sector || (stat_reg & CDSTAT_SEEK)`, and `start_read_stream` / `Pause` clear `CDSTAT_SEEK`.
 - **Verification:** `test_cdrom_sector_fifo` (`getlocl_rejects_stale_sector_during_seek`) PASS; `BAG2JP.exe` built (`-j 2`) and deployed to `BAG2JP-exp-8mb`; Goldfish Tier 1 cold review (`CDSTAT_SEEK` hang on interrupted `SeekL` caught and fixed); patch saved to `patches/psxrecomp-getlocl-seek-sync.patch`. Pending: owner final in-game Retry validation (>50 s).
+
+## Release 0.3.0 — SOUNDTRACKS & MODS menu polish (2026-12-16)
+- `GLOBAL SYNC` (`start_offset_ms = -220` default, per-song `0 ms`) exposed in `OPTIONS > MODS > SOUNDTRACKS` with widened panel (`448 px`) so label, slider, and value do not overlap.
+- `BEAT GUIDE` toggle (green/red LED) enables the practice timing bar in `TEST PLAY` (`ST_VS_ROOT`).
+- Native menu SFX (`0x200` move, `0x201` confirm/change/exit via `FUN_8002E478`) wired across `MODS`, `KEYBOARD`, `SOUNDTRACKS`, and `mm_circle_hook`.
+- `mm_vblank()` repairs `MM_LIMIT` (`0x8009C794 = 3`) and `MM_CURSOR_POS3` (`0x8009C854`) if late `002.dbi` CD sectors overwrite them.

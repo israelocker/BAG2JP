@@ -337,3 +337,7 @@ sesión tras reiniciar.
   - Vulkan (`vk-f2-pacer` / `vk-final-1p`): `captured_fps = 120.0`, `max_pts_gap_ms = 8.33 ms`, `unique_visual_fps = 106.31–108.48` (`dxcam` `got_new = 3821–3850 / 4200`), `sign_reversal_rate_pct = 0.0%`, `motion_step_cv = 0.0–0.213`, `lap_ratio = 0.999–1.007`, `0` vbl drops, `p99_ms = 16.857 ms`, `gt33_count = 0`. Tiras `strips/dancer_strip.png` y `strips/hud_strip.png` inspeccionadas: 4 frames distintos, nítidos y sin ghosting.
   - OpenGL (`gl-reproj-test`, `settings.toml` restaurado a `vulkan` después): `unique_visual_fps = 30.21`, `mean_cpu_1core = 90.09%`, `max_cpu_1core = 126.6%` (inviable para 120 FPS en 4K+xBR).
 - **Revisión en frío Goldfish Tier 1**: `gpu_gl_renderer.c` PASS; en `gpu_vk_renderer.c` se corrigieron `s_frame_idx++`, `s_lsfg_pacer_failed` diferido a `acquire_present()`, `vk_pacer_drain()` y `s_vk_queue_mutex`. Parche guardado en `patches/psxrecomp-120fps-lsfg-timing.patch`.
+
+## Actualización 2026-12-16 — Configurator HUD e instalador 0.3.0
+- `BAG2JP_Config.exe` (`tools/graphics_configurator`) e `installer/settings.toml` sincronizados con el pacing 120 FPS LSFG: escriben `vsync = "mailbox"`, `external_frame_gen_override_present_mode = false`, `external_frame_gen_pacing_mode = "mailbox"`, `external_frame_gen_multiplier` (`2` para `120`, `1` para `60`/`off`), y normalizan `"144"` legado -> `"120"` en todos los presets gráficos.
+- Pruebas unitarias (`configurator_tests.exe`): PASS (0 fallos).

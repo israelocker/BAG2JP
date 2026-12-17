@@ -173,3 +173,4 @@ activo y del manifest `gaso-combined-ae-f2` permanecieron iguales durante la lim
 No se midió espacio físico reclamado. Las cachés podrán regenerarse al usar Python.
 Siguiente: no hay más limpieza autorizada; revisar derivados de video o respaldos
 solo si el owner elige una nueva fase. `active_task` de Gas-O permanece intacto.
+- **2026-12-16 — Release 0.3.0:** `BAG2-BETA_Installer_0.3.0.exe` generado con `GLOBAL SYNC -220 ms`, `BEAT GUIDE`, SFX y reparación de cursor en `MODS/SOUNDTRACKS`, y `BAG2JP_Config.exe` sincronizado con pacing `mailbox` LSFG-VK en todos los presets.

@@ -8,7 +8,7 @@ RequestExecutionLevel user
 !define APPNAME   "Bust A Groove 2"
 !define APPKEY    "BAG2JP"
 !ifndef VERSION
-  !define VERSION "0.2.11"
+  !define VERSION "0.3.0"
 !endif
 !ifndef PAYLOAD
   !error "pass -DPAYLOAD=<folder with the release files>"

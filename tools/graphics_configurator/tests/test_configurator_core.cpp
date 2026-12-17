@@ -219,10 +219,19 @@ void test_config_roundtrip_real_files() {
               state_bytes.find("bag2jp.localization.regional") != std::string::npos,
             "User mods + select-popup preserved after " + preset_to_key(p));
 
-        // Verify frame_generation = false untouched in settings.toml
+        // Verify frame_generation = false untouched and LSFG mailbox pacing written in settings.toml
         std::string settings_bytes = read_raw_bytes(tmp_dir / "settings.toml");
         CHECK(settings_bytes.find("frame_generation = false") != std::string::npos,
             "Internal frame_generation = false untouched after " + preset_to_key(p));
+        CHECK(settings_bytes.find("vsync = \"mailbox\"") != std::string::npos &&
+              settings_bytes.find("external_frame_gen_override_present_mode = false") != std::string::npos &&
+              settings_bytes.find("external_frame_gen_pacing_mode = \"mailbox\"") != std::string::npos,
+            "LSFG mailbox pacing keys written after " + preset_to_key(p));
+        const std::string want_mult = st.external_frame_gen
+            ? "external_frame_gen_multiplier = 2"
+            : "external_frame_gen_multiplier = 1";
+        CHECK(settings_bytes.find(want_mult) != std::string::npos,
+            "external_frame_gen_multiplier matches after " + preset_to_key(p));
 
         // Reload and verify exact match
         ConfigState reloaded{};
@@ -254,6 +263,10 @@ void test_config_roundtrip_real_files() {
         ConfigState reloaded{};
         CHECK(load_config(tmp_dir, reloaded, err), "reload frame-gen");
         CHECK(reloaded.frame_gen_multiplier == "120", "frame-gen multiplier reloads as 120");
+        st.frame_gen_multiplier = "144";
+        CHECK(save_config(tmp_dir, st, 1920, 12, saved, err), "save legacy frame-gen 144");
+        CHECK(load_config(tmp_dir, reloaded, err), "reload legacy frame-gen 144");
+        CHECK(reloaded.frame_gen_multiplier == "120", "legacy 144 normalizes to 120");
     }
 
     // Verify Custom detection after manual edit of a mod
