@@ -6,7 +6,7 @@
     "acceptance": false,
     "note": "notes/shorty-import.md",
     "previous_task": "plans/pending/options-soundtracks-screen-plan.md",
-    "next_action": "Hitch hardening DEPLOYED and VALIDATED in-game (exe D799375B... in exp-8mb): practice run and 2P run (-Downs 1) both with zero frames >100 ms and compile windows at 16.8-17.1 ms. Remaining: unexplained ~33-41 ms single frames mid-game (e.g. frame 13114 practice), pad plug/unplug test with real hardware, packaging must ship matching overlay_toolchain + psxrecomp-game.exe, optional .ranges dedupe (cache_dedupe.py). Owner priority: zero stalls while dancing."
+    "next_action": "Release 0.3.0 built & deployed (MODS/SOUNDTRACKS Beat Guide, Global Sync -220ms, menu SFX & limit fix, Configurator HUD LSFG mailbox sync). CAUGHT all rivals: need a run where the special attack actually hits Comet. Extend port_caught to force the attack (RNG result 0x6E path, notes/online.md L150; analyze in Ghidra), then compare canonical vs whitelist+char2 (_work/antibias/caught_binding.h.canonical) with recorded runs."
   },
   "gaps": [
     "animation-grid-edges",
@@ -14,5 +14,5 @@
   ],
   "history": "_work/current-state-history.json",
   "handoff": "HANDOFF.md",
-  "timestamp": "2026-12-14T12:48:31"
+  "timestamp": "2026-12-16T21:30:00"
 }

@@ -79,8 +79,6 @@ static MmItem s_items[] = {
     {"HD FONT",         "psx.enhancement.hd-textures", "hd-textures", NULL, 2, {"false", "true"}, {"OFF", "ON"}, 0, 0},
     {"FRAME GEN",       "bag2jp.enhancement.frame-gen", "frame-gen", "multiplier", 3, {"off", "60", "120"}, {"OFF", "60 FPS", "120 FPS"}, 2, 1},
     {"AUTOPLAY",        "bag2jp.feature.autoplay", "autoplay", "active", 2, {"false", "true"}, {"OFF", "ON"}, 1, 1},
-    {"VS CPU",          "bag2jp.feature.vs-cpu", "vs-cpu", "active", 2, {"false", "true"}, {"OFF", "ON"}, 1, 1},
-    {"CPU LEVEL",       "bag2jp.feature.vs-cpu", "vs-cpu", "cpu_level", 4, {"easy", "normal", "hard", "very_hard"}, {"EASY", "NORMAL", "HARD", "VERY HARD"}, 1, 1},
     {"KEYBOARD",        "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 2},
     {"SOUNDTRACKS",     "", "", NULL, 1, {""}, {""}, 0, 1, 0, 0, 3},
 };
@@ -93,6 +91,7 @@ static uint32_t s_prev_buttons = 0xFFFFu;
 static atomic_int s_visible, s_dirty;
 
 static FILE* s_logf;
+static void mm_sfx(unsigned mask);
 static void mm_log(const char* fmt, ...) {
     if (!s_logf) {
         const char* b = SDL_GetBasePath(); char p[1024];
@@ -235,6 +234,7 @@ static void kb_poll_wait(void) {
         if (sc == SDL_SCANCODE_ESCAPE) { snprintf(s_kb_note, sizeof s_kb_note, "CANCELLED"); return; }
         if (kb_reserved(sc)) { snprintf(s_kb_note, sizeof s_kb_note, "THAT KEY IS RESERVED"); return; }
         kb_set(s_kb_rows[s_kb_sel].button, sc);
+        mm_sfx(2u);
         return;
     }
     if (SDL_GetTicks() - s_kb_wait_t > 10000) { s_kb_wait = 0; snprintf(s_kb_note, sizeof s_kb_note, "CANCELLED"); }
@@ -268,6 +268,8 @@ static uint32_t* s_canvas;
 static int st_open_flag;                    /* SOUNDTRACKS screen (bag2jp_soundtracks.inc) */
 static atomic_int st_blackout;              /* black curtain during TEST PLAY transitions */
 static atomic_int st_fade;                  /* 0 = clear, 1..15 = fade to black */
+static atomic_uint st_pending_sfx;          /* bit 0: 0x200 move, bit 1: 0x201 confirm/change, bit 2: 0x202 cancel */
+static void mm_sfx(unsigned mask) { atomic_fetch_or(&st_pending_sfx, mask); }
 static void st_compose(void);
 
 static int mm_load_png(const char* name, MmImg* im) {
@@ -585,16 +587,18 @@ static int mm_pad(const PSXModPadFrame* in, PSXModPadOutput* out) {
             const int col = s_kb_sel >= KB_LEFT, i = col ? s_kb_sel - KB_LEFT : s_kb_sel;
             const int n = col ? KB_N - KB_LEFT : KB_LEFT;
             s_kb_note[0] = 0;
-            if (press & 0x0010u) s_kb_sel = (col ? KB_LEFT : 0) + (i + n - 1) % n;
-            else if (press & 0x0040u) s_kb_sel = (col ? KB_LEFT : 0) + (i + 1) % n;
+            if (press & 0x0010u) { s_kb_sel = (col ? KB_LEFT : 0) + (i + n - 1) % n; mm_sfx(1u); }
+            else if (press & 0x0040u) { s_kb_sel = (col ? KB_LEFT : 0) + (i + 1) % n; mm_sfx(1u); }
             else if (press & (0x0020u | 0x0080u)) {
                 const int on = col ? KB_LEFT : KB_N - KB_LEFT, ni = i < on ? i : on - 1;
                 s_kb_sel = col ? ni : KB_LEFT + ni;
+                mm_sfx(1u);
             } else if (press & 0x2000u) {
+                mm_sfx(2u);
                 if (s_kb_rows[s_kb_sel].button >= 0) kb_start_wait();
                 else { psx_keybinds_reset_player(1); psx_keybinds_save(); s_kb_hold = 1;
                        snprintf(s_kb_note, sizeof s_kb_note, "DEFAULT KEYS RESTORED"); mm_log("keyboard: defaults"); }
-            } else if (press & 0x4000u) { s_page = 0; }
+            } else if (press & 0x4000u) { s_page = 0; mm_sfx(2u); }
             atomic_store(&s_dirty, 1);
         }
         press = 0;
@@ -602,25 +606,26 @@ static int mm_pad(const PSXModPadFrame* in, PSXModPadOutput* out) {
     if (s_open && press && s_edit) {
         const int n = (int)sizeof CODE_CHARS - 1;
         int ci = (int)(strchr(CODE_CHARS, s_code[s_edit_pos]) - CODE_CHARS);
-        if (press & 0x0010u) s_code[s_edit_pos] = CODE_CHARS[(ci + 1) % n];
-        else if (press & 0x0040u) s_code[s_edit_pos] = CODE_CHARS[(ci + n - 1) % n];
-        else if (press & 0x0020u) s_edit_pos = (s_edit_pos + 1) % CODE_LEN;
-        else if (press & 0x0080u) s_edit_pos = (s_edit_pos + CODE_LEN - 1) % CODE_LEN;
-        else if (press & (0x2000u | 0x4000u)) { s_edit = 0; mm_code_save(); }
+        if (press & 0x0010u) { s_code[s_edit_pos] = CODE_CHARS[(ci + 1) % n]; mm_sfx(1u); }
+        else if (press & 0x0040u) { s_code[s_edit_pos] = CODE_CHARS[(ci + n - 1) % n]; mm_sfx(1u); }
+        else if (press & 0x0020u) { s_edit_pos = (s_edit_pos + 1) % CODE_LEN; mm_sfx(1u); }
+        else if (press & 0x0080u) { s_edit_pos = (s_edit_pos + CODE_LEN - 1) % CODE_LEN; mm_sfx(1u); }
+        else if (press & (0x2000u | 0x4000u)) { s_edit = 0; mm_code_save(); mm_sfx(2u); }
         atomic_store(&s_dirty, 1);
     } else if (s_open && press) {
         MmItem* it = &s_items[s_sel];
-        if (it->kind == 1 && (press & 0x2000u)) { s_edit = 1; s_edit_pos = 0; }
-        else if (it->kind == 2 && (press & 0x2000u)) { s_page = 1; s_kb_sel = 0; s_kb_wait = s_kb_hold = 0; s_kb_note[0] = 0; }
-        else if (it->kind == 3 && (press & 0x2000u)) { st_open(); }
+        if (it->kind == 1 && (press & 0x2000u)) { s_edit = 1; s_edit_pos = 0; mm_sfx(2u); }
+        else if (it->kind == 2 && (press & 0x2000u)) { s_page = 1; s_kb_sel = 0; s_kb_wait = s_kb_hold = 0; s_kb_note[0] = 0; mm_sfx(2u); }
+        else if (it->kind == 3 && (press & 0x2000u)) { mm_sfx(2u); st_open(); }
         else if (it->kind && (press & (0x0020u | 0x0080u))) { /* text item: no left/right */ }
-        else if (press & 0x0010u) s_sel = (s_sel + MM_N - 1) % MM_N;
-        else if (press & 0x0040u) s_sel = (s_sel + 1) % MM_N;
+        else if (press & 0x0010u) { s_sel = (s_sel + MM_N - 1) % MM_N; mm_sfx(1u); }
+        else if (press & 0x0040u) { s_sel = (s_sel + 1) % MM_N; mm_sfx(1u); }
         else if (press & (0x0020u | 0x0080u | 0x2000u)) {
             const int step = (press & 0x0080u) ? it->nvals - 1 : 1;
             it->cur = (it->cur + step) % it->nvals;
             mm_apply(it);
-        } else if (press & 0x4000u) mm_close();
+            mm_sfx(2u);
+        } else if (press & 0x4000u) { mm_sfx(2u); mm_close(); }
         atomic_store(&s_dirty, 1);
     }
     if (!s_open && !st_open_flag && !down) s_swallow = 0;   /* released after closing: hand the pad back */
@@ -635,7 +640,7 @@ static void mm_circle_hook(struct CPUState* cpu, uint32_t address) {
     if (!s_enabled) return;
     const uint8_t cur = psx_mod_read_byte(MM_CURSOR);
     if (cur == 3) {
-        if (cpu->gpr[2] & 0x20u) mm_open();
+        if (cpu->gpr[2] & 0x20u) { mm_sfx(2u); mm_open(); }
         cpu->gpr[2] &= ~0x20u;                  /* the game must not start its sub-menu transition */
     }
 }
@@ -703,6 +708,14 @@ static void mm_vblank(void) {
         psx_mod_write_half(MM_CURSOR_POS3, 70);
         psx_mod_write_half(MM_CURSOR_POS3 + 4u, MM_MODS_Y - 2);
         mm_log("option menu patched");
+    } else if (call == MM_CALL_PATCHED &&
+               (psx_mod_read_byte(MM_LIMIT) != 3 ||
+                psx_mod_read_half(MM_CURSOR_POS3) != 70 ||
+                psx_mod_read_half(MM_CURSOR_POS3 + 4u) != (uint16_t)(MM_MODS_Y - 2))) {
+        psx_mod_write_byte(MM_LIMIT, 3);
+        psx_mod_write_half(MM_CURSOR_POS3, 70);
+        psx_mod_write_half(MM_CURSOR_POS3 + 4u, MM_MODS_Y - 2);
+        mm_log("option menu limit/pos3 repaired");
     }
 }
 
@@ -741,4 +754,9 @@ PSX_MOD_CONSTRUCTOR(bag2jp_register_mods_menu) {
     (void)psx_mod_register_guest_function_plugin("bag2jp.mods_menu", MM_GUEST_FN, mm_text_fn);
     (void)psx_mod_register_instruction_plugin("bag2jp.mods_menu", MM_CIRCLE_P1, MM_ANDI_20, mm_circle_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.mods_menu", MM_CIRCLE_P2, MM_ANDI_20, mm_circle_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.mods_menu", 0x8009A9DCu, 0x3C038006u, st_p2_pad_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.mods_menu", 0x8009ADB4u, 0x145100B3u, st_p2_setup_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.mods_menu", 0x8009ADC8u, 0x128200AEu, st_p2_human_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.mods_menu", 0x8009ADF0u, 0x0062202Au, st_p2_judge_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.mods_menu", 0x80099CD0u, 0x1C600002u, st_p2_fumble_hook);
 }
