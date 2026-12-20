@@ -52,10 +52,18 @@ static void test_wider_home_keeps_tight_radius(void) {
         put_word(vector, (uint32_t)(side ? 520 : -520));
         put_word(vector + 4u, 123u); put_word(vector + 8u, 0u);
         writes = 0;
-        assert(b1home_apply(slot, DANCER[slot], vector) == 1 && writes == 1);
-        assert((int32_t)psx_mod_read_word(vector) == (side ? 870 : -870));
+        assert(b1home_apply(slot, DANCER[slot], vector, 1) == 1 && writes == 1);
+        assert((int32_t)psx_mod_read_word(vector) == (side ? 783 : -783));
+        put_word(vector, (uint32_t)(side ? 520 : -520)); writes = 0;
+        assert(b1home_apply(slot, DANCER[slot], vector, 0) == 1 && writes == 1);
+        assert((int32_t)psx_mod_read_word(vector) == (side ? 783 : -783)); /* native too */
+        assert(b1home_native_moved(slot, DANCER[slot]) == 0);
+        put_word(CTL[slot] + 0x28u, (uint32_t)(side ? 783 : -783));
+        assert(b1home_native_moved(slot, DANCER[slot]) == 1);
+        put_word(CTL[slot] + 0x28u, (uint32_t)(side ? 870 : -870));
+        put_word(vector, (uint32_t)(side ? 783 : -783)); writes = 1;
         assert(psx_mod_read_word(vector + 4u) == 123u && psx_mod_read_word(vector + 8u) == 0u);
-        assert(b1home_apply(slot, DANCER[slot], vector) == 0 && writes == 1);
+        assert(b1home_apply(slot, DANCER[slot], vector, 1) == 0 && writes == 1);
         const uint32_t excluded[][2] = {
             {0x8005D2C4u,4u}, {0x80108000u,5u}, {0x80108000u,11u},
             {0x80108004u,0u}, {0x80108004u,0xFFFFu}, {0x80089200u,0u},
@@ -67,14 +75,14 @@ static void test_wider_home_keeps_tight_radius(void) {
             put_word(vector, (uint32_t)(side ? 520 : -520));
             uint32_t old = psx_mod_read_word(excluded[i][0]);
             put_word(excluded[i][0], excluded[i][1]); writes = 0;
-            assert(b1home_apply(slot, DANCER[slot], vector) == 0 && writes == 0);
+            assert(b1home_apply(slot, DANCER[slot], vector, 1) == 0 && writes == 0);
             put_word(excluded[i][0], old);
         }
         put_word(0x80108004u,128u);
         put_word(vector,(uint32_t)(side ? 260 : -260)); writes = 0;
-        assert(b1home_apply(slot,DANCER[slot],vector) == 1 && writes == 1);
-        assert((int32_t)psx_mod_read_word(vector) == (side ? 435 : -435));
-        assert(b1home_reference(CTL[slot],side ? 435 : -435) == (side ? 260 : -260));
+        assert(b1home_apply(slot,DANCER[slot],vector,1) == 1 && writes == 1);
+        assert((int32_t)psx_mod_read_word(vector) == (side ? 391 : -391));
+        assert(b1home_reference(CTL[slot],side ? 391 : -391) == (side ? 234 : -234));
         put_word(0x80108004u,256u);
         put_word(DANCER[slot],0x01000000u);
         put_word(CTL[slot]+4u,0x1000u); put_word(CTL[slot]+0xCu,1u);
@@ -85,37 +93,43 @@ static void test_wider_home_keeps_tight_radius(void) {
         put_word(CTL[slot]+0x38u,199u);
         b1center_forget(); /* Deliberately retain the stale host INT_MAX latch. */
         assert(b1leash_radius[slot] == 0x7FFFFFFFu);
-        for (uint32_t phase=3;phase<=4;++phase) {
-            const int32_t home = side ? 870 : -870;
-            put_word(0x8005D3DCu,phase);
-            put_word(DANCER[slot]+0x154Cu,phase==3 ? 45u : 67u);
-            put_word(DANCER[slot]+0x810u,(uint32_t)(home+100));
-            put_word(DANCER[slot]+0x818u,100u);
-            for (uint32_t tick=1;tick<=240;++tick) {
-                for (unsigned axis=0;axis<2;++axis) {
-                    const uint32_t root=DANCER[slot]+0x810u+8u*axis;
-                    const uint32_t base=DANCER[slot]+0x14B8u+8u*axis;
-                    put_word(base,psx_mod_read_word(root));
-                }
-                b1center_apply(slot,DANCER[slot],tick+phase*1000u);
-                put_word(DANCER[slot]+0x810u,psx_mod_read_word(DANCER[slot]+0x14B8u));
-                put_word(DANCER[slot]+0x818u,psx_mod_read_word(DANCER[slot]+0x14C0u));
+        const int32_t home = side ? 870 : -870;
+        put_word(0x8005D3DCu, 3u);
+        put_word(DANCER[slot]+0x154Cu, 45u);
+        put_word(DANCER[slot]+0x810u, (uint32_t)(home+100));
+        put_word(DANCER[slot]+0x818u, 100u);
+        for (uint32_t tick=1;tick<=240;++tick) {
+            for (unsigned axis=0;axis<2;++axis) {
+                const uint32_t root=DANCER[slot]+0x810u+8u*axis;
+                const uint32_t base=DANCER[slot]+0x14B8u+8u*axis;
+                put_word(base,psx_mod_read_word(root));
             }
-            int32_t x=(int32_t)psx_mod_read_word(DANCER[slot]+0x810u);
-            int32_t z=(int32_t)psx_mod_read_word(DANCER[slot]+0x818u);
-            assert(x>=home-(phase==3 ? 16 : 0) && x<=home+(phase==3 ? 16 : 0));
-            assert(z>=0 && z<=(phase==3 ? 16 : 0) && radius_of(slot)==199u);
-            assert(b1leash_radius[slot] == 0x7FFFFFFFu);
+            b1center_apply(slot,DANCER[slot],tick+3000u);
+            put_word(DANCER[slot]+0x810u,psx_mod_read_word(DANCER[slot]+0x14B8u));
+            put_word(DANCER[slot]+0x818u,psx_mod_read_word(DANCER[slot]+0x14C0u));
         }
+        int32_t x=(int32_t)psx_mod_read_word(DANCER[slot]+0x810u);
+        int32_t z=(int32_t)psx_mod_read_word(DANCER[slot]+0x818u);
+        assert(x>=home-16 && x<=home+16);
+        assert(z>=0 && z<=16 && radius_of(slot)==199u);
+        assert(b1leash_radius[slot] == 0x7FFFFFFFu);
+        /* Phase 4 (end-of-song pose) must never slide. */
+        put_word(0x8005D3DCu, 4u);
+        put_word(DANCER[slot]+0x154Cu, 67u);
+        put_word(DANCER[slot]+0x810u, (uint32_t)(home+100));
+        put_word(DANCER[slot]+0x818u, 100u);
+        writes = 0;
+        b1center_apply(slot, DANCER[slot], 5000u);
+        assert(writes == 0);
     }
 }
 
 /* Measured gf15504 roots/bases, accepted bag1-release-autoplay capture.
  * The pose consumer is modeled as root += base delta (settled blend only). */
-static void init_end_center(void) {
+static void init_dance_center(void) {
     memset(ram, 0, sizeof ram); b1leash_forget(); b1center_forget();
     put_word(0x8005D3D4u, 19u); put_word(0x8005D2C4u, 2u);
-    put_word(0x8005D3D8u, 1u); put_word(0x8005D3DCu, 4u);
+    put_word(0x8005D3D8u, 1u); put_word(0x8005D3DCu, 3u);
     const int32_t root[2][3] = {{-380,473,-275}, {649,520,272}};
     const int32_t base[2][3] = {{-378,0,-308}, {649,0,283}};
     for (int side = 0; side < 2; ++side) {
@@ -126,7 +140,7 @@ static void init_end_center(void) {
         put_word(CTL[slot] + 0xCu, 1u);
         put_word(CTL[slot] + 4u, 0x1000u);
         put_word(DANCER[slot], 0x01000000u);  /* actor[3] active */
-        put_word(DANCER[slot] + 0x154Cu, 68u);
+        put_word(DANCER[slot] + 0x154Cu, 45u);
         for (unsigned axis = 0; axis < 3; ++axis) {
             put_word(DANCER[slot] + 0x810u + axis*4u, (uint32_t)root[side][axis]);
             put_word(DANCER[slot] + 0x14B8u + axis*4u, (uint32_t)base[side][axis]);
@@ -135,45 +149,23 @@ static void init_end_center(void) {
 }
 
 static void test_end_center(void) {
+    /* End-of-song pose (phase2 == 4, anim 67/68) must not slide. */
     for (int idle_case = 0; idle_case < 2; ++idle_case) {
-        init_end_center();
-        if (idle_case == 1) {
-            put_word(DANCER[0] + 0x154Cu, 67u);
-            put_word(DANCER[2] + 0x154Cu, 67u);
+        init_dance_center();
+        put_word(0x8005D3DCu, 4u);
+        put_word(DANCER[0] + 0x154Cu, idle_case ? 67u : 68u);
+        put_word(DANCER[2] + 0x154Cu, idle_case ? 67u : 68u);
+        writes = 0;
+        for (uint32_t tick = 1; tick <= 10; ++tick) {
+            b1center_apply(0, DANCER[0], tick);
+            b1center_apply(2, DANCER[2], tick);
         }
-        for (uint32_t tick = 1; tick <= 160; ++tick) {
-            for (int slot = 0; slot <= 2; slot += 2) {
-                const uint32_t d = DANCER[slot];
-                int32_t old_base[2], old_root[2];
-                for (unsigned axis = 0; axis < 2; ++axis) {
-                    old_base[axis] = (int32_t)psx_mod_read_word(d + 0x14B8u + axis*8u);
-                    old_root[axis] = (int32_t)psx_mod_read_word(d + 0x810u + axis*8u);
-                }
-                b1center_apply(slot, d, tick);
-                const unsigned once = writes;
-                b1center_apply(slot, d, tick);
-                assert(writes == once);  /* duplicate callback in same VBlank */
-                for (unsigned axis = 0; axis < 2; ++axis) {
-                    const int32_t home = axis ? 0 : (slot ? 520 : -520);
-                    int32_t delta = (int32_t)psx_mod_read_word(d + 0x14B8u + axis*8u) - old_base[axis];
-                    assert(delta >= -8 && delta <= 8);
-                    int32_t now = old_root[axis] + delta;
-                    assert((int64_t)(now-home)*(now-home) <= (int64_t)(old_root[axis]-home)*(old_root[axis]-home));
-                    put_word(d + 0x810u + axis*8u, (uint32_t)now);
-                }
-                assert(psx_mod_read_word(d + 0x814u) == (slot ? 520u : 473u));
-                assert(psx_mod_read_word(d + 0x14BCu) == 0u && radius_of(slot) == 199u);
-            }
-        }
-        assert((int32_t)psx_mod_read_word(DANCER[0]+0x810u) == -520);
-        assert((int32_t)psx_mod_read_word(DANCER[2]+0x810u) == 520);
-        assert(psx_mod_read_word(DANCER[0]+0x818u) == 0u);
-        assert(psx_mod_read_word(DANCER[2]+0x818u) == 0u);
+        assert(writes == 0);
     }
 }
 
 static void test_center_restore(void) {
-    init_end_center();
+    init_dance_center();
     static uint8_t snapshot[SIZE];
     memcpy(snapshot, ram, sizeof ram);
     put_word(CTL[0]+0x38u, 0x7FFFFFFFu);
@@ -185,27 +177,30 @@ static void test_center_restore(void) {
     writes = 0;
     b1center_apply(0, DANCER[0], 1);
     assert(writes == 2);
-    assert((int32_t)psx_mod_read_word(DANCER[0]+0x14B8u) == -383);
-    assert((int32_t)psx_mod_read_word(DANCER[0]+0x14C0u) == -300);
+    assert((int32_t)psx_mod_read_word(DANCER[0]+0x14B8u) == -381);
+    assert((int32_t)psx_mod_read_word(DANCER[0]+0x14C0u) == -305);
 }
 
 static void test_center_exclusions(void) {
     /* Mutate one real eligibility fact at a time; all writes must be refused. */
     const uint32_t excluded[][2] = {
         {0x8005D3D4u, 13}, {0x8005D3D8u, 0}, {0x8005D3DCu, 2},
-        {0x8005D3DCu, 5}, {0x8005D3DCu, 7}, {0x8005D3E4u, 1},
+        {0x8005D3DCu, 4}, {0x8005D3DCu, 5}, {0x8005D3DCu, 7}, {0x8005D3E4u, 1},
         {0x8005D2C4u, 0}, {0x8005D2C4u, 3}, {0x8005F808u, 0},
         {0x8005F820u, 0}, {0x8005F858u, 0x7FFFFFFFu},
         {0x8005F858u, 0}, {0x8005F858u, 440}, {0x8005F848u, 0},
         {0x8005F848u, 520}, {0x8005F850u, 1}, {0x8005F82Cu, 0},
-        {0x80100000u, 0}, {0x8005F824u, 0xFFF}, {0x8010154Cu, 66},
-        {0x8010154Cu, 69}, {0x8010154Cu, 89},
+        {0x80100000u, 0}, {0x8005F824u, 0xFFF},
+        {0x8010154Cu, 0}, {0x8010154Cu, 1},
+        {0x8010154Cu, 46}, {0x8010154Cu, 53},
+        {0x8010154Cu, 66}, {0x8010154Cu, 67}, {0x8010154Cu, 68},
+        {0x8010154Cu, 69}, {0x8010154Cu, 72}, {0x8010154Cu, 89},
         {0x8010154Cu, 96}, {0x8010154Cu, 102}, {0x8010154Cu, 126},
         {0x80089200u, 0}, {0x80089200u, 0x807FFFFCu},
         {0x80108004u, 0}, {0x80108004u, 0xFFFFu}, {0x8005F85Cu, 0x10000u},
     };
     for (unsigned i = 0; i < sizeof excluded / sizeof excluded[0]; ++i) {
-        init_end_center();
+        init_dance_center();
         put_word(excluded[i][0], excluded[i][1]);
         if (excluded[i][0] == 0x8005F858u && excluded[i][1] != 440u)
             b1leash_radius[0] = excluded[i][1]; /* VBlank may already latch release. */
@@ -215,49 +210,49 @@ static void test_center_exclusions(void) {
     }
     const int slots[] = {-1, 1, 3, 4};
     for (unsigned i = 0; i < sizeof slots / sizeof slots[0]; ++i) {
-        init_end_center(); writes = 0;
+        init_dance_center(); writes = 0;
         b1center_apply(slots[i], DANCER[0], 1);
         assert(writes == 0);
     }
     const uint32_t invalid[] = {0, 0x8000FFFCu, 0x807FEAA8u, 0x80100001u, 0xFFFFFFFFu};
     for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
-        init_end_center(); writes = 0;
+        init_dance_center(); writes = 0;
         b1center_apply(0, invalid[i], 1);
         assert(writes == 0);
     }
-    init_end_center(); b1leash_forget(); writes = 0;
+    init_dance_center(); b1leash_forget(); writes = 0;
     b1center_apply(0, DANCER[0], 1); assert(writes == 2); /* restored RAM is sufficient */
-    init_end_center(); writes = 0;
+    init_dance_center(); writes = 0;
     b1center_apply(0, DANCER[0], 0); assert(writes == 2);
     b1center_forget();
     b1center_apply(0, DANCER[0], 0); assert(writes == 4);
     /* Bounded arithmetic: stale/extreme coordinates never overflow base. */
     put_word(DANCER[0] + 0x810u, (uint32_t)INT32_MIN);
     put_word(DANCER[0] + 0x14B8u, (uint32_t)INT32_MAX); writes = 0;
-    b1center_axis_step(DANCER[0]+0x810u, DANCER[0]+0x14B8u, 0, 0, B1CENTER_DIVISOR, B1CENTER_MAX_STEP);
+    b1center_axis_step(DANCER[0]+0x810u, DANCER[0]+0x14B8u, 0,
+                       B1CENTER_DANCE_DEADZONE, B1CENTER_DANCE_DIVISOR, B1CENTER_DANCE_MAX_STEP);
     assert(writes == 0);
     put_word(DANCER[0] + 0x810u, (uint32_t)INT32_MAX);
     put_word(DANCER[0] + 0x14B8u, (uint32_t)INT32_MIN);
-    b1center_axis_step(DANCER[0]+0x810u, DANCER[0]+0x14B8u, 0, 0, B1CENTER_DIVISOR, B1CENTER_MAX_STEP);
+    b1center_axis_step(DANCER[0]+0x810u, DANCER[0]+0x14B8u, 0,
+                       B1CENTER_DANCE_DEADZONE, B1CENTER_DANCE_DIVISOR, B1CENTER_DANCE_MAX_STEP);
     assert(writes == 0);
 }
 
 static void test_center_step_boundaries(void) {
-    const int32_t errors[] = {-257,-256,-255,-33,-32,-31,-1,0,1,31,32,33,255,256,257};
-    const int32_t bases[] = {108,108,108,102,101,101,101,100,99,99,99,98,92,92,92};
+    const int32_t errors[] = {-113,-112,-65,-64,-17,-16,0,16,17,64,65,112,113};
+    const int32_t bases[]  = { 103, 102,102,101,101,100,100,100,99, 99,98, 98, 97};
     for (unsigned i = 0; i < sizeof errors / sizeof errors[0]; ++i) {
         put_word(DANCER[0] + 0x810u, (uint32_t)errors[i]);
         put_word(DANCER[0] + 0x14B8u, 100);
-        b1center_axis_step(DANCER[0]+0x810u, DANCER[0]+0x14B8u, 0, 0, B1CENTER_DIVISOR, B1CENTER_MAX_STEP);
+        b1center_axis_step(DANCER[0]+0x810u, DANCER[0]+0x14B8u, 0,
+                           B1CENTER_DANCE_DEADZONE, B1CENTER_DANCE_DIVISOR, B1CENTER_DANCE_MAX_STEP);
         assert((int32_t)psx_mod_read_word(DANCER[0]+0x14B8u) == bases[i]);
     }
 }
 
 static void test_dance_centering_and_attack_exclusions(void) {
-    init_end_center();
-    put_word(0x8005D3DCu, 3u); /* phase2 == 3: active dance */
-    put_word(DANCER[0] + 0x154Cu, 45u);
-    put_word(DANCER[2] + 0x154Cu, 45u);
+    init_dance_center();
     for (uint32_t tick = 1; tick <= 160; ++tick) {
         for (int slot = 0; slot <= 2; slot += 2) {
             const uint32_t d = DANCER[slot];
@@ -267,6 +262,9 @@ static void test_dance_centering_and_attack_exclusions(void) {
                 old_root[axis] = (int32_t)psx_mod_read_word(d + 0x810u + axis*8u);
             }
             b1center_apply(slot, d, tick);
+            const unsigned once = writes;
+            b1center_apply(slot, d, tick);
+            assert(writes == once);  /* duplicate callback in same VBlank */
             for (unsigned axis = 0; axis < 2; ++axis) {
                 const int32_t home = axis ? 0 : (slot ? 520 : -520);
                 int32_t delta = (int32_t)psx_mod_read_word(d + 0x14B8u + axis*8u) - old_base[axis];
@@ -286,42 +284,33 @@ static void test_dance_centering_and_attack_exclusions(void) {
         assert(rx >= hx - 16 && rx <= hx + 16);
         assert(rz >= -16 && rz <= 16);
     }
-    const int32_t dance_errors[] = {-113,-112,-65,-64,-17,-16,0,16,17,64,65,112,113};
-    const int32_t dance_bases[]  = { 103, 102,102,101,101,100,100,100,99, 99,98, 98, 97};
-    for (unsigned i = 0; i < sizeof dance_errors / sizeof dance_errors[0]; ++i) {
-        put_word(DANCER[0] + 0x810u, (uint32_t)dance_errors[i]);
-        put_word(DANCER[0] + 0x14B8u, 100);
-        b1center_axis_step(DANCER[0]+0x810u, DANCER[0]+0x14B8u, 0,
-                           B1CENTER_DANCE_DEADZONE, B1CENTER_DANCE_DIVISOR, B1CENTER_DANCE_MAX_STEP);
-        assert((int32_t)psx_mod_read_word(DANCER[0]+0x14B8u) == dance_bases[i]);
-    }
     const uint32_t excluded[][2] = {
+        {0x8010154Cu, 0}, {0x8010154Cu, 1},
+        {0x8010154Cu, 46}, {0x8010154Cu, 47}, {0x8010154Cu, 48}, {0x8010154Cu, 49},
+        {0x8010154Cu, 50}, {0x8010154Cu, 51}, {0x8010154Cu, 52}, {0x8010154Cu, 53},
+        {0x8010154Cu, 67}, {0x8010154Cu, 68}, {0x8010154Cu, 71}, {0x8010154Cu, 72},
         {0x8010154Cu, 73}, {0x8010154Cu, 74}, {0x8010154Cu, 78},
         {0x8005E748u, 1}, {0x8005E754u, 1},
         {0x8005E778u, 0x00010000u}, {0x8005E784u, 0x00010000u},
         {0x8005F824u, 0x0FFF}, {0x8005D3E4u, 1},
     };
     for (unsigned i = 0; i < sizeof excluded / sizeof excluded[0]; ++i) {
-        init_end_center();
-        put_word(0x8005D3DCu, 3u);
-        put_word(DANCER[0] + 0x154Cu, 45u);
+        init_dance_center();
         put_word(excluded[i][0], excluded[i][1]);
         writes = 0;
         b1center_apply(0, DANCER[0], 1);
         assert(writes == 0);
         if (excluded[i][0] != 0x8010154Cu && excluded[i][0] != 0x8005F824u) {
-            put_word(DANCER[2] + 0x154Cu, 45u);
             b1center_apply(2, DANCER[2], 1);
             assert(writes == 0);
         }
     }
     /* Neighbor bytes inside the same 32-bit words must not false-trigger attack busy;
-     * anim 0/72 and mode 1 stay eligible; phase2 == 4 ignores dance attack flags. */
-    init_end_center();
+     * anim 2/45 and mode 1 stay eligible. */
+    init_dance_center();
     put_word(0x8005D2C4u, 1u);
-    put_word(0x8005D3DCu, 3u);
-    put_word(DANCER[0] + 0x154Cu, 0u);
-    put_word(DANCER[2] + 0x154Cu, 72u);
+    put_word(DANCER[0] + 0x154Cu, 2u);
+    put_word(DANCER[2] + 0x154Cu, 45u);
     put_word(0x8005E748u, 0xFFFF0000u);
     put_word(0x8005E754u, 0xFFFFFF00u);
     put_word(0x8005E778u, 0x0000FFFFu);
@@ -330,17 +319,10 @@ static void test_dance_centering_and_attack_exclusions(void) {
     b1center_apply(0, DANCER[0], 1);
     b1center_apply(2, DANCER[2], 1);
     assert(writes == 4);
-    init_end_center();
-    put_word(0x8005E748u, 0x00010001u);
-    put_word(0x8005E754u, 0x00000001u);
-    put_word(0x8005E778u, 0x00010000u);
-    put_word(0x8005E784u, 0x00010000u);
-    writes = 0;
-    b1center_apply(0, DANCER[0], 2);
-    assert(writes == 2);
 }
 
 int main(int argc, char** argv) {
+    assert(!b1center_ready_snap(1, 0)); /* Companion is outside the Ready helper. */
     if (argc == 2 && strcmp(argv[1], "wide-radius") == 0) { test_wider_home_keeps_tight_radius(); return 0; }
     if (argc == 2 && strcmp(argv[1], "center") == 0) { test_end_center(); return 0; }
     if (argc == 2 && strcmp(argv[1], "dance") == 0) { test_dance_centering_and_attack_exclusions(); return 0; }

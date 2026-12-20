@@ -21,6 +21,7 @@
 #include "cpu_state.h"
 #include "gpu_gl_renderer.h"
 #include "bag2jp_hud.h"
+#include "bag2jp_vs_cpu.h"
 #include "../psxrecomp/runtime/third_party/stb_image.h"
 #include <SDL3/SDL.h>
 #include <stdatomic.h>
@@ -243,7 +244,7 @@ static void cs_compose_one(const CsPopup* p) {
     s_popup_dx = s_popup_transform ? (int)(shake[p->open_t] * CV_SX) : 0;
     cv_round_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 6, 0x90303848u);       /* shadow */
     cv_round_rect(x0, y0, x1, y1, 6, 0xFFF2F2F2u);
-    cv_text(p->side ? "PLAYER 2" : "PLAYER 1", x0 + 9, y0 + 6, 1, 0.85);
+    cv_text(p->side ? (bag2jp_vs_cpu_is_side2_cpu() ? "CPU" : "PLAYER 2") : "PLAYER 1", x0 + 9, y0 + 6, 1, 0.85);
     for (int r = 0; r < rows; ++r) {
         const int is_version = p->has_version && r == 0;
         const int sel = r == p->row;
@@ -265,6 +266,29 @@ static void cs_compose_one(const CsPopup* p) {
     cv_text("O OK  X BACK", x0 + 9, y1 - 14, 0, 0.58);
     s_popup_transform = 0;
 }
+static void cs_compose_level_popup(const Bag2jpVsCpuLevelView* lv) {
+    static const char* const k_names[4] = {"EASY", "NORMAL", "HARD", "VERY HARD"};
+    const double w = 150, x0 = 512 - 6 - w, x1 = x0 + w, k = 0.6;
+    const int rows = 4;
+    const double row_h = s_glyph_h * k + 8, top = 74, y0 = top - 26, y1 = top + rows * row_h + 20;
+    static const int shake[8] = {0, -2, 2, -1, 1, -1, 1, 0};
+    const int ot = lv->open_t < 0 ? 0 : (lv->open_t > 8 ? 8 : lv->open_t);
+    s_popup_transform = ot < 8;
+    s_popup_scale = (ot + 1) / 8.0;
+    s_popup_center = (y0 + y1) * 0.5 * CV_SY;
+    s_popup_dx = s_popup_transform ? (int)(shake[ot] * CV_SX) : 0;
+    cv_round_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 6, 0x90303848u);
+    cv_round_rect(x0, y0, x1, y1, 6, 0xFFF2F2F2u);
+    cv_text("CPU LEVEL", x0 + 9, y0 + 6, 1, 0.85);
+    for (int r = 0; r < rows; ++r) {
+        const int sel = (r == lv->sel);
+        const double y = top + r * row_h, cy = y + s_glyph_h * k * 0.5;
+        if (sel) cv_dot(x0 + 8, cy, 7.0, 0xFFD85840u);
+        cv_text(k_names[r], x0 + 18, y, sel, k);
+    }
+    cv_text("O OK  X BACK", x0 + 9, y1 - 14, 0, 0.58);
+    s_popup_transform = 0;
+}
 #include "bag2jp_stage_select.inc"
 
 static void cs_compose(void) {
@@ -272,11 +296,16 @@ static void cs_compose(void) {
     if (!s_canvas) return;
     memset(s_canvas, 0, (size_t)CV_W * CV_H * 4);
     for (int i = 0; i < 2; ++i) if (s_draw[i].phase == P_OPEN) cs_compose_one(&s_draw[i]);
+    Bag2jpVsCpuLevelView lv = {0};
+    bag2jp_vs_cpu_get_level_view(&lv);
+    if (lv.open) cs_compose_level_popup(&lv);
     cs_stage_compose();
 }
 static void cs_draw(int width, int height, void* ctx) {
     (void)ctx;
-    if (!atomic_load(&s_visible) && !atomic_load(&cs_stage_visible)) return;
+    Bag2jpVsCpuLevelView lv = {0};
+    bag2jp_vs_cpu_get_level_view(&lv);
+    if (!atomic_load(&s_visible) && !atomic_load(&cs_stage_visible) && !lv.open) return;
     const int upload = atomic_exchange(&s_dirty, 0);
     if (upload) cs_compose();
     if (s_canvas) gl_renderer_draw_host_overlay(s_canvas, CV_W, CV_H, upload, width, height);
@@ -449,6 +478,29 @@ static void cs_neutral(PSXModPadOutput* out, uint32_t buttons) {
     out->lx = out->ly = out->rx = out->ry = 0x80;
 }
 
+#define CS_MIRROR_SB   0x80091B6Cu
+#define CS_MIRROR_W    0xA0C2001Cu
+
+static void cs_mirror_patch(void) {
+    if (!s_enabled || !cs_screen_active()) return;
+    if (psx_mod_read_word(CS_MIRROR_SB - 4u) != 0x38E20001u) return;
+    const uint32_t w = psx_mod_read_word(CS_MIRROR_SB);
+    if (w != CS_MIRROR_W && w != 0u) return;
+    const int g0 = (int8_t)psx_mod_read_byte(CS_PLAYER + 0x1Au);
+    const int g1 = (int8_t)psx_mod_read_byte(CS_PLAYER + 0x20u + 0x1Au);
+    const int c0 = (g0 >= 0 && g0 < 18) ? (int)psx_mod_read_word(0x80096D80u + (uint32_t)g0 * 4u) : -1;
+    const int c1 = (g1 >= 0 && g1 < 18) ? (int)psx_mod_read_word(0x80096D80u + (uint32_t)g1 * 4u) : -1;
+    const int want_nop = (c0 >= 0 && c0 == c1 && bag2jp_bag1_has_version(c0) &&
+                          bag2jp_bag1_get_version(c0, 0) != bag2jp_bag1_get_version(c0, 1)) ? 1 : 0;
+    if (want_nop && w != 0u) {
+        psx_mod_write_code_word(CS_MIRROR_SB, 0u);
+        cs_log("mirror-patch: skip flip char %d (v0=%d v1=%d)", c0,
+               bag2jp_bag1_get_version(c0, 0), bag2jp_bag1_get_version(c0, 1));
+    } else if (!want_nop && w != CS_MIRROR_W) {
+        psx_mod_write_code_word(CS_MIRROR_SB, CS_MIRROR_W);
+    }
+}
+
 /* side = the player block this pad drives (0/1); state is kept per side */
 static int cs_run(int side, const PSXModPadFrame* in, PSXModPadOutput* out) {
     CsPopup* p = &s_pop[side];
@@ -485,6 +537,7 @@ static int cs_run(int side, const PSXModPadFrame* in, PSXModPadOutput* out) {
                 bag2jp_bag1_set_version(p->chr, p->side, p->version);
                 bag2jp_netsync_send_pick(p->side, p->chr, p->version);   /* online: the other PC too */
             }
+            cs_mirror_patch();
             p->replay_btn = p->costume ? B_TRI : B_CIRCLE;
             p->replay_t = 0; p->phase = P_REPLAY;
             cs_log("confirm: side %d char %d version %s costume %c", p->side, p->chr,
@@ -515,6 +568,8 @@ static int cs_filter(int port, const PSXModPadFrame* in, PSXModPadOutput* out) {
     return cs_run(side, in, out);
 }
 int bag2jp_charsel_pad_filter(const PSXModPadFrame* in, PSXModPadOutput* out) {
+    if ((int)in->player == 0 && bag2jp_vs_cpu_port0(in, out)) return 1;
+    if ((int)in->player == 1 && bag2jp_vs_cpu_port1(in, out)) return 1;
     return cs_filter((int)in->player, in, out);
 }
 /* online (bag2jp_netsync.c): this PC's own pad drives its own side only, before the buttons are
@@ -525,9 +580,17 @@ int bag2jp_charsel_filter_side(int side, const PSXModPadFrame* in, PSXModPadOutp
 }
 static int cs_port0(const PSXModPadFrame* in, PSXModPadOutput* out) {
     if (bag2jp_mods_menu_pad_filter(in, out)) return 1;      /* MODS screen first */
-    return cs_filter(0, in, out);
+    return bag2jp_charsel_pad_filter(in, out);
 }
-static int cs_port1(const PSXModPadFrame* in, PSXModPadOutput* out) { return cs_filter(1, in, out); }
+static int cs_port1(const PSXModPadFrame* in, PSXModPadOutput* out) {
+    return bag2jp_charsel_pad_filter(in, out);
+}
+int bag2jp_charsel_popup_open(int side) {
+    return (side >= 0 && side <= 1) ? (s_pop[side].phase != P_IDLE) : 0;
+}
+void bag2jp_charsel_mark_dirty(void) {
+    atomic_store(&s_dirty, 1);
+}
 
 static const PSXModPadTransform s_tr0 = { sizeof(PSXModPadTransform), PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DIGITAL) |
                                           PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DUALSHOCK), PSX_MOD_PAD_DIGITAL, cs_port0 };
@@ -544,8 +607,6 @@ int bag2jp_charsel_enabled(void) { return s_enabled; }
 /* Mirror rule (FUN_80091AE8): when both players pick the same character and costume, the later one
  * gets the other costume (`sb v0,0x1c(a2)` at 0x80091B6C, v0 = costume ^ 1). Not needed when they
  * picked different game versions of that character: keep the costume. */
-#define CS_MIRROR_SB   0x80091B6Cu
-#define CS_MIRROR_W    0xA0C2001Cu
 static void cs_mirror_hook(struct CPUState* cpu, uint32_t address) {
     (void)address;
     if (!s_enabled) return;
@@ -627,8 +688,10 @@ static void cs_vs_name_hook(struct CPUState* cpu, uint32_t address) {
 }
 
 static void cs_vblank(void) {
+    if (cs_screen_active() && !s_have_glyphs) cs_read_glyphs();
     cs_update_forced_portraits();
     cs_stage_vblank();
+    cs_mirror_patch();
     /* Overlay reload restores stock CLUTs independently of our host cache. */
     if (!cs_screen_active()) s_cur_gaso[0] = s_cur_gaso[1] = -1;
     for (int i = 0; i < 2; ++i) if (s_pop[i].phase == P_OPEN && s_pop[i].open_t < 8) {

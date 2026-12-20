@@ -1,8 +1,81 @@
 ---
 summary: Move viewer/editor (tools/move_viewer) state, motion reassignment and growth packages, evidence and limits.
-updated: 2026-11-27
+updated: 2026-12-01
 ---
 # Move viewer / editor
+
+## 2026-12-01 — Pose final universal (candidato, sin aceptación)
+
+- Plan autorizado: `plans/pending/universal-final-pose.md`. Regla común para ambos
+  actores principales, sin seleccionar origen/personaje; conserva victoria/derrota.
+- Se sustituye WAIT solo en los dos stores de cierre JP005, fase 1/4 y subfase <3,
+  por una Pose válida con indicador de retención. Sin Pose válida se conserva WAIT.
+- Pruebas host: 15/15 PASS. Cold review: dos lectores sin defectos confirmados;
+  límites: fixture con actor compartido y ciclo completo pendiente de prueba real.
+- Fuentes revisadas: `bag2jp_final_pose.h`, callback/registro en
+  `bag2jp_bag1_versions.c` y dos sitios en `patches/BAG2JP-game.toml`.
+  Compilación PASS (41,807 s), desplegado solo exe experimental `54d2bb9f` con
+  copia previa y cinco archivos protegidos sin cambios; aún no validado en juego.
+  Primera partida grabada nativa Heat/Strike en curso (`final-pose-native-01`). Dispatch de overlay
+  por intérprete existente, no por emisión AOT del ejecutable principal.
+- `final-pose-native-01`: captura aceptada; ambos ya entraban en Pose nativa,
+  conservada. `final-pose-mixed-01`: captura aceptada; ambos callbacks sustituyen
+  WAIT ->101 en gf16046 una vez por lado, Pose visible al anunciar ganador
+  (gf16137/t266.259), después requests140/150 y retorno a selección. Restauración
+  de ajustes y 150 saves verificada. Orden inverso `final-pose-reverse-01` también
+  aceptado: ambas sustituciones gf15337, anuncio revisado gf15404/t253.934,
+  resultado142/151 posterior y retorno correctos. Conformidad del owner pendiente;
+  no es cobertura total de personajes, empates ni futuras importaciones.
+
+## 2026-12-01 — Guardados Heat/Strike/Gas-O hacia el juego (en curso)
+
+- Plan aprobado: `plans/pending/viewer-saved-game-sync.md`; autoridad: bancos reales
+  del visor congelados y asignaciones guardadas, incluidos autoasignaciones y trims.
+- Candidato offline: `_work/viewer-saved-game-sync/candidate/`, payload SHA256
+  `c45beaff8cb5fac48209e2b5d9e0d79667feb8256e7d4214cce366eb75b6c336`.
+  Auditoría: 144 movimientos coinciden con fuente/trim; 56 filas regionales ajenas
+   permanecen idénticas. Desplegado por autorización explícita del owner en
+   exp-8mb: ejecutable `861c7274`, payload `c45beaff`; copia previa y hashes en
+   `_work/viewer-saved-game-sync/backup-deploy/report.json`. Manifiestos 4/4 PASS.
+- Compatibilidad: `track-map-audit.json` ejecuta los inicializadores reales de cada
+  pack para su lado y traje: **24/24** mapas coinciden con el visor. La divergencia
+  exploratoria al ejecutar traje B sobre pack A no representa la combinación real.
+  Es emulación offline, no lectura de actores vivos. Ghidra `FUN_80031d3c` confirma
+  dispatch por personaje/lado y byte de traje actor+6; `FUN_8002e08c` es audio.
+- Helpers: 10 pruebas host PASS; se rechaza retarget pendiente. La integración GUI
+  antigua queda bloqueada para estos guardados antes de escribir: resolver explícito
+  y reconstrucción todavía pendientes. No equivale a una integración terminada.
+- Siguiente: completar integración, verificar capacidad expandida Heat/Strike,
+   y tres partidas grabadas completas en exp-8mb. Heat `viewer-sync-heat-01`:
+   captura aceptada, canción y retorno a selección verificados; anuncio de ganador
+   con WAIT nativo, no Pose. Dump gf8000 confirma palabra 8 MB y base `80200000`,
+   fin `80274ddc`. Strike `viewer-sync-strike-01`: recorrido/restauración PASS,
+   captura **rechazada** por jitter p99 17,32 ms; no cuenta como aceptación.
+   Dump confirma 8 MB, uso 516976 B y margen 531600 B en su región de 1 MB.
+   Gas-O B `viewer-sync-gaso-01`: captura aceptada, recorrido/restauración PASS;
+   dump confirma 8 MB, base `80200000`, fin `8027b6c4`, margen 543036 B.
+   Cierre revisado gf15600: Gas-O en espera, Heat nativo Pose (req102/slot68
+   en gf15420). Esta toma no ejercita el Pose guardado de Gas-O. Ajustes y
+   150 saves restaurados en las tres tomas. Evidencia en `_work/recordings/`
+   y `_work/viewer-saved-game-sync/`; cierre Gas-O `gaso-closing.png`.
+   Revisión fría: dos lectores Terra, **SIN DEFECTOS CONFIRMADOS**, aceptación
+   dinámica pendiente; dos intentos Sonnet no utilizables por cuota. No equivale
+   a aprobación del owner ni sustituye pruebas. Sin aceptación en juego. Frida, home/depth y selección
+  nativa Pose/WAIT quedan fuera de este plan.
+
+## 2026-11-27 — Fidelidad 1:1 BAG3: Gouraud 3D multimaterial, skinning `exports`/`imports`, 8bpp aux, espejado X y nombres exactos (32 bailarines, solo visor)
+
+- **Alcance:** exclusivamente `tools/move_viewer/{bag3_extract.py,bag3_codec.py,bag3_anim_encode.py,bag3_to_bag2.py,tests/test_bag3_pipeline.py}`, notas `notes/{move-viewer.md,tool-evidence/ffmpeg-skill.md,tool-evidence/ghidra-psx-psyq.md}` y paquetes offline `_work/move-viewer/bag3_characters/`. Sin cambios en `BAG2JP-exp-8mb`, `BAG2JP-win`, `mods-src/`, `patches/` ni `bag1_alt.bin`.
+- **Evidencia visual y binaria (`SLPM_620.29` `FUN_00232030`, `T_*.DFS`, `BIN/PROFILE.BIN` y referencia de gameplay School Mates `Dance Summit 2001 - School Mates Replay.mp4` vía `ffmpeg-skill`):**
+  - **Textura auxiliar 8bpp (`tex_aux.pom`) y selector GS:** `bag3_extract.py` omite POMs de FX `128×128` y adjunta el POM auxiliar de 8 bits (`cw==256`, CSM1 des-swizzled en `bag3_codec.py`) a su bailarín (`T_HIPW` `mem[48]` → `hipw/dancer_2` Betty: pantalón arcoíris + `ring.act`, devolviendo `mem[49]` `BM3_hipw_OLI_*` a `dancer_3` Olive). `_decode_textured_strips` lee `tex_id = cw & 0xFFFF` del bloque GS (`count == 0`, 0x40 B) y `bag3_to_bag2.py` emite páginas TIM de 8bpp (`flags=0x09`) ruteando `tex_id == 1`.
+  - **Tabla de materiales, iluminación y normales PS2 VU0 (`offs[5..8]`, `2.644` chunks / `32` modelos con `0` errores de índice):** `bag3_codec.py` decodifica `offs5` (difusa float3), `mats[0..hdr[0x1e]-1]`, `g1`, `g2` (saltando el qword de parámetros especulares cuando `q[3] != 0`) y pares promediados `g3`, junto con normales rígidas por hueso (`s1[bi].w0`) y anillos subdivididos (`hdr[0x10..0x11]`). `_pack_mesh_bag2` emite **`GT3` (`0x2D`)** y **`G3` (`0x2E`)** con múltiples `NormalGroup` calibrados por material y doble cara.
+  - **Skinning sin costuras entre huesos (`exports`/`imports`):** cada triángulo se asigna al hueso de mayor `submesh_rank` en `model_codec._walk()`; los vértices de huesos previos se publican en nodos *export-anchor* (`hdr[0x29]`) antes de los submeshes consumidores (`hdr[0x2A]`), eliminando huecos en rodillas, codos, cintura y hombros; `convert_bag3_model_to_bag2` autoaudita orden export→import en `parsed.walk()`.
+  - **Espejado horizontal X y escala raíz:** reflexión consistente `S = diag(-1, 1, 1)` sobre vértices, normales evaluadas en mundo BAG3, traslaciones de huesos, traslación raíz y rotaciones conjugadas `S(Q_p R Q_i^T)S`, corrigiendo textos/logos (`Banbi`, `Candy`, `Betty`, `OLIVE`, `スズキ`) y simetría de coreografía.
+  - **Nombres oficiales exactos (32/32):** alineados con `BIN/PROFILE.BIN` (`0x01ee0..0x020e0`), `SLPM_620.29` (`0x7a8a0..0x7a8f0`) y tablas `.act` de `POM` (corrigiendo orden de `afri`, `capo`, `disco`, `hipm`, `hipw`, `house`, `jazz`).
+- **Revisión fría Goldfish (`_work/goldfish/spec-bag3-gouraud-skinning.md`, `_work/goldfish/bag3-gouraud-skinning-verdict.json`):**
+  - 3 revisores lanzados: 1 `REVISIÓN NO UTILIZABLE` (cuota 429 de tercero, no contabilizado); 2 revisores útiles en frío (`fd7e3e79`: **`CON HALLAZGOS`**, 0 P0 / 3 P1 / 4 P2; `06254df7`: **`SIN HALLAZGOS BLOQUEANTES`**, 0 P0 / 0 P1 / 4 P2).
+  - **Hallazgos confirmados y aplicados:** (P1) `pos_factor = world_scale / 16.0` en `bag3_anim_encode.py` para compensar el `>> 1` de `pose.sample_motion` y restaurar escala 1:1 de traslación raíz; (P1) cota `min(len(data), ...)` en `_decode_subdiv_ops` y `chunk_end` + recorte `[:w]` en `_decode_chunk_lighting_table`; (P2) guardas de rango en `_pack_mesh_bag2` y `pom_to_tim_pages`, `v_max` por página, `has_uv` con `tri_tex_ids` y pruebas sintéticas independientes de `_work/`. *Veredicto de revisor: no es aprobación del propietario ni permiso de despliegue.*
+- **Re-verificación tras fixes Goldfish:** **32/32 bailarines reconstruidos**, `test_bag3_pipeline` + `test_bag1_roster` **13/13 PASS**, `app.py --smoke` OK, hojas visuales revisadas (`_work/bag3/hipw_all4_skinned.png` y `bag3_32_gouraud_skinned.png`) y visor interactivo relanzado.
 
 ## 2026-11-27 — Fidelidad 1:1 y esqueletos sincronizados de 49 huesos para los 32 personajes de BAG3 (solo visor)
 

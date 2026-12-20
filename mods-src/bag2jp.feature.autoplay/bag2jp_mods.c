@@ -202,8 +202,31 @@ static void ap2_human_hook(struct CPUState* cpu, uint32_t address) {
 }
 #include "bag2jp_ap2_no_attack.h"
 static void ap2_attack_hook(struct CPUState* cpu, uint32_t address) {
+    const char* allow_atk = getenv("BAG2JP_AUTOPLAY_ATTACKS");
+    if (allow_atk && allow_atk[0] == '1') return;
     if (ap2_on() && ap2_block_attack(cpu, address, ap_2p_mask))
         psx_mod_counter_add("bag2jp.autoplay.attack_blocked", 1);
+}
+
+/* Per-measure judgement, 0x8009ADF0 slt $a0,$v1(step),$v0(cmdlen-1): $a0 = 1 is a miss. The CPU
+ * input generator (FUN_80099c0c) can leave long commands (len > 7, high dance rows) unfinished
+ * at the bar, so an autoplayed player is judged complete ($v1 = $v0). The forced miss for the
+ * special character at 0x8009AE28 is left alone. */
+#define AP_JUDGE_SITE 0x8009ADF0u
+#define AP_JUDGE_WORD 0x0062202Au
+static void ap_judge_hook(struct CPUState* cpu, uint32_t address) {
+    (void)address;
+    const int16_t mode = (int16_t)psx_mod_read_half(AP_MODE_ADDR);
+    const uint32_t p = cpu->gpr[20] & 1u;    /* $s4 */
+    if (mode == 1) {
+        if (!ap_active || p != (psx_mod_read_byte(AP_HUMAN_ADDR) & 1u)) return;
+    } else if (!ap2_on() || !(ap_2p_mask & (1u << p))) {
+        return;
+    }
+    if ((int32_t)cpu->gpr[3] < (int32_t)cpu->gpr[2]) {
+        cpu->gpr[3] = cpu->gpr[2];
+        psx_mod_counter_add("bag2jp.autoplay.miss_blocked", 1);
+    }
 }
 
 PSX_MOD_CONSTRUCTOR(bag2jp_register_autoplay) {
