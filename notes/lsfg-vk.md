@@ -341,3 +341,8 @@ sesión tras reiniciar.
 ## Actualización 2026-12-16 — Configurator HUD e instalador 0.3.0
 - `BAG2JP_Config.exe` (`tools/graphics_configurator`) e `installer/settings.toml` sincronizados con el pacing 120 FPS LSFG: escriben `vsync = "mailbox"`, `external_frame_gen_override_present_mode = false`, `external_frame_gen_pacing_mode = "mailbox"`, `external_frame_gen_multiplier` (`2` para `120`, `1` para `60`/`off`), y normalizan `"144"` legado -> `"120"` en todos los presets gráficos.
 - Pruebas unitarias (`configurator_tests.exe`): PASS (0 fallos).
+
+## Actualizacion 2026-12-20 - Portatil de prueba: driver AMD 26.12.1 y decision a 60 Hz
+- El portatil de prueba (Vega 3) paso de 27.20.1028.1 (2020) a Adrenalin 26.12.1 (`Win32_VideoController.DriverVersion` 31.0.21927.6001). Tras reiniciar, `vulkaninfo` confirma `apiVersion = 1.3.260` y `VK_KHR_synchronization2`; LSFG ya arranca donde antes decia "engine unavailable".
+- Con panel de 60 Hz el frame-gen x2 presenta ~120 frames/s pero el panel solo muestra 60: el contador sube, la fluidez visible no mejora y se suma ~1 frame de latencia (notado por el owner al jugar). Regla adoptada: con pantalla <=60 Hz el multiplicador por defecto es 60 (configurador y runtime); el usuario puede elegir 120 a mano.
+- El instalador (NSIS) detecta GPU AMD con driver antiguo (<2022) y ofrece el instalador oficial; para testers se puede marcar una casilla que empaqueta el set-up de AMD (48 MB, `-DAMDDRIVER`) y lo lanza con UAC. El driver no se redistribuye en releases normales.

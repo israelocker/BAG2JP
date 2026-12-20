@@ -1,0 +1,86 @@
+diff --git a/runtime/include/iso_reader.h b/runtime/include/iso_reader.h
+index 7737d494..105c3676 100644
+--- a/runtime/include/iso_reader.h
++++ b/runtime/include/iso_reader.h
+@@ -73,6 +73,9 @@ struct BinSegment {
+     uint32_t      start_lba;     // disc sector of this file's first stored sector
+     uint32_t      sector_count;  // sectors stored in this file
+     bool          raw;           // 2352-byte raw sectors (BIN) vs 2048 (ISO)
++    // WIP: full in-RAM copy of the file, preloaded at Open() to avoid
++    // synchronous disk reads (94-140 ms stalls) during XA/CD streaming.
++    std::vector<uint8_t> data;
+ };
+ 
+ /**
+diff --git a/runtime/src/iso_reader.cpp b/runtime/src/iso_reader.cpp
+index 5c6c5cfb..0041d18a 100644
+--- a/runtime/src/iso_reader.cpp
++++ b/runtime/src/iso_reader.cpp
+@@ -7,6 +7,7 @@
+ #include <cstring>
+ #include <cstdio>
+ #include <limits>
++#include <cstdlib>
+ 
+ namespace PS1 {
+ 
+@@ -379,6 +380,29 @@ bool ISOReader::Open(const std::string& filename) {
+         seg.sector_count = static_cast<uint32_t>(size / (seg.raw ? RAW_SECTOR_SIZE
+                                                                  : SECTOR_SIZE));
+         seg.start_lba    = 0;  // assigned by the layout pass below
++        // WIP: load the whole image into RAM so gameplay sector reads never
++        // block on Windows cache misses / disk reads (PSX_ISO_NO_RAM_CACHE
++        // restores the streaming path for diagnostics).
++        const char* no_ram = std::getenv("PSX_ISO_NO_RAM_CACHE");
++        if (!no_ram || !no_ram[0]) {
++            const uint64_t bytes = static_cast<uint64_t>(seg.sector_count) *
++                                   (seg.raw ? RAW_SECTOR_SIZE : SECTOR_SIZE);
++            seg.data.resize(static_cast<size_t>(bytes));
++            seg.file.seekg(0, std::ios::beg);
++            seg.file.read(reinterpret_cast<char*>(seg.data.data()),
++                          static_cast<std::streamsize>(bytes));
++            const bool ok = seg.file.gcount() == static_cast<std::streamsize>(bytes);
++            seg.file.clear();
++            if (!ok) {
++                seg.data.clear();
++                Close();
++                return false;
++            }
++            seg.file.close();
++            std::fprintf(stdout, "psxrecomp: iso ram-cache %u sectors (%.1f MB)\n",
++                         seg.sector_count, (double)bytes / 1048576.0);
++            std::fflush(stdout);
++        }
+         segments_.push_back(std::move(seg));
+     }
+ 
+@@ -624,6 +648,15 @@ bool ISOReader::ReadSector(uint32_t lba, uint8_t* buffer) {
+     BinSegment* seg = &segments_[(size_t)span->segment];
+     const uint32_t local_lba = span->file_sector + (lba - span->disc_start);
+ 
++    if (!seg->data.empty()) {
++        const uint64_t offset = seg->raw
++            ? static_cast<uint64_t>(local_lba) * RAW_SECTOR_SIZE + RAW_DATA_OFFSET
++            : static_cast<uint64_t>(local_lba) * SECTOR_SIZE;
++        if (offset + SECTOR_SIZE > seg->data.size()) return false;
++        std::memcpy(buffer, seg->data.data() + offset, SECTOR_SIZE);
++        return true;
++    }
++
+     // Clear any error flags from a previous failed read
+     seg->file.clear();
+ 
+@@ -684,6 +717,13 @@ bool ISOReader::ReadRawSector(uint32_t lba, uint8_t* buffer) {
+     }
+     const uint32_t local_lba = span->file_sector + (lba - span->disc_start);
+ 
++    if (!seg->data.empty()) {
++        const uint64_t offset = static_cast<uint64_t>(local_lba) * RAW_SECTOR_SIZE;
++        if (offset + RAW_SECTOR_SIZE > seg->data.size()) return false;
++        std::memcpy(buffer, seg->data.data() + offset, RAW_SECTOR_SIZE);
++        return true;
++    }
++
+     seg->file.clear();
+     std::streampos offset = static_cast<std::streampos>(local_lba) * RAW_SECTOR_SIZE;
+     seg->file.seekg(offset, std::ios::beg);
