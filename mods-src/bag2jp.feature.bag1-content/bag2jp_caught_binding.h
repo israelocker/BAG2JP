@@ -173,7 +173,7 @@ static int b1cb_no_references(const uint8_t *ram, const B1CaughtWritePlan *p) {
 static int b1cb_inspect(const uint8_t *ram, size_t bytes, const B1CaughtBinding *b,
                       int paused, const B1CaughtClipRegion *region, B1CaughtWritePlan *p) {
     if (!ram || !b || !paused || !bytes || bytes > B1CB_MAX_RAM || b->side >= 2 ||
-        (b->character != 0 && b->character != 1 && b->character != 9)) return 0;
+        b->character >= 18u) return 0;
     const uint8_t *data = b1cb_clip_data(ram, bytes, b, region, &p->clip);
     if (!data) return 0;
     if (!b1cb_span(bytes, b->actor, B1CB_ACTOR_BYTES, 4, &p->actor) ||

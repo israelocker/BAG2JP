@@ -17,6 +17,7 @@
 #define ST_FN_STOP      0x80035A10u
 #define ST_FN_MIX       0x80035AE8u
 #define ST_FN_SFX       0x8002E478u
+#define ST_FN_VAB_FREE  0x8002E120u          /* frees VAB banks >= arg */
 #define ST_SONG         0x800892E8u
 #define ST_LOOP         0x800892E0u
 #define ST_BASE_VOL     0x800892F4u
@@ -70,6 +71,7 @@ static int st_open_flag, st_row, st_song, st_vol = ST_VOL_STEPS, st_sync, st_pla
 static atomic_uint st_pending_sfx;
 static int st_fade_dir;                           /* +1 fading out to TEST PLAY, -1 fading in */
 static int st_ret, st_ret_seen;                  /* TEST PLAY return to SOUNDTRACKS */
+static int st_vs_dbg;                            /* VS debug log counter, reset per test play */
 static uint32_t st_ret_frames;
 static atomic_uint st_inject;                     /* buttons pressed for the game (active-high) */
 static int st_match_p1 = -1, st_saved_ver, st_match_p2 = -1, st_saved_ver_p2, st_saved_p1 = -1, st_saved_p2 = -1, st_saved_act = -1;
@@ -203,6 +205,8 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
             int r3 = st_ap_write(ST_AP_OPT_P2, 1);
             mm_log("soundtracks: autoplay on (live r=%d/%d/%d, now %d/%d/%d)", r1, r2, r3,
                    st_ap_read(ST_AP_OPT_ACTIVE), st_ap_read(ST_AP_OPT_P1), st_ap_read(ST_AP_OPT_P2));
+            /* The native VS exit (FUN_8001e744) frees VABs >= 2; this return path redirects that transition, so the match banks would pile up until the SPU overflows and the VS loader hangs in SystemError. Repeat its sound cleanup. */
+            psx_mod_call_guest(cpu, ST_FN_VAB_FREE, ra, 2u, 0, 0, 0);            mm_log("soundtracks: vab free before test play");
             psx_mod_write_half(ST_MODE, 2);
             psx_mod_write_word(ST_P1_CHAR, (uint32_t)xa);
             psx_mod_write_word(ST_P2_CHAR, (uint32_t)rival);
@@ -213,7 +217,7 @@ static void st_guest(struct CPUState* cpu, uint32_t ra) {
             psx_mod_write_byte(ST_NEXT_SLOT, 0);        /* 005.dbi: match + loading screen */
             psx_mod_write_word(ST_NEXT_ROOT, ST_VS_ENTER);  /* VS screen: NOW LOADING */
             psx_mod_write_word(ST_ROOT, ST_TRANSITION);
-            st_ret = 1; st_ret_seen = 0; st_ret_frames = 0;
+            st_ret = 1; st_ret_seen = 0; st_ret_frames = 0; st_vs_dbg = 0;
             mm_log("soundtracks: test play song=%s xa=%d bag1=%d p1=%d p2=%d", st_name(st_song),
                    xa, bag1, xa, rival);
         }
@@ -255,6 +259,15 @@ static void st_vblank(uint32_t root) {
         atomic_store(&st_fade, f);
         atomic_store(&s_dirty, 1);
     }
+    if (st_ret && (st_vs_dbg++ % 60) == 0 && st_vs_dbg < 3600)
+        mm_log("soundtracks: vs dbg ret=%d root=0x%X state=%u sub=%u c1=%02X c2=%02X load=%u snd=%u call=%u ptr=%u drv=%u t10=%u p38=%08X idx=%08X d2=%u vab=%u vh=%u spu=%08X",
+               st_ret, root, psx_mod_read_word(ST_VS_STATE), psx_mod_read_word(ST_VS_STATE + 4u),
+               psx_mod_read_byte(ST_VS_CHR1), psx_mod_read_byte(ST_VS_CHR2),
+               psx_mod_read_byte(ST_VS_LOAD), psx_mod_read_byte(ST_VS_SND),
+               psx_mod_read_byte(0x80089214u), psx_mod_read_word(0x80089204u),
+               psx_mod_read_byte(0x8005D3E0u),
+               psx_mod_read_word(0x80089210u), psx_mod_read_word(0x80089238u),
+               psx_mod_read_word(0x80089200u), psx_mod_read_byte(0x8005D2D4u), psx_mod_read_word(0x8006D9A0u), psx_mod_read_word(0x8006D9E8u), psx_mod_read_word(0x8007F178u));
     if (st_ret && root == ST_VS_ROOT) {
         /* The 1P VS screen loads only the human side (0xFF on the other) and then waits
          * for a voice of 0xFF forever in 2P mode. Give it both dancers and restart its

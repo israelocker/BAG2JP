@@ -20,12 +20,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.workflow import project_config
-
-# Aliases keep the resolver patchable in tests; the class is read from its module so a
-# reloaded registry still raises the exception type this module catches.
-load_config = project_config.load_config
-require_paths = project_config.require_paths
+from tools.workflow.project_config import ConfigError, load_config, require_paths
 
 PACKAGE = Path("bag2jp.feature.bag1-content/1.0.0")
 OVERLAY = "payload/bag1_alt.bin"
@@ -96,15 +91,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--local-config", type=Path, default=None,
                         help="local TOML overlay; relative selections anchor to the repository; "
                              "ignored when --package is given")
-    parser.add_argument("--disc", type=Path, default=None,
-                        help="raw JP BIN (2352-byte sectors); also verifies expected_sha256")
     args = parser.parse_args(argv)
     if args.package:
         packages = tuple(args.package)
     else:
         try:
             packages = default_packages(load_config(local_config=args.local_config))
-        except project_config.ConfigError as exc:
+        except ConfigError as exc:
             print(f"config error: {exc}", file=sys.stderr)
             return 2
     failed = 0

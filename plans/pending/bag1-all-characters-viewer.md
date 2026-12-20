@@ -71,7 +71,7 @@ Habilitar la visualización, inspección de movimientos, combos y simulación de
 2. **Smoke y render offline:**
    - Ejecutar `py -3.13 tools/move_viewer/app.py --smoke` verificando conteo completo de personajes BAG1 y BAG2.
    - Usar `render_offline.py` para renderizar una pose representativa (y una animación clave) de cada uno de los 14 personajes BAG1 en una hoja de contacto (`_work/move-viewer/bag1-all-sheet.png`) e inspeccionar visualmente geometría, texturas/CLUT y proporciones.
-3. **Revisión fría Goldfish:** ejecutar Goldfish sobre todos los archivos ejecutables modificados/añadidos en `tools/move_viewer/` y `tools/bag1import/` antes de cerrar.
+3. **Revisión fría Goldfish:** según los niveles de `notes/goldfish-review.md`; para herramientas host (`tools/move_viewer/`, `tools/bag1import/`) es opcional.
 4. **Documentación y checkpoint:** actualizar `notes/move-viewer.md` y `_work/current-state.json` con la evidencia, hashes y límites conocidos, y guardar checkpoint local en Git.
 
 ---

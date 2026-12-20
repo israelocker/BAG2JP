@@ -5,8 +5,8 @@ tags: ["bag1", "character", "runbook"]
 summary: "Shared character import stages and acceptance gates, linked to reusable exact-entry integration and observed-state testing recipes."
 related: ["AGENTS.md", "IMPORT_STANDARD.md", "notes/character-pipeline.md", "notes/character-alternate-entries.md", "notes/character-import-testing.md"]
 created: "2026-10-31"
-updated: "2026-11-02"
-edited: "2026-11-02"
+updated: "2026-11-15"
+edited: "2026-11-15"
 doc_kind: requirements
 ---
 
@@ -29,7 +29,14 @@ evidence is recorded with unchanged hashes.
 A character is complete only when:
 
 - its model, costumes and sides render correctly;
+- its own portrait and name follow the selected version when sharing a roster
+  slot, independently per side, without corrupting the native BAG2 identity;
+- its name above the score bar remains present, complete, legible and correct
+  for the active version/side during the tested match flow; a correct selector
+  name or portrait does not establish HUD acceptance;
 - all required motions and transitions are accepted;
+- CAUGHT is validated on the imported BAG1 character and on native BAG2 rivals,
+  across sides, variants and companions (owner requirement, 2026-11-15);
 - required audio cues do not collide;
 - stage, song, fever and ending are verified where required by the approved scope;
 - a full match returns to selection;
@@ -54,6 +61,8 @@ exceptions.
 - Do not execute commands stored in a profile.
 - Do not auto-deploy candidate assets.
 - Do not generalize Heat-specific bone, DBI, cue or stage fixes.
+- Apply the Gas-O lessons in `notes/character-pipeline.md`: share inventory,
+  conversion and acceptance procedures, never copy Gas-O constants or adapters.
 - Keep unresolved roles unresolved until a documented adaptation is chosen.
 
 ## Verified conversion seams (audit 2026-11-06)
@@ -231,7 +240,17 @@ Never assume Heat's counts, IDs, bones, fever folders or model layout.
 - Preserve required victory announcer names only when the character exists in both
   games and the capability is verified.
 - Do not assume a second bank loads. Verify the actual BAG2 loader behavior.
-- Keep fever cues muted when appropriate.
+- Preserve required fever audio; suppress a cue only under an explicit, evidenced
+  adaptation (for example a host-character cue that must not leak). Heat's old
+  blanket-muting recipe is not a rule for other imports.
+- Inventory announcer consumers separately when applicable: VS names on both
+  sides, victory names, phrases and "versus" may live in different banks. A verified
+  cue base does not verify every consumer. Record which final samples are exact,
+  deduplicated or resampled; voice fitting does not prove SFX/announcer fidelity.
+- Audit parallel effects/audio callbacks before redirecting a request or suppressing
+  a channel: changing motion can leave particles/SFX, and suppressing an effect can
+  also remove sound. Distinguish event/dispatcher IDs from actual SPU cues; test
+  character branches and re-hit without generalizing Gas-O's numeric IDs.
 
 ## 9. Asset and package rules
 
@@ -239,8 +258,8 @@ Use `notes/character-alternate-entries.md` for the executable recipe. Rebuild
 members with `rebuild_dfs_members.py`; generate full payload/index from explicit
 rows with `make_alt_entries_exact.py`. Keep old BAG1 bytes from the accepted
 payload, not stock disc entries. Validate actual DUMMY byte capacity independently:
-the canonical generator now compares bytes, but the build-tree copy differs and
-that prior change is not certified by this documentary audit. Never truncate
+the canonical generator compares bytes, but do not infer equality or tested safety
+of another revision/build copy. Never truncate
 growing entries, reuse stale DFS offsets or assume preflight synchronizes sources.
 
 - Generate candidates only.

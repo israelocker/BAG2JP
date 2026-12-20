@@ -5,8 +5,8 @@ tags: ["standards", "development", "evidence"]
 summary: "Requisitos de código/documentación; no afirma que todo el código existente ya los cumpla."
 related: ["AGENTS.md", "CONTRIBUTING.md", "MAINTENANCE_GUIDE.md"]
 created: "2026-11-01"
-updated: "2026-11-02"
-edited: "2026-11-02"
+updated: "2026-11-15"
+edited: "2026-11-15"
 doc_kind: requirements
 ---
 
@@ -25,7 +25,7 @@ es señal para revisar responsabilidades, no motivo para fragmentarla mecánicam
 |----------|-------------|
 | No magic constants | Reemplazar literales numéricos con `#define` o `enum` con nombres descriptivos. Direcciones, puertos, tamaños de buffer, límites de frames deben ser constantes nombradas. |
 | Validate input early | Verificar punteros, rangos y valores de retorno al inicio de cada función. |
-| One purpose per function | Las funciones deben hacer una cosa; dividir funciones de más de 30 líneas. |
+| One purpose per function | Una responsabilidad por función; revisar funciones largas sin dividir mecánicamente por número de líneas. |
 | Comment the "why" | El código explica qué; los comentarios explican por qué se tomó una decisión. |
 | Group related `#define` | Colocar constantes al inicio del archivo, antes de su primer uso, con comentarios inline explicando su propósito. |
 
@@ -81,9 +81,53 @@ def validate_file(path: Path, fix: bool = False) -> list[str]:
 |----------|-------------|
 | Validate on load | Los valores numéricos deben estar dentro de rangos documentados (ej. `buffer_ms` 30-500). |
 | Document defaults | Comentar qué hace cada opción y su valor por defecto. |
-| No secrets or personal paths | Los archivos de configuración no deben contener rutas de usuario ni credenciales. |
+| No secrets or personal paths | El TOML común y la plantilla no llevan rutas personales ni credenciales. Las ubicaciones verificadas de máquina van solo en el TOML local ignorado; las credenciales no van en ninguno. |
 
-### Reglas de validación TOML
+### Configuración central obligatoria para desarrollo
+
+Desde el 2026-11-15, todo código de desarrollo **host** nuevo o modificado
+(herramientas y generadores) debe obtener sus **rutas de entorno y valores
+operativos configurables** del resolutor
+`tools/workflow/project_config.py`. Los defaults portables viven en
+`config/project.toml`; las ubicaciones de máquina, en el local ignorado
+`config/project.local.toml`. No duplicar valores en consumidores, parsers TOML ni
+fallbacks a rutas antiguas. PowerShell y otros adaptadores consumen el JSON del
+resolutor. La raíz del repo se deriva, no se escribe como ruta de máquina. Esto
+no añade Python/TOML host al runtime C ni al juego distribuido: sus valores
+operativos conservan el contrato del título/runtime y su parser correspondiente.
+
+- Antes de añadir una clave, buscar si ya existe en
+  [el diccionario](data-dictionary.md) y reutilizarla si tiene el mismo significado.
+  Cada clave debe documentar significado, tipo/unidad, origen/default, validación,
+  permisos de override, operaciones y consumidores reales. Una clave nueva requiere
+  actualizar registro, config/plantilla según corresponda, diccionario y tests.
+- Validar la configuración y los argumentos efectivos antes de actuar; exigir solo
+  las claves usadas por la operación. Conservar la precedencia documentada de CLI
+  y overrides existentes, sin introducir selección silenciosa por entorno. Las
+  escrituras usan las guardas de destino y protegen la instalación estable.
+- Distinguir configuración de **hechos del dominio**: direcciones/opcodes PSX,
+  IDs, formatos, hashes, guards de aceptación y datos nativos de perfiles/contratos
+  no se vuelven ajustes libres de TOML. Nombrar/documentar esas constantes y su
+  autoridad. Tampoco trasladar valores sintéticos de fixtures, nombres de archivos
+  del protocolo o estructura relativa derivada solo por ser literales.
+- Revisar también dependencias reales de tests, scripts Bash/PowerShell, herramientas
+  de paquetes y generadores. Cambiar el origen/generador, no reescribir evidencia,
+  caches históricos, releases publicados ni settings/saves del usuario. Cualquier
+  dependencia instalada externa necesita su lote y verificación propios.
+- Probar equivalencia, raíz reubicada/CWD distinto, override, claves ausentes y
+  fallo antes de efectos. Registrar excepciones con motivo y fuente; no declarar
+  migrado un consumidor por haber creado la clave ni por pasar una búsqueda textual.
+
+Esta regla es un requisito para el futuro, **no certifica cumplimiento global**.
+El estado y los lotes pendientes se registran en [system_config.md](../system_config.md).
+
+### Ejemplos de validación del título/runtime (no del esquema host)
+
+La siguiente tabla es ilustrativa, no evidencia de los rangos aceptados hoy por
+el parser del framework fijado. No define claves de `config/project.toml`: su
+esquema lo define `FIELDS` y lo documenta `docs/data-dictionary.md`. Antes de cambiar
+settings del juego, contrastar nombres/tipos/rangos con el parser de la revisión
+fijada, como exige `system_config.md`; no copiar estos ejemplos como contrato vigente.
 
 | Sección | Clave | Tipo | Mín | Máx | Requerido |
 |---------|-------|------|-----|-----|-----------|
@@ -113,7 +157,8 @@ def validate_file(path: Path, fix: bool = False) -> list[str]:
 - Una autoridad por tema; índices enlazan y digests resumen con `source` y hash.
   No mantener variantes clean/optimized con aceptación independiente.
 - Cambio documental: checker y revisión de afirmaciones/enlaces. Cambio de
-  comportamiento: regresión RED→GREEN y aceptación relevante del runtime.
+  comportamiento del juego: regresión RED→GREEN y aceptación relevante del runtime.
+  Tooling host: regresiones en su costura, no partida por defecto; rige AGENTS.
 - No se certifica ahorro con porcentajes genéricos ni con tests no relacionados.
 
 ### Plantilla de frontmatter
@@ -132,9 +177,43 @@ updated: "YYYY-MM-DD"
 
 ## Testing
 
+### Regresiones aprendidas en Gas-O
+
+- **Guards independientes:** derivar palabras esperadas del ejecutable/módulo
+  original ligado por hash, no de la misma macro que se prueba. Para hooks AOT,
+  verificar `mod_instruction_sites`, registro y llamada en el C generado. Host
+  callbacks que pasan aislados no prueban ejecución del hook ni integración.
+- **RED/mutación:** el stub debe compilar y fallar por el comportamiento esperado.
+  Un compilador roto, import fallido, timeout o runner inválido no mata un mutante.
+  Exigir baseline verde y aserción causal registrada. En harness C con `assert`,
+  desactivar NDEBUG antes de incluir assert y comprobar ASAN/UBSAN cuando aplique.
+- **Toolchain real:** antes del build caro, comprobar sintaxis/includes/API con las
+  flags del destino; GCC host con stubs no demuestra compatibilidad Windows ni link.
+- **RAM/lifecycle:** validar alineación y rangos con el tamaño efectivo de RAM;
+  reservar memoria guest por la API existente, nunca por elegir una dirección libre
+  aparente. Un puntero actor fijo no es una generación: invalidar registros host
+  en reset, load y reinicialización nativa. No eludir el gate de layout de savestate
+  cuando cambian asignaciones/mods; no crear otro sistema de guardado.
+- **Suite conocida no verde:** ejecutar tests de la costura cambiada y comparar una
+  suite global pertinente por nombres/causas con baseline persistida. No presentar
+  los ~32 errores históricos como cifra fija ni como éxito; nuevos fallos son
+  regresiones hasta aislarlos. No repetir toda la suite sin cambios por inercia.
+  Reparar o proponer cuarentena explícita como tarea separada, no ocultarlos aquí.
+- **Reproducibilidad:** nuevas herramientas se ejercitan con input real acotado,
+  no solo `py_compile`/help. Preferir scripts/argumentos estructurados al quoting
+  inline repetido; escribir texto nuevo UTF-8/LF, sin renormalizar historia ajena.
+- **Build/payload:** comparar hashes fuente→build y recursos→paquetes antes de
+  atribuir un resultado al cambio. Generar por la cadena canónica, nunca editar a
+  mano el índice. `overlay.sha256` es del payload; `expected_sha256`, de la extensión
+  original del disco con su longitud real. Revisar copias implicadas y capacidad
+  independientemente de guards incompletos. Preflight sigue siendo diagnóstico.
+
+Evidencia histórica y alcance: [retrospectiva Gas-O](../notes/gaso-import.md#retrospectiva-incorporada-al-estándar-2026-11-15).
+Estos son requisitos; no cambian herramientas ni corrigen deuda por sí mismos.
+
 | Estándar | Descripción |
 |----------|-------------|
 | Descriptive test names | `test_buffer_ms_rejects_out_of_range` no `test1`. |
 | Edge cases | Probar valores límite (mín, máx, cero, vacío). |
 | One assertion per test | Cuando sea posible, cada prueba verifica un comportamiento. |
-| In-game acceptance | Un cambio de código está completo solo después de que el flujo en juego pase, no solo después de compilar. |
+| Verification at the relevant seam | Un cambio de comportamiento del juego requiere su flujo en juego, no solo compilar. Tooling host requiere sus regresiones; documentación, comprobación documental. Rigen los permisos de AGENTS. |

@@ -28,12 +28,12 @@ de contexto en AGENTS no son medición actual; medir con el checker documental.
 | Strike: evidencia y pendientes | [Ledger](notes/strike-recovery.md) |
 | Gas-O: importación y pendientes regionales | [Ledger](notes/gaso-import.md) |
 | Frida: importación, escenario y cierre | [Ledger](notes/frida-import.md) |
-| Shorty: importación, canción, ending y pendientes | [Ledger](notes/shorty-import.md) |
 | Heat, escenario/canción | [Personaje](notes/bag1-character.md), [stage](notes/bag1-stage-song.md) |
 | Controles/UI/ending | [Controles](notes/game-controls.md), [UI](notes/ui-mods.md), [ending](notes/endings-view.md) |
 | Regional/online | [Regional](notes/regional.md), [online](notes/online.md) |
 | Latencia de audio percibida (host, no emulador) | [Diagnóstico](notes/audio-latency.md) |
 | Generación de fotogramas externa (lsfg-vk) | [Plan](plans/pending/lsfg-vk-frame-generation-plan.md), [nota](notes/lsfg-vk.md) |
+| **120 FPS estables y sin efecto fantasma (Vulkan + OpenGL)** | **[Plan maestro](plans/pending/120fps-smooth-no-ghosting-plan.md)** |
 | Assets | [Inventario](notes/assets.md) |
 | Herramientas: uso pertinente e historial de efectividad | [Criterios y logs individuales](notes/assets.md#historial-por-herramienta-y-pertinencia) |
 | Auditoría documental | [Resultados](notes/documentation-audit.md) |

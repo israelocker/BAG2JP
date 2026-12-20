@@ -2,7 +2,7 @@
 # Overrides the bundled game.toml; the command line overrides this file.
 
 [video]
-renderer          = "opengl"
+renderer          = "vulkan"
 window_width      = 1920
 fast_boot         = false
 bios_hle          = true
@@ -27,7 +27,7 @@ fast_forward_toggle_pad = 0
 skip_launcher = false
 
 [disc]
-path = "disc_image/game.cue"
+path = "disc/Bust A Move 2 - Dance Tengoku Mix (Japan).cue"
 
 [memcard]
 dir = "saves"
@@ -40,7 +40,7 @@ enable2 = true
 p1_device = "gamepad"
 p1_mode   = "digital"
 p1_deadzone = 3276
-p2_device = "gamepad"
+p2_device = "keyboard"
 p2_mode   = "digital"
 p2_deadzone = 3276
 multitap  = false
@@ -53,11 +53,13 @@ language = "en"
 
 
 [song_sync]
-# Music-only offset (ms, -10000..10000) for the in-game dance song. 0 = default.
+# Music-only offset (ms) for the in-game dance song. 0 = default.
+# Per-song keys: -5000..5000 (out-of-range values are saturated and corrected
+# at boot; OPTIONS > SOUNDTRACKS > SYNC edits them). start_offset_ms: -10000..10000.
 # Positive = music starts later. Negative = music starts that far into the song
 # (it then ends that much before the dance ends).
 # start_offset_ms is added to every dance song.
-start_offset_ms = 0
+start_offset_ms = -200
 # BAG2 songs
 heat = 200
 strike = 200

@@ -1,4 +1,5 @@
-/* Authentic immutable CAUGHT clips. No constructor or runtime activation yet. */
+/* Authentic immutable CAUGHT clips. No constructor: bag2jp_gaso_caught.c
+ * prepares the bank from its activation callback. */
 #include "bag2jp_caught_bank.h"
 #include "mod_plugins.h"
 #include <stddef.h>
@@ -8,7 +9,6 @@ typedef struct { uint32_t character, offset, bytes; } B1CaughtBankEntry;
 
 #define B1CC_GUEST_BASE 0x9f000000u
 #define B1CC_GUEST_BYTES 0x00100000u
-#define B1CC_BAG1_VERSION 1u
 
 static int b1cc_valid_base(uint32_t base) {
     return base >= B1CC_GUEST_BASE && !(base & 3u) &&
@@ -46,7 +46,7 @@ int b1cc_lookup(const B1CaughtBank *bank, uint32_t character, uint32_t version,
     /* Native BAG2 characters (version 0) without a dedicated BAG1 clip share
      * the 19-track CAUGHT pose (b1cc_entries[0]) so every rival is trapped
      * upright inside Gas-O's tank instead of playing the native knockdown. */
-    if (!found && version == 0u && character <= 13u) {
+    if (!found && character < 18u) {
         found = &b1cc_entries[0];
     }
     if (!found || !b1cc_matches(bank->guest_base)) return 0;

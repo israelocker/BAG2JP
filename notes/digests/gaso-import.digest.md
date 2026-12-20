@@ -1,23 +1,142 @@
 ---
 id: gaso-import-digest
-title: "Gas-O: Bloque 4, captura y ciclo de vida"
+title: "Gas-O: retrospectiva y CAUGHT universal pendiente"
 tags: ["digest", "gaso", "bag1", "evidence"]
-summary: "Bloque4: driftguard+VERIFY host corregidos tras Goldfish,77tests PASS/5mutantes detectados.470tests globales con1fallo/28errores sin nuevos nombres,2revisores favorables tras triaje. Selector e709c2f8 intacto; siguiente observador init8002BA18, sin ampliar memoria ni activar guard1."
+summary: "Bloque4 y selector aceptados. Retrospectiva aprobada para normas, herramientas aparte; CAUGHT universal pendiente y guard0. Entrada35 stock con observación de dueto, no aceptación universal."
 related: ["notes/gaso-import.md", "_work/current-state.json"]
 created: "2026-11-14"
-updated: "2026-11-14"
+updated: "2026-11-15"
 doc_kind: digest
 source: "notes/gaso-import.md"
-source_sha256: "e4ee32fff0fc94994964dbba97df66f1fde5a7fa3f7c92cbfcbe48053b19d7a7"
+source_sha256: "c6d2685cf7aebf811bbcb0c23202d79e00cd98ccd345b50862ec5c6f0b50ebc7"
 ---
 
 # Gas-O: lectura vigente
 
-Estado más reciente: sección «Bloque 4: captura obsoleta entre productor y entrada»
-de la fuente. Candidato solo host bajo guard0: snapshot de8words de tablas de los
-dos actores; al take valida membresía, personaje/lado y autoridad Gas-O BAG1 del
-atacante. Captura con drift se consume sin take/lookup/hit ni redirección propia.
-Epoch host reset/load+1 y serial de llamadas NO equivalen a generación nativa/frame.
+- Reanálisis completo autorizado: tres matrices (19/18/20 casos solapados) y rutas/
+  skills revisadas; fuente «Reanálisis de cobertura del estándar». Nuevo contrato
+  de escenario por fases, identidad/residencia/audio detalladas, integración regional
+  inequívoca y contradicciones corregidas. Se preservan todas las aceptaciones/
+  aplazamientos y pendientes de implementación.26docs sin issues,32tests del
+  checker pasan; dos Goldfish con correcciones aplicadas. Plan archivado en
+  `plans/archive/standards-coverage-recheck.md`; ningún cambio runtime/partida.
+- Owner aprobó «Normas ahora, herramientas aparte» e investigar entrada35.
+  Resultado en «Retrospectiva incorporada al estándar» y «Corrección de alcance»
+  de la fuente: reglas en pipeline/pruebas/código, skills actualizadas; sin runtime.
+  Entrada35 sigue stock; los dos result.json antiguos citados tienen revisión
+  pendiente. Retirada la aprobación universal de 08-11, sin revocar aceptaciones
+  parciales posteriores de Bloque2/4. Conteos retrospectivos aproximados, no ahorro.
+- Aclaración owner: conmutar retrato/nombre es estándar común para toda casilla
+  compartida; solo assets/hashes/parche BI-O/GAS-O son específicos. Añadido al
+  pipeline, aceptación y pruebas. Futuro Comet/Frida aún no implementado.
+- Owner exige además nombre sobre barra de puntuación: requisito común, separado
+  del selector/retrato; presente, legible y correcto por versión/lado en partida.
+  Incorporado a pipeline/runbook/pruebas, sin cambios runtime ni nueva partida.
+Último resultado: «Toma por proceso aceptada y revisada: Bloque4 aceptado por el owner».
+Única toma block4-recovery-process-a:314.223s total,208.867s vídeo1920x1080,
+manifestaccepted=true,2090heartbeats/4late/1stall79ms,20970paquetes nativos,
+9247770frames44100Hz/QPC0us/0descartes/cota0.09915ms. Sourcefloat conservado,
+review pcm_f32le, ownerAAC cc4645a6f665. Save~35s, load/recovered42.059s/gf8361,
+retiro49.049s/gf8779, fin175.818s/gf16378,feverfinal180.096s/gf16635, selector
+visible205/207.5/208.5s con nombre/retrato Gas-O/Heat correctos.114slots de frames
+inspeccionados,6hojas más overview/muestrasfinales. No corrupción observada en
+las muestras de recuperación; salida de hold/tanque observada en retiro.
+Audio medido-28.6LUFS/TP-13.9dBTP,sin normalizar. Owner revisó owner.mp4 y
+respondió «Todo bien» (recuperación, salida y audio): Bloque4 aceptado. Latencia no calibrada (sin garantía ±2); no se establece primer
+frame exacto del selector.150saves/5configs/94922aba/canonical0/stable intactos.
+Probes/frames/visual-audio-review.json/owner-evidence-sheet.jpg en
+_work/gaso/block2/process-audio/game-trial-a; vídeo/logs/manifest en
+_work/recordings/block4-recovery-process-a. Sin nueva revisión Goldfish: solo
+wrappers_work/docs cambiaron; recorder5e206c4 y58tests/8mutantes/2review reutilizados.
+Siguiente: Bloque5 interno en host, sin partida. Requisito owner2026-11-15: TODOS los
+rivales, incluidos solo-BAG2, deben tener animación CAUGHT (fail-closed ya no basta).
+Validar CAUGHT forma parte de la aceptación de cada personaje importado y de los
+nativos BAG2 (owner 2026-11-15).
+Inventario host «Bloque 5: inventario CAUGHT por rival»: request123→slot78 en BAG2
+(Ghidra); las18 librerías stock contienen motions de19 pistas como clip70 BAG1.
+Hay similitud estadística por pista salvo Pander; compatibilidad visual pendiente.
+La elección inicial «Pose BAG1 asignada» se corrigió: no hay12 posturas distintas.
+CAUGHT BAG1 es estándar (rotaciones idénticas salvo pista5 Kitty-N/Strike); cambia
+la raíz por personaje. No se necesita tabla de asignación. Pander sigue candidato.
+Raíz: TIRED69 predice mejor en BAG1 (MAE35) pero no se traslada a BAG2; siguiente
+cinemática directa validada en los14 BAG1. Pander: solo pistas13/14 divergen. Selector/retrato/nombre aceptado por el owner2026-11-15. Único pendiente
+del owner: guard canónico1 (sigue0); owner acordó validarlo al cierre del Bloque5. Toma anterior recovery-ready continúa rechazada.
+
+Contexto de la toma rechazada: sección «Bloque 4: guard1 desplegado; toma de recuperación».
+Actualización vigente «Continuación: handshake de readiness F7»: owner aclaró
+que no se crea otro sistema de guardado y confirmó continuar. Símbolos host
+open/slot/paused coinciden en COFF y llvm-nm del EXE94922aba; lector usa base ASLR
+real y handle solo lectura. Parte de open=paused=0, envía F7 y espera ambos1,
+luego Up/S o L; confirma ambos0 y slot11. Rechaza flags/RVA inválidos; timeout1s.
+16hostOK; sin cambio de runtime/formato/gates. block4-recovery-ready completó315.414s:
+save/load/recovered(side2gf8499)/retirada(gf8919)/fin/selector en trace.
+Captura REJECTED:audio ventana24.67ms>1frame. Replay localiza paso wall/audio30.704ms
+en loadgf8496..8502, exceso productor32.498ms; otros stalls sin paso comparable.
+Sin aceptación visual ni nueva repetición idéntica. Owner aprobó
+plans/pending/savestate-recording-audio.md: offline primero. Replay real ajusta
+ventanas6.63/6.82ms pero deja5sync sin mapear(gf8496..8502), salto34.228ms a muestra
+común6243834; no demuestra contenido audible de pausa. Dump es pre-cola/DRC/fade;
+T3 PCM/WAV no disponible con DEBUG_TOOLS OFF. No integración ni otra partida.
+Siguiente: timing/procedencia precisa en runtime intacto o fuente solo del proceso
+sin instalar dispositivos; backend/helper grande requiere revisar alcance. No
+inventar silencio/descartar muestras/relajar gates ni tocar guardado/runtime.
+Lo siguiente conserva la cronología:
+Owner autorizó opción1 build/prueba. WIP13d52f9; fuentes canónicas guard0,
+build guard1 con staging respaldado; EXE94922aba desplegado solo en experimental
+(backup anterior e709c2f8, configs/paquetes conservados). Build39.198s PASS.
+Cal1 rechazada jitter28.3ms; cal2 accepted=true,jitter12.9ms,audio0descartes,
+catálogo revisado. Partida block4-recovery-load falló: F7 queda abierto, las teclas
+del mismo lote no llegan al pause-loop; sin SAVED/.pst,150saves/configs restaurados.
+Captura rechazada por shutdown inseguro, no validación de juego. Regresión3RED→7OK;
+wrapper separa F7 y acción25ms (margen experimental). load2 sí guardó pero no llegó
+a load por esperar stderr buffered. Ahora exige .pst no vacío+.thumb PSTH128x96
+completa (nativa solo tras save exitoso),10hostOK; recorder para antes del juego.
+load3 falló por menú slot01 sin guardar:25ms NO fiable. Captura accepted=true
+solo diagnóstica (recorder cerró seguro), no load/recovered/fin/selector. No juego
+activo;150saves/cinco configs protegidos,ningún .pst en saves originales. Próximo
+interno: señal verificable de pause-loop listo y host tests; no más partidas
+ciegas ni cambios framework/debug-tools sin evaluar alcance.
+Señal candidata aún sin verificar: flag host estático s_wedge_classification_paused
+(freeze_heartbeat.c176..180), activado justo antes del pause-loop(main.cpp8787).
+Wrapper _work/gaso/block2/run_recorded_savestate.py
+usa F7/Up/S (slot11 aislado), luego F7/L tras retirada; exige confirmación post-save,
+recovered y restored. Sin debug server (OFF), sin cambios de gates/runtime.
+No aceptación de recuperación todavía; no pedir conformidad sin evidencia.
+
+Candidato host sobre 2ebb765. Ghidra: los constructores dejan actor+0x10 =
+DFS de motions M y raw[i]=&payload_i (FUN_800125fc), luego raw[0]=M+4 y vacío
+raw[1]=M+8+size0. `gaso_caught_native_empty` lo deriva con alineación/rangos y lo
+usan publicación y recuperación (un word cero cualquiera ya no vale). En savestate,
+solo con guard1, se reclama un lado si raw[1]==clip exacto del bank y VERIFY pasa;
+si no, log «recovery refused». Solo lectura: restaura la retirada existente. Reset
+no recupera. Sin journal ni cambio MODMEM. Runtime 38 OK, grupo 91 OK 46.1 s,
+mutación 25/25 kills por aserción, Goldfish 2× SIN HALLAZGOS BLOQUEANTES. Suite 482
+tests, mismos 29 FAIL/ERROR (no verde global). Límites: bank no listo/
+otra base sin log, lecturas previas sin alinear. La sección superior actualiza
+la autorización/build/toma; Bloque5 y conformidad selector aún pendientes.
+
+Checkpoint anterior 2ebb765 (observador de reinicialización nativa), fuente44a91bf8: observa8002BA18/word0c00b617 con ABI
+principal/actor/stack autenticado; invalida ambas capturas aunque direcciones y
+bytes sean idénticos. Serial host64bit cambia en init/reset/load; no es generación
+de contenido autenticada ni reloj de frames. No escribe RAM/CPU/tuplas/asignaciones,
+no olvida binding publicado ni cambia hits/epoch visual desde init.35tests runtime
+PASS12.137s; baseline35PASS14.069s+19/19assertion mutants68.210s. Primera matriz
+12/13 dejaba pasar skip-site por comprobar también un opcode distinto: corregida.
+Goldfish2revisores: fixture externo08 confirmado RED y separado de host; integración
+AOT configurable descubre cualquier shard y comprueba orden dispatch/link/delay/CPS;
+ausencia emisión skip explícito, presente incorrecta FAIL. Integración local ejecutada
+sin skip,5snippets rechazados y19negativos de rango/ABI, binding preservado ambos lados.
+Ambos revisores re-verificaron correcciones favorablemente. Home: compatible por
+inspección+test separado, no ejecución integrada de dispatcher ni juego. Primera suite
+475tests140.865s con1fallo/28errores mismos29nombres; final revisada479tests148.492s,
+1fallo/28errores exactamente mismos29nombres de b38ca62, no verde global. Checkpoint
+WIP host, sin cierre lifecycle/Bloque4 ni staging/build/deploy, instalado e709c2f8 intacto.
+Siguiente: evidencia del origen nativo empty_raw/tablas para recuperación autenticada
+tras load sin ampliar MODMEM ni deducir un puntero desde ceros/caché host pre-load.
+
+Checkpoint anterior b38ca62: snapshot de8words de tablas de los dos actores; al take
+valida membresía, personaje/lado y autoridad Gas-O BAG1 del atacante. Captura con drift
+se consume sin take/lookup/hit ni redirección propia.
 Log positivo slot1 reused tras VERIFY. Goldfish confirmó captura pendiente cuando
 cambiaban listaYcontrolador y error del helper ante retiro seguido de stale; ambos
 reproducidos RED134 y corregidos,2revisores favorables después.77tests PASS40.946s;
@@ -27,9 +146,8 @@ Reset/load aún deja tupla publicada sin ownership host: lifecycle no terminado.
 Framework memory.c exige tamaño/cookie MODMEM exactos: añadir journal guest cambiaría
 compatibilidad con savestates previos; NO hacerlo sin decisión explícita. Investigar
 recuperación autenticada compatible antes de elegir. Experimental sigue e709c2f8.
-Siguiente unidad: observador host en init8002BA18 ya opt-in/AOT, invalidar capturas
-aunque punteros/bytes sean idénticos, manteniendo argumentos y homes±870 intactos.
-Es propuesta aún sin implementar; no resuelve ownership serializado de tuplas.
+El observador antes propuesto está implementado solo en fuente/host, no desplegado;
+no resuelve ownership serializado de tuplas. Guard1 continúa bloqueado.
 
 Derivado de la sección «Bloque 3: escenario, HUD y audio re-hit de Heat» y «Bloque 2 sobre la base ±870»; verificar hash de la fuente
 antes de reutilizar. La nota canónica conserva la cronología.

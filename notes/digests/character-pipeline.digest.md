@@ -5,15 +5,28 @@ tags: ["digest", "character", "workflow"]
 summary: "Pipeline único, perfiles de datos, referencias por hash y límites de implementación/aceptación."
 related: ["notes/character-pipeline.md", "notes/character-alternate-entries.md", "notes/character-import-testing.md"]
 created: "2026-11-02"
-updated: "2026-11-06"
-edited: "2026-11-06"
+updated: "2026-11-15"
+edited: "2026-11-15"
 doc_kind: digest
 source: "notes/character-pipeline.md"
-source_sha256: "a0eb797ebe523b3200a01ba26e5b9303888dbbcf2c2c83776cffde8ddfbdcc2a"
+source_sha256: "657759bff394c8ab268b8b88313f1b669098d2620dc1f6c6ec4c0268f2855364"
 ---
 
 # Pipeline compartido: resumen
 
+- 15-11: «Lecciones de Gas-O incorporadas» separa proceso común, datos propios
+  y tanque/DBI/cámara exclusivos. Inventario por variante, SPU, cues, escala,
+  CAUGHT universal (requisito, cobertura pendiente), hold y versión del receptor.
+  Compartir casilla exige retrato/nombre por versión y lado, sin contaminar BAG2;
+  Bi-O/Gas-O demuestra el caso, Comet/Frida es requisito futuro aún sin implementar.
+  Nombre sobre barra de puntuación: gate separado del selector, presente/legible
+  y correcto por versión/lado durante partida; nunca vacío ni nombre anfitrión.
+  RE: módulo correcto, Ghidra MCP + bytes/Capstone, intérprete antes del adaptador.
+  Root CAUGHT y corrección Pander siguen siendo investigación, no solución validada.
+- Reanálisis15-11: residencia/ownership real frente a selección; préstamo por actor,
+  aliases/retirada quiescente y reset/load sin asumir publicación válida. Identidad
+  VS se inventaría con alcance explícito, no se declara aceptada por selector/HUD.
+  Escenarios remiten a su checklist por fases, recursos, puntaje/props, audio y modos.
 - 04-11/06-11: checklist de lecciones verificadas (carpeta=traje/sufijo=lado, alineación DFS 4 B, copias de atlas MoveImage del DBI BAG2, esqueleto por traje, neutral/política de slots, RAM 8 MB, voces rebasadas + anunciador, escala del bailarín, rostro/iluminación, hashes del manifest, eventos del escenario por puntaje, pruebas de aceptación). Ver «Lecciones verificadas» de la fuente.
 - Etapas: inventario → contrato → predecesores/cobertura → candidato → aceptación.
 - Perfiles contienen datos/capacidades/excepciones; no comandos ni pipelines clonados.

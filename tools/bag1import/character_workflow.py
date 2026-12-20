@@ -30,38 +30,10 @@ def _runtime_config(project: Path | str, config: ProjectConfig | None = None) ->
     return config
 
 
-WORK_ROOT_MEMBER = "_work"  # config-audit: allow declared syntax token resolved via work root
+WORK_ROOT_MEMBER = "_work"
 
 
-def _operator_input(project: Path, config: ProjectConfig, declared: str) -> Path:
-    """Resolve an explicit operator path; absolute locations stay as given.
-
-    Initialization receives locations from the command line, including a reference
-    runtime outside the project. Relative ones follow the configured work root.
-    """
-    path = Path(declared)
-    if path.is_absolute():
-        return path.resolve()
-    return resolve_declared_input(project, config, declared)
-
-
-def declared_location(project: Path | str, config: ProjectConfig, path: Path | str) -> str:
-    """Inverse of resolve_declared_input: ``_work/...`` inside the work root, else project-relative."""
-    resolved = Path(path).resolve()
-    bases = []
-    if config.values.get("paths.work_root") is not None:
-        work, = require_paths(config, ("paths.work_root",))
-        bases.append((work.resolve(), (WORK_ROOT_MEMBER,)))
-    bases.append((Path(project).resolve(), ()))
-    for base, prefix in bases:
-        try:
-            return Path(*prefix, resolved.relative_to(base)).as_posix()
-        except ValueError:
-            continue
-    raise ValueError(f"Location is outside the project and its work root: {resolved}")
-
-
-def resolve_declared_input(project: Path, config: ProjectConfig, declared: str) -> Path:
+def _declared_input(project: Path, config: ProjectConfig, declared: str) -> Path:
     """Resolve a profile-declared location; the host work root comes from configuration.
 
     A leading ``_work`` component (compared with the platform's case rules) names the
@@ -113,7 +85,7 @@ def load_profile(path: Path | str, project: Path | str, *,
     if profile.get("stage") not in stages:
         raise ValueError("Invalid workflow stage")
     for key in ("source_animation_list", "game_catalog"):
-        if not resolve_declared_input(project, config, profile[key]).is_file():
+        if not _declared_input(project, config, profile[key]).is_file():
             raise ValueError(f"Missing input: {key}")
     if schema == 2:
         if not isinstance(profile.get("capabilities"), dict):
@@ -121,19 +93,19 @@ def load_profile(path: Path | str, project: Path | str, *,
         for asset in profile["assets"].values():
             if not isinstance(asset, dict) or not asset.get("file") or not asset.get("sha256"):
                 raise ValueError("Asset records require file and sha256")
-            asset_path = resolve_declared_input(project, config, asset["file"])
+            asset_path = _declared_input(project, config, asset["file"])
             if not asset_path.is_file():
                 raise ValueError(f"Missing asset input: {asset['file']}")
             if file_sha(asset_path) != asset["sha256"]:
                 raise ValueError(f"Asset input changed: {asset['file']}")
-    catalog = json.loads(resolve_declared_input(project, config, profile["game_catalog"]).read_text(encoding="utf-8"))
+    catalog = json.loads(_declared_input(project, config, profile["game_catalog"]).read_text(encoding="utf-8"))
     if catalog.get("schema") != 1 or not catalog.get("games"):
         raise ValueError("Invalid shared game catalog")
     for game in catalog["games"].values():
         if not game.get("inputs"):
             raise ValueError("Game catalog requires hashed input evidence")
         for item in game["inputs"]:
-            if file_sha(resolve_declared_input(project, config, item["file"])) != item["sha256"]:
+            if file_sha(_declared_input(project, config, item["file"])) != item["sha256"]:
                 raise ValueError("Game catalog input changed; re-verify base tables")
     pending = []
     ids = set()
@@ -147,7 +119,7 @@ def load_profile(path: Path | str, project: Path | str, *,
             pending.append(exception["id"])
         elif exception.get("status") == "verified":
             evidence = exception.get("evidence", {})
-            evidence_path = resolve_declared_input(project, config, evidence.get("file", ""))
+            evidence_path = _declared_input(project, config, evidence.get("file", ""))
             if not evidence_path.is_file() or file_sha(evidence_path) != evidence.get("sha256"):
                 raise ValueError("Verified exception requires unchanged evidence")
         else:
@@ -157,7 +129,7 @@ def load_profile(path: Path | str, project: Path | str, *,
         if not evidence or pending:
             raise ValueError("Verified stage needs gameplay evidence and resolved exceptions")
         for item in evidence:
-            if file_sha(resolve_declared_input(project, config, item["file"])) != item["sha256"]:
+            if file_sha(_declared_input(project, config, item["file"])) != item["sha256"]:
                 raise ValueError("Gameplay evidence changed")
     return profile, pending
 
@@ -223,14 +195,14 @@ def _workspace_inputs(profile_path: Path | str, project: Path | str, profile: di
                       config: ProjectConfig) -> tuple[Path, ...]:
     project = Path(project)
     inputs = [Path(profile_path)]
-    inputs += [resolve_declared_input(project, config, profile[key]) for key in ("source_animation_list", "game_catalog")]
+    inputs += [_declared_input(project, config, profile[key]) for key in ("source_animation_list", "game_catalog")]
     inputs += list(require_paths(config, ("inputs.bag1_reference_runtime",)))
-    inputs += [resolve_declared_input(project, config, item["file"]) for item in profile.get("assets", {}).values()]
-    catalog = json.loads(resolve_declared_input(project, config, profile["game_catalog"]).read_text(encoding="utf-8"))
-    inputs += [resolve_declared_input(project, config, item["file"]) for game in catalog["games"].values() for item in game["inputs"]]
-    inputs += [resolve_declared_input(project, config, item["evidence"].get("file", "")) for item in profile.get("exceptions", [])
+    inputs += [_declared_input(project, config, item["file"]) for item in profile.get("assets", {}).values()]
+    catalog = json.loads(_declared_input(project, config, profile["game_catalog"]).read_text(encoding="utf-8"))
+    inputs += [_declared_input(project, config, item["file"]) for game in catalog["games"].values() for item in game["inputs"]]
+    inputs += [_declared_input(project, config, item["evidence"].get("file", "")) for item in profile.get("exceptions", [])
                if item.get("status") == "verified"]
-    inputs += [resolve_declared_input(project, config, item.get("file", "")) for item in profile.get("validation_evidence", [])]
+    inputs += [_declared_input(project, config, item.get("file", "")) for item in profile.get("validation_evidence", [])]
     return tuple(inputs)
 
 def _atomic_write_json(path, value):
@@ -345,9 +317,9 @@ def signature(profile_path: Path | str, project: Path | str, *,
 
 def _profile_signature(profile: dict, project: Path | str, config: ProjectConfig) -> dict:
     runtime, = require_paths(config, ("inputs.bag1_reference_runtime",))
-    digest, count = motion_fingerprint(resolve_declared_input(Path(project), config, profile["source_animation_list"]))
+    digest, count = motion_fingerprint(_declared_input(Path(project), config, profile["source_animation_list"]))
     return {"schema": 1, "decoder": "metro-motion-prefix-v1", "character": profile["character"],
-            "catalog_sha256": file_sha(resolve_declared_input(Path(project), config, profile["game_catalog"])),
+            "catalog_sha256": file_sha(_declared_input(Path(project), config, profile["game_catalog"])),
             "runtime_sha256": file_sha(runtime),
             "motion_sha256": digest, "animation_count": count}
 
@@ -484,12 +456,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     config = None
     protected_inputs = ()
-    try:
-        loaded = load_config(repo_root=args.project, local_config=args.local_config)
-        # Initialization records its inputs explicitly; other actions also need the runtime.
-        config = loaded if args.action == "init-profile" else _runtime_config(args.project, loaded)
-    except ConfigError as error:
-        parser.error(str(error))
+    if args.action != "init-profile":
+        try:
+            config = _runtime_config(args.project, load_config(repo_root=args.project, local_config=args.local_config))
+        except ConfigError as error:
+            parser.error(str(error))
     if args.action in ("plan", "prepare"):
         try:
             config = _workspace_config(args.project, config)
@@ -508,7 +479,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = init_profile(args.project,args.profile,args.character,args.source_archive,args.source_list,args.runtime,args.catalog,config=config)
     elif args.action == "validate-profile":
         profile, pending = load_profile(args.profile, args.project, config=config)
-        digest, count = motion_fingerprint(resolve_declared_input(args.project, config, profile["source_animation_list"]))
+        digest, count = motion_fingerprint(_declared_input(args.project, config, profile["source_animation_list"]))
         result = {"status": "valid_profile", "character": profile["character"], "animation_count": count,
                   "stage": profile["stage"], "pending_exceptions": pending,
                   "generation_ready": profile["stage"] == "verified" and not pending}
