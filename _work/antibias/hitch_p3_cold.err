@@ -1,0 +1,212 @@
+psxrecomp: main() entered
+psxrecomp: execution=ENHANCED identity=efc26e8eadeaff10d4d30fc8a29bd3a5ef9bcdb2e7bb8352d118695d01f98e40
+psxrecomp: acphase frame=1582 ev=capture a=983 b=236585 8005d3d4=d 8005f7cc=2
+psxrecomp: acphase frame=1583 ev=compile_start a=72 b=0 8005d3d4=d 8005f7cc=2
+psxrecomp: acphase frame=3205 ev=early_seed a=33 b=587920 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=3420 ev=compile_done a=24 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=3421 ev=capture_early a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=3422 ev=compile_start a=333 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=5055 ev=compile_done a=34 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=5088 ev=capture a=1482 b=1080494 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=5090 ev=compile_start a=343 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=5514 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=5568 ev=capture a=1620 b=1208783 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=5570 ev=compile_start a=343 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=5983 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=6048 ev=capture a=1620 b=1209740 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=6049 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=6498 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=6528 ev=capture a=1899 b=1310824 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=6529 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=6926 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7008 ev=capture a=1226 b=827695 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7009 ev=compile_start a=347 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7469 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7488 ev=capture a=1513 b=1190434 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7490 ev=compile_start a=347 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7924 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7968 ev=capture a=1719 b=1246323 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=7970 ev=compile_start a=347 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=8381 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=8448 ev=capture a=1740 b=1254039 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=8449 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=8900 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=8928 ev=capture a=1504 b=1187553 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=8929 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=9392 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=9408 ev=capture a=1784 b=1293512 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=9409 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=9802 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=9888 ev=capture a=1620 b=1207878 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=9889 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=10330 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=10368 ev=capture a=2182 b=539037 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=10369 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=10797 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=10848 ev=capture a=1803 b=1372860 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=10849 ev=compile_start a=350 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=11261 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=11328 ev=capture a=1440 b=1229057 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=11329 ev=compile_start a=348 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=11726 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=11808 ev=capture a=1357 b=1195088 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=11809 ev=compile_start a=344 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=12296 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=12408 ev=capture a=1269 b=851348 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=12409 ev=compile_start a=346 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: lsfg: Loading shader library from D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\lsfg-vk.dll
+psxrecomp: lsfg:    0: name=mipmaps, rid=0, size=2079 bytes
+psxrecomp: lsfg:    1: name=generate_8bit, rid=1, size=1236 bytes
+psxrecomp: lsfg:    2: name=generate_16bit, rid=2, size=1238 bytes
+psxrecomp: lsfg:   13: name=  alpha0, [Q] rid=61, size= 1666 bytes, [P] rid=85, size= 1267 bytes
+psxrecomp: lsfg:   14: name=  alpha1, [Q] rid=62, size= 4996 bytes, [P] rid=86, size= 1757 bytes
+psxrecomp: lsfg:   15: name=  alpha2, [Q] rid=63, size= 8874 bytes, [P] rid=87, size= 2826 bytes
+psxrecomp: lsfg:   16: name=  alpha3, [Q] rid=64, size=16758 bytes, [P] rid=88, size= 5132 bytes
+psxrecomp: lsfg:   22: name=   beta0, [Q] rid=70, size= 3998 bytes, [P] rid=94, size= 3004 bytes
+psxrecomp: lsfg:   23: name=   beta1, [Q] rid=71, size= 4881 bytes, [P] rid=95, size= 4873 bytes
+psxrecomp: lsfg:   24: name=   beta2, [Q] rid=72, size= 4885 bytes, [P] rid=96, size= 4897 bytes
+psxrecomp: lsfg:   25: name=   beta3, [Q] rid=73, size= 4865 bytes, [P] rid=97, size= 4861 bytes
+psxrecomp: lsfg:   26: name=   beta4, [Q] rid=74, size= 2476 bytes, [P] rid=98, size= 2480 bytes
+psxrecomp: lsfg:    3: name=  gamma0, [Q] rid=51, size= 2581 bytes, [P] rid=75, size= 1837 bytes
+psxrecomp: lsfg:    4: name=  gamma1, [Q] rid=52, size=10303 bytes, [P] rid=76, size= 5825 bytes
+psxrecomp: lsfg:    5: name=  gamma2, [Q] rid=53, size=16392 bytes, [P] rid=77, size= 4996 bytes
+psxrecomp: lsfg:    6: name=  gamma3, [Q] rid=54, size=16352 bytes, [P] rid=78, size= 4976 bytes
+psxrecomp: lsfg:    7: name=  gamma4, [Q] rid=55, size= 4433 bytes, [P] rid=79, size= 2755 bytes
+psxrecomp: lsfg:    8: name=  delta0, [Q] rid=56, size= 2586 bytes, [P] rid=80, size= 1846 bytes
+psxrecomp: lsfg:    9: name=  delta1, [Q] rid=57, size=10303 bytes, [P] rid=81, size= 5841 bytes
+psxrecomp: lsfg:   10: name=  delta2, [Q] rid=58, size=16512 bytes, [P] rid=82, size= 4944 bytes
+psxrecomp: lsfg:   11: name=  delta3, [Q] rid=59, size=16408 bytes, [P] rid=83, size= 4968 bytes
+psxrecomp: lsfg:   12: name=  delta4, [Q] rid=60, size= 4444 bytes, [P] rid=84, size= 2726 bytes
+psxrecomp: lsfg:   17: name=epsilon0, [Q] rid=65, size= 7607 bytes, [P] rid=89, size= 4605 bytes
+psxrecomp: lsfg:   18: name=epsilon1, [Q] rid=66, size= 4976 bytes, [P] rid=90, size= 1753 bytes
+psxrecomp: lsfg:   19: name=epsilon2, [Q] rid=67, size= 4980 bytes, [P] rid=91, size= 1753 bytes
+psxrecomp: lsfg:   20: name=epsilon3, [Q] rid=68, size= 4976 bytes, [P] rid=92, size= 1761 bytes
+psxrecomp: lsfg:   21: name=epsilon4, [Q] rid=69, size= 3024 bytes, [P] rid=93, size= 1829 bytes
+psxrecomp: lsfg: Shader library loaded successfully
+psxrecomp: lsfg: Building pipeline for 1257x953 at 1.00 flow (quality)
+psxrecomp: lsfg:   Built descriptor set layout with 56 bindings (111 sampled, 111 storage)
+psxrecomp: lsfg:   Allocated memory of size 10354688 for external image 0
+psxrecomp: lsfg:   Allocated memory of size 5177344 for external image 100
+psxrecomp: lsfg:   Created 101 images with alignment 1024 and memory type bits 3
+psxrecomp: lsfg:   Computed 2 memory allocations
+psxrecomp: lsfg:   Allocated memory of size 6998016 for 92 segments
+psxrecomp: lsfg:   Allocated memory of size 5271552 for 7 segments
+psxrecomp: lsfg:   Updated descriptor set with 56 bindings
+psxrecomp: lsfg:   Created 26 pipelines
+psxrecomp: lsfg:   Built 46 pipeline stages
+psxrecomp: lsfg:   Transitioned all 101 images into general layout
+psxrecomp: lsfg:   Recorded command buffers for pipeline execution
+psxrecomp: lsfg: Finished building pipeline
+psxrecomp: lsfg: engine ready 1257x953 source_layers=2 dest_layers=1 format=37 (shared device)
+psxrecomp: lsfg: Loading shader library from D:\Games\Bust A Groove 2 (Japan)\BAG2JP-exp-8mb\lsfg-vk.dll
+psxrecomp: lsfg:    0: name=mipmaps, rid=0, size=2079 bytes
+psxrecomp: lsfg:    1: name=generate_8bit, rid=1, size=1236 bytes
+psxrecomp: lsfg:    2: name=generate_16bit, rid=2, size=1238 bytes
+psxrecomp: lsfg:   13: name=  alpha0, [Q] rid=61, size= 1666 bytes, [P] rid=85, size= 1267 bytes
+psxrecomp: lsfg:   14: name=  alpha1, [Q] rid=62, size= 4996 bytes, [P] rid=86, size= 1757 bytes
+psxrecomp: lsfg:   15: name=  alpha2, [Q] rid=63, size= 8874 bytes, [P] rid=87, size= 2826 bytes
+psxrecomp: lsfg:   16: name=  alpha3, [Q] rid=64, size=16758 bytes, [P] rid=88, size= 5132 bytes
+psxrecomp: lsfg:   22: name=   beta0, [Q] rid=70, size= 3998 bytes, [P] rid=94, size= 3004 bytes
+psxrecomp: lsfg:   23: name=   beta1, [Q] rid=71, size= 4881 bytes, [P] rid=95, size= 4873 bytes
+psxrecomp: lsfg:   24: name=   beta2, [Q] rid=72, size= 4885 bytes, [P] rid=96, size= 4897 bytes
+psxrecomp: lsfg:   25: name=   beta3, [Q] rid=73, size= 4865 bytes, [P] rid=97, size= 4861 bytes
+psxrecomp: lsfg:   26: name=   beta4, [Q] rid=74, size= 2476 bytes, [P] rid=98, size= 2480 bytes
+psxrecomp: lsfg:    3: name=  gamma0, [Q] rid=51, size= 2581 bytes, [P] rid=75, size= 1837 bytes
+psxrecomp: lsfg:    4: name=  gamma1, [Q] rid=52, size=10303 bytes, [P] rid=76, size= 5825 bytes
+psxrecomp: lsfg:    5: name=  gamma2, [Q] rid=53, size=16392 bytes, [P] rid=77, size= 4996 bytes
+psxrecomp: lsfg:    6: name=  gamma3, [Q] rid=54, size=16352 bytes, [P] rid=78, size= 4976 bytes
+psxrecomp: lsfg:    7: name=  gamma4, [Q] rid=55, size= 4433 bytes, [P] rid=79, size= 2755 bytes
+psxrecomp: lsfg:    8: name=  delta0, [Q] rid=56, size= 2586 bytes, [P] rid=80, size= 1846 bytes
+psxrecomp: lsfg:    9: name=  delta1, [Q] rid=57, size=10303 bytes, [P] rid=81, size= 5841 bytes
+psxrecomp: lsfg:   10: name=  delta2, [Q] rid=58, size=16512 bytes, [P] rid=82, size= 4944 bytes
+psxrecomp: lsfg:   11: name=  delta3, [Q] rid=59, size=16408 bytes, [P] rid=83, size= 4968 bytes
+psxrecomp: lsfg:   12: name=  delta4, [Q] rid=60, size= 4444 bytes, [P] rid=84, size= 2726 bytes
+psxrecomp: lsfg:   17: name=epsilon0, [Q] rid=65, size= 7607 bytes, [P] rid=89, size= 4605 bytes
+psxrecomp: lsfg:   18: name=epsilon1, [Q] rid=66, size= 4976 bytes, [P] rid=90, size= 1753 bytes
+psxrecomp: lsfg:   19: name=epsilon2, [Q] rid=67, size= 4980 bytes, [P] rid=91, size= 1753 bytes
+psxrecomp: lsfg:   20: name=epsilon3, [Q] rid=68, size= 4976 bytes, [P] rid=92, size= 1761 bytes
+psxrecomp: lsfg:   21: name=epsilon4, [Q] rid=69, size= 3024 bytes, [P] rid=93, size= 1829 bytes
+psxrecomp: lsfg: Shader library loaded successfully
+psxrecomp: lsfg: Building pipeline for 1257x953 at 1.00 flow (quality)
+psxrecomp: lsfg:   Built descriptor set layout with 56 bindings (111 sampled, 111 storage)
+psxrecomp: lsfg:   Allocated memory of size 10354688 for external image 0
+psxrecomp: lsfg:   Allocated memory of size 5177344 for external image 100
+psxrecomp: lsfg:   Created 101 images with alignment 1024 and memory type bits 3
+psxrecomp: lsfg:   Computed 2 memory allocations
+psxrecomp: lsfg:   Allocated memory of size 6998016 for 92 segments
+psxrecomp: lsfg:   Allocated memory of size 5271552 for 7 segments
+psxrecomp: lsfg:   Updated descriptor set with 56 bindings
+psxrecomp: lsfg:   Created 26 pipelines
+psxrecomp: lsfg:   Built 46 pipeline stages
+psxrecomp: lsfg:   Transitioned all 101 images into general layout
+psxrecomp: lsfg:   Recorded command buffers for pipeline execution
+psxrecomp: lsfg: Finished building pipeline
+psxrecomp: lsfg: engine ready 1257x953 source_layers=2 dest_layers=1 format=37 (shared device)
+psxrecomp: acphase frame=12772 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=12888 ev=capture a=1086 b=777644 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=12889 ev=compile_start a=346 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=13269 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=13728 ev=capture a=540 b=465360 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=13729 ev=compile_start a=481 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=14473 ev=compile_done a=1 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=14556 ev=capture a=1170 b=1242135 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=14557 ev=compile_start a=484 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=14960 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15035 ev=capture a=1098 b=1179808 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15037 ev=compile_start a=496 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15466 ev=compile_done a=1 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15503 ev=capture a=936 b=993666 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15505 ev=compile_start a=496 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15911 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15983 ev=capture a=1066 b=1144426 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=15985 ev=compile_start a=496 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=16400 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=16463 ev=capture a=1000 b=1088400 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=16464 ev=compile_start a=496 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=16940 ev=compile_done a=1 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=16941 ev=capture a=1064 b=1165726 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=16943 ev=compile_start a=496 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=17372 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=17421 ev=capture a=1176 b=1314033 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=17423 ev=compile_start a=495 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=17891 ev=compile_done a=1 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=17892 ev=capture a=773 b=998667 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=17893 ev=compile_start a=495 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=18290 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=18372 ev=capture a=777 b=1055301 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=18373 ev=compile_start a=495 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=18772 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=18852 ev=capture a=660 b=1010392 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=18853 ev=compile_start a=495 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=19252 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=19332 ev=capture a=1013 b=1338893 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=19333 ev=compile_start a=495 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=19728 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=19812 ev=capture a=1064 b=1383818 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=19814 ev=compile_start a=496 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=20211 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=20292 ev=capture a=1226 b=1194126 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=20293 ev=compile_start a=491 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=20743 ev=compile_done a=1 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=20759 ev=capture a=941 b=1156352 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=20760 ev=compile_start a=491 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=21156 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=21239 ev=capture a=1102 b=1471931 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=21240 ev=compile_start a=491 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=21636 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=21719 ev=capture a=1324 b=1425939 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=21720 ev=compile_start a=491 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=22150 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=22199 ev=capture a=1040 b=1104120 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=22201 ev=compile_start a=491 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=22635 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=22679 ev=capture a=956 b=1290509 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=22680 ev=compile_start a=497 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=23139 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=23159 ev=capture a=1098 b=1422767 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=23160 ev=compile_start a=497 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=23635 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=23639 ev=capture a=911 b=1227411 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=23640 ev=compile_start a=497 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: acphase frame=24059 ev=compile_done a=0 b=0 8005d3d4=f 8005f7cc=0
+psxrecomp: ac
