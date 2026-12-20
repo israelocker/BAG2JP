@@ -32,6 +32,26 @@ void b1v_log(const char* fmt, ...);
 
 int bag2jp_bag1_get_version(int chr, int side);
 
+/* 0x8005E6A0/A4 are only filled by the versus/demo setup; campaign leaves them
+ * stale. The dancer itself carries the id in every mode: FUN_80031d3c stores
+ * actor[4] = character & 0x1f and actor[5] = side. Returns 0xFF if unknown. */
+/* Dance run roots in main's table 0x8004E400: 0x13 = local versus/online
+ * (0x8009D264), 0x0F = campaign (0x80096DD0; observed 2026-12-14, mode 1).
+ * Practice/Dance View/attract pairs match bag2jp_bag1_stage.c b1m_stage_profile. */
+static int b2_in_combat(void) {
+    uint32_t root = psx_mod_read_word(B2_ROOT_ADDR);
+    uint32_t mode = psx_mod_read_half(B2_MODE_ADDR);
+    return root == 0x13u || root == 0x0Fu || (root == 0x17u && mode == 3u) ||
+           (root == 0x19u && mode == 4u) || (root == 0x0Bu && mode == 0u);
+}
+
+static uint32_t b2_side_character(uint32_t side) {
+    uint32_t dancer = psx_mod_read_word(B2_DANCER_BASE + side * 8u);
+    if (dancer < 0x80010000u || dancer > 0x80800000u - 0x1560u) return 0xFFu;
+    if (psx_mod_read_byte(dancer + 5u) != side) return 0xFFu;
+    return psx_mod_read_byte(dancer + 4u);
+}
+
 typedef struct {
     int32_t x, y, z;
 } StrikeVec3;
@@ -145,8 +165,7 @@ static inline int32_t strike_isqrt(int32_t v) {
 
 static int bag2jp_strike_shot_tick(uint32_t frame) {
     /* 1. Verify combat state */
-    if (psx_mod_read_word(B2_ROOT_ADDR) != 19u) return 0;
-    if (psx_mod_read_word(B2_MODE_ADDR) != 2u) return 0;
+    if (!b2_in_combat()) return 0;
     if (psx_mod_read_word(B2_PHASE1_ADDR) != 1u) return 0;
     if (psx_mod_read_word(B2_PHASE2_ADDR) != 3u) return 0;
     if (psx_mod_read_word(B2_PHASE3_ADDR) != 3u) return 0;
@@ -154,7 +173,7 @@ static int bag2jp_strike_shot_tick(uint32_t frame) {
     int emitted = 0;
 
     for (uint32_t side = 0; side < 2; ++side) {
-        uint32_t char_id = psx_mod_read_word(side == 0 ? B2_CHAR_P1_ADDR : B2_CHAR_P2_ADDR);
+        uint32_t char_id = b2_side_character(side);
         if (char_id != STRIKE_CHAR_ID) continue;
         if (!bag2jp_bag1_get_version((int)STRIKE_CHAR_ID, (int)side)) continue;
 

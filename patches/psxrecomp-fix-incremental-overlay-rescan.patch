@@ -1,0 +1,365 @@
+diff --git a/runtime/include/overlay_loader.h b/runtime/include/overlay_loader.h
+--- a/runtime/include/overlay_loader.h
++++ b/runtime/include/overlay_loader.h
+@@ -119,6 +119,13 @@
+  * (loaded DLLs stay loaded); emu thread only. */
+ void overlay_loader_rescan(void);
+ 
++/* Incremental form of overlay_loader_rescan for one compiler run: index only
++ * the announced shard paths (PSX_SHARD_PUBLISHED) instead of re-walking the
++ * whole cache, which on a mature cache stalls the emulation thread ~200 ms.
++ * Returns 1 when every path was indexed (or already was); 0 means the caller
++ * must fall back to overlay_loader_rescan(). Emu thread only. */
++int overlay_loader_index_published(const char *const *paths, int n);
++
+ /* The codegen hash this runtime was built with (PSX_OVERLAY_CODEGEN_HASH, 0 if unknown). It names the
+  * shard cache directory, so a toolchain staged from a different emitter writes where nobody reads. */
+ unsigned overlay_loader_codegen_hash(void);
+diff --git a/runtime/src/overlay_loader.c b/runtime/src/overlay_loader.c
+--- a/runtime/src/overlay_loader.c
++++ b/runtime/src/overlay_loader.c
+@@ -1708,21 +1708,12 @@
+     }
+ }
+ 
+-static void rebuild_lazy_manifest_index(void) {
+-    memset(s_exact_entry_bitmap, 0, sizeof(s_exact_entry_bitmap));
+-    s_lazy_man_n = 0;
+-    s_lazy_man_overflow = 0;
+-    s_lazy_range_link_n = 0;
+-    for (uint32_t i = 0; i < LAZY_ENTRY_CAP; i++) {
+-        s_lazy_entry_head[i] = -1;
+-        s_lazy_entry_tail[i] = -1;
+-    }
+-    for (int i = 0; i < CACHE_IDX_CAP; i++) s_lazy_bundle_head[i] = -1;
+-    for (uint32_t i = 0; i < RANGE_PAGE_COUNT; i++) {
+-        s_lazy_page_head[i] = -1;
+-        s_lazy_page_tail[i] = -1;
+-    }
+-    for (int ci = 0; ci < s_cache_idx_count; ci++) {
++/* Append one cache entry's manifest to the lazy index. Entries are indexed in
++ * cache-index order, so appending new entries after a full build yields the
++ * same chains a full rebuild would. Returns 0 once the index overflowed. */
++static int lazy_manifest_index_entry(int ci) {
++    if (s_lazy_man_overflow) return 0;
++    {
+         s_cache_idx[ci].func_count = 0;
+         s_cache_idx[ci].indexed_func_count = 0;
+         s_cache_idx[ci].manifest_ok = 0;
+@@ -1731,13 +1722,13 @@
+         size_t n = strlen(path);
+         if (n < OVERLAY_SHARED_EXT_LEN ||
+             strcmp(path + n - OVERLAY_SHARED_EXT_LEN, OVERLAY_SHARED_EXT) != 0)
+-            continue;
++            return 1;
+         snprintf(path + n - OVERLAY_SHARED_EXT_LEN,
+                  sizeof(path) - (n - OVERLAY_SHARED_EXT_LEN), ".ranges");
+         int man_n = 0;
+         uint32_t man_seg = 0;
+         ManFn *man = parse_manifest(path, &man_n, NULL, NULL, NULL, &man_seg);
+-        if (!man) continue;
++        if (!man) return 1;
+         if (man_seg != s_cache_idx[ci].seg) {
+             /* A shard runs only in the segment it was compiled for, and its
+              * directory says which one; a disagreeing manifest is not used. */
+@@ -1745,7 +1736,7 @@
+                        "-- left to the interpreter", path, man_seg,
+                        s_cache_idx[ci].seg);
+             free(man);
+-            continue;
++            return 1;
+         }
+         s_cache_idx[ci].manifest_ok = 1;
+         s_cache_idx[ci].func_count = man_n;
+@@ -1807,8 +1798,26 @@
+             if (s_lazy_man_overflow) break;
+         }
+         free(man);
+-        if (s_lazy_man_overflow) break;
+     }
++    return !s_lazy_man_overflow;
++}
++
++static void rebuild_lazy_manifest_index(void) {
++    memset(s_exact_entry_bitmap, 0, sizeof(s_exact_entry_bitmap));
++    s_lazy_man_n = 0;
++    s_lazy_man_overflow = 0;
++    s_lazy_range_link_n = 0;
++    for (uint32_t i = 0; i < LAZY_ENTRY_CAP; i++) {
++        s_lazy_entry_head[i] = -1;
++        s_lazy_entry_tail[i] = -1;
++    }
++    for (int i = 0; i < CACHE_IDX_CAP; i++) s_lazy_bundle_head[i] = -1;
++    for (uint32_t i = 0; i < RANGE_PAGE_COUNT; i++) {
++        s_lazy_page_head[i] = -1;
++        s_lazy_page_tail[i] = -1;
++    }
++    for (int ci = 0; ci < s_cache_idx_count; ci++)
++        if (!lazy_manifest_index_entry(ci)) break;
+     for (int i = 0; i < s_cand_n; i++) exact_entry_set(s_cand[i].addr);
+ }
+ 
+@@ -3220,6 +3229,140 @@
+     host_span_end(HSPAN_LOADER_RESCAN, span_t0, (uint32_t)s_cache_idx_count);
+ }
+ 
++#ifdef _WIN32
++typedef struct PublishedIndexItem {
++    int dir;            /* scan order: gcc base, KUSEG, KSEG1, then tcc */
++    char name[64];
++} PublishedIndexItem;
++
++static int published_index_item_cmp(const void *a, const void *b) {
++    const PublishedIndexItem *x = (const PublishedIndexItem *)a;
++    const PublishedIndexItem *y = (const PublishedIndexItem *)b;
++    if (x->dir != y->dir) return x->dir < y->dir ? -1 : 1;
++    return _stricmp(x->name, y->name);
++}
++#endif
++
++/* Index the shards one compiler run announced, appending them exactly as the
++ * directory walk would (same directory strings, tiers and scan order), so a
++ * later full rescan finds them by path and skips them. Anything this cannot
++ * place - a path outside the scanned tag directories, an unparsable name, a
++ * full index or an overflowed lazy manifest index - returns 0 so the caller
++ * falls back to the full rescan; nothing is half-applied in that case except
++ * entries the full rescan would also add. */
++int overlay_loader_index_published(const char *const *paths, int n) {
++#ifdef _WIN32
++    if (!s_active || !overlay_loads_allowed()) return 1;
++    if (n < 0 || (n > 0 && !paths) || s_lazy_man_overflow) return 0;
++    const uint64_t span_t0 = host_span_begin();
++    enum { PUBLISHED_DIRS = 6 };
++    static const char *const tiers[2] = { "gcc", "tcc" };
++    static const int tier_ids[2] = { CACHE_TIER_GCC, CACHE_TIER_TCC };
++    static const char *const segs[3] = {
++        NULL, OVERLAY_SEG_DIR_KUSEG, OVERLAY_SEG_DIR_KSEG1 };
++    char raw[PUBLISHED_DIRS][800];
++    char canon[PUBLISHED_DIRS][768];
++    int have[PUBLISHED_DIRS];
++    for (int t = 0; t < 2; t++) {
++        for (int s = 0; s < 3; s++) {
++            int d = t * 3 + s;
++            char base[768];
++            snprintf(base, sizeof(base), "%s/%s/%s/%s/cg%d_%08x_gc%08x_f%u",
++                     s_cache_dir, s_game_id, tiers[t], PSX_OVERLAY_ARCH_ABI,
++                     PSX_OVERLAY_CODEGEN_VER,
++                     (unsigned)PSX_OVERLAY_CODEGEN_HASH,
++                     (unsigned)s_config_hash, (unsigned)PSX_OVERLAY_FLAVOR);
++            if (segs[s]) snprintf(raw[d], sizeof(raw[d]), "%s/%s", base, segs[s]);
++            else snprintf(raw[d], sizeof(raw[d]), "%s", base);
++            have[d] = overlay_path_canonicalize(raw[d], canon[d],
++                                                sizeof(canon[d]));
++        }
++    }
++    PublishedIndexItem *items = n > 0
++        ? (PublishedIndexItem *)calloc((size_t)n, sizeof(*items)) : NULL;
++    if (n > 0 && !items) return 0;
++    int ok = 1, count = 0;
++    for (int i = 0; i < n && ok; i++) {
++        char pc[768];
++        if (!paths[i] || !overlay_path_canonicalize(paths[i], pc, sizeof(pc))) {
++            ok = 0;
++            break;
++        }
++        char *slash = strrchr(pc, '\\');
++        char *fwd = strrchr(pc, '/');
++        if (!slash || (fwd && fwd > slash)) slash = fwd;
++        if (!slash) { ok = 0; break; }
++        *slash = '\0';
++        const char *name = slash + 1;
++        uint32_t addr = 0, crc = 0;
++        if (strlen(name) >= sizeof(items[0].name) ||
++            !psx_overlay_cache_name_parse(name, &addr, &crc) ||
++            !cache_name_is_immutable(name)) {
++            ok = 0;
++            break;
++        }
++        int dir = -1;
++        for (int d = 0; d < PUBLISHED_DIRS; d++)
++            if (have[d] && cache_path_equal(pc, canon[d])) { dir = d; break; }
++        if (dir < 0) { ok = 0; break; }
++        items[count].dir = dir;
++        snprintf(items[count].name, sizeof(items[count].name), "%s", name);
++        count++;
++    }
++    int added = 0;
++    if (ok) {
++        qsort(items, (size_t)count, sizeof(*items), published_index_item_cmp);
++        const int first_new = s_cache_idx_count;
++        for (int i = 0; i < count; i++) {
++            char full[768];
++            snprintf(full, sizeof(full), "%s/%s", raw[items[i].dir],
++                     items[i].name);
++            if (cache_idx_has_path(full)) continue;
++            WIN32_FILE_ATTRIBUTE_DATA fa;
++            if (s_cache_idx_count >= CACHE_IDX_CAP ||
++                !GetFileAttributesExA(full, GetFileExInfoStandard, &fa)) {
++                ok = 0;
++                break;
++            }
++            uint32_t addr = 0, crc = 0;
++            psx_overlay_cache_name_parse(items[i].name, &addr, &crc);
++            CacheEntry *e = &s_cache_idx[s_cache_idx_count++];
++            e->region_start = addr;
++            e->logical_crc = crc;
++            e->seg = cache_seg_from_path(full);
++            e->mtime = ((uint64_t)fa.ftLastWriteTime.dwHighDateTime << 32) |
++                       (uint64_t)fa.ftLastWriteTime.dwLowDateTime;
++            e->func_count = 0;
++            e->indexed_func_count = 0;
++            e->tier = (uint8_t)tier_ids[items[i].dir / 3];
++            e->manifest_ok = 0;
++            e->load_failed = 0;
++            e->loaded_check_count = -1;
++            e->loaded_check_result = 0;
++            e->capacity_suppressed = 0;
++            snprintf(e->path, sizeof(e->path), "%s", full);
++            e->resident = cache_path_is_bios_resident(full);
++            added++;
++        }
++        for (int ci = first_new; ok && ci < s_cache_idx_count; ci++)
++            if (!lazy_manifest_index_entry(ci)) ok = 0;
++        if (ok) {
++            for (int i = 0; i < s_cand_n; i++) exact_entry_set(s_cand[i].addr);
++            if (added) load_bios_resident_shards();
++            s_nchecked = 0;
++            lazy_miss_invalidate_loader();
++        }
++    }
++    free(items);
++    host_span_end(HSPAN_LOADER_INDEX_PUBLISHED, span_t0, (uint32_t)added);
++    return ok;
++#else
++    (void)paths;
++    (void)n;
++    return 0;
++#endif
++}
++
+ /* Loaded-DLL set — the cache is ADDITIVE: a memory slot reused by several
+  * overlays (Tomba's village and overworld both at 0x800E7xxx) has one cached
+  * DLL per distinct overlay (keyed by content crc in the filename). We load
+diff --git a/runtime/src/autocompile.c b/runtime/src/autocompile.c
+--- a/runtime/src/autocompile.c
++++ b/runtime/src/autocompile.c
+@@ -75,6 +75,8 @@
+ static uint32_t     s_runs      = 0;
+ static uint32_t     s_fails     = 0;
+ static uint32_t     s_rescans   = 0;
++/* Batch ends served by the incremental index vs the full cache rescan. */
++static uint32_t     s_index_incremental = 0, s_index_fallback = 0;
+ /* Completed failures impose a wall-clock retry gate owned by the provider.
+  * Capture manifests are grow-only and can change every few frames, so capture
+  * signature backoff alone cannot stop a broken command from spawning forever.
+@@ -220,6 +222,14 @@
+     OverlayPreparedImage *image;
+     char path[768];
+ } PublishItem;
++/* Every path this run announced, kept until the batch end so the loader can
++ * index just those shards instead of re-walking the whole cache. Guarded by
++ * s_out_lock while the watcher is live; read by the emulation thread after
++ * the join. Overflow forces the full rescan. */
++enum { AC_RUN_PUBLISHED_CAP = 4096 };
++static char (*s_run_published)[768];
++static int s_run_published_n;
++static int s_run_published_overflow;
+ static PublishItem *s_publish_raw_head, *s_publish_raw_tail;
+ static PublishItem *s_publish_ready_head, *s_publish_ready_tail;
+ enum { AC_PUBLISH_READY_LIMIT = 1 };
+@@ -351,6 +361,13 @@
+         return;
+     }
+     snprintf(item->path, sizeof(item->path), "%s", path);
++    if (!s_run_published)
++        s_run_published = calloc(AC_RUN_PUBLISHED_CAP, sizeof(*s_run_published));
++    if (s_run_published && s_run_published_n < AC_RUN_PUBLISHED_CAP)
++        snprintf(s_run_published[s_run_published_n++],
++                 sizeof(s_run_published[0]), "%s", path);
++    else
++        s_run_published_overflow = 1;
+     if (s_publish_raw_tail) s_publish_raw_tail->next = item;
+     else s_publish_raw_head = item;
+     s_publish_raw_tail = item;
+@@ -1116,6 +1133,8 @@
+     s_publish_commit_active = 0;
+     s_publish_input_done = 0;
+     s_publish_stop = 0;
++    s_run_published_n = 0;
++    s_run_published_overflow = 0;
+     s_child_line_len = 0;
+     s_child_line_overflow = 0;
+     s_out_len = 0;
+@@ -1482,9 +1501,34 @@
+      * compiler run, never once per DLL or interpreted instruction.
+      * A run whose result line reports ok=0 wrote no new shard (cache hits count
+      * as skipped), so the full directory scan on the emulation thread would
+-     * only stall guest/audio; keep it for unparsed or productive runs. */
++     * only stall guest/audio; keep it for unparsed or productive runs.
++     * On a mature cache that full walk costs ~200 ms per run, an audible
++     * hitch mid-song. When every built shard was announced, index just
++     * those paths; any doubt falls back to the full rescan. */
+     if (!s_shard_result_seen || s_shard_ok != 0) {
+-        overlay_loader_rescan();
++        int indexed = 0;
++#ifdef _WIN32
++        if (s_shard_result_seen && !s_run_published_overflow &&
++            s_publish_parse_fail_run == 0 &&
++            (unsigned)s_run_published_n >= s_shard_ok) {
++            const char **paths = (const char **)calloc(
++                (size_t)(s_run_published_n ? s_run_published_n : 1),
++                sizeof(*paths));
++            if (paths) {
++                for (int i = 0; i < s_run_published_n; i++)
++                    paths[i] = s_run_published[i];
++                indexed = overlay_loader_index_published(paths,
++                                                         s_run_published_n);
++                free(paths);
++            }
++        }
++#endif
++        if (indexed) {
++            s_index_incremental++;
++        } else {
++            overlay_loader_rescan();
++            s_index_fallback++;
++        }
+         s_rescans++;
+     }
+     /* A run "failed" if the process exited non-zero OR it reported shard
+diff --git a/runtime/include/host_span_ring.h b/runtime/include/host_span_ring.h
+index 4026a07b..98b27280 100644
+--- a/runtime/include/host_span_ring.h
++++ b/runtime/include/host_span_ring.h
+@@ -45,6 +45,7 @@ typedef enum HostSpanKind {
+     HSPAN_MOD_WORK,           /* emu: resident pack / mod host work               */
+     HSPAN_FRAME_PRESENT,      /* emu: frontend present for the frame              */
+     HSPAN_DISC_READ,          /* emu: one sector read from the disc image (arg lba) */
++    HSPAN_LOADER_INDEX_PUBLISHED, /* emu: incremental index of one run's shards (arg added) */
+     HSPAN_KIND_COUNT
+ } HostSpanKind;
+ 
+diff --git a/runtime/src/host_span_ring.c b/runtime/src/host_span_ring.c
+index c1c8fd79..1047a366 100644
+--- a/runtime/src/host_span_ring.c
++++ b/runtime/src/host_span_ring.c
+@@ -142,6 +142,7 @@ const char *host_span_kind_name(unsigned kind) {
+         "none", "autocapture_tick", "provider_poll", "publish_commit", "loader_rescan",
+         "dll_register", "lazy_load", "capture_on_dma", "capture_before_dma", "ac_request", "ac_done_join",
+         "ac_prepare_image", "ac_child", "overlay_dispatch", "mod_work", "frame_present", "disc_read",
++        "loader_index_published",
+     };
+     return kind < HSPAN_KIND_COUNT ? names[kind] : "?";
+ }
+diff --git a/runtime/tests/test_autocompile_publication.c b/runtime/tests/test_autocompile_publication.c
+index cc78fe9c..09e4c379 100644
+--- a/runtime/tests/test_autocompile_publication.c
++++ b/runtime/tests/test_autocompile_publication.c
+@@ -54,6 +54,7 @@ void overlay_loader_discard_prepared(OverlayPreparedImage *image) {
+ }
+ 
+ void overlay_loader_rescan(void) {}
++int overlay_loader_index_published(const char *const *paths, int n) { (void)paths; (void)n; return 0; }
+ 
+ typedef struct {
+     const char *text;

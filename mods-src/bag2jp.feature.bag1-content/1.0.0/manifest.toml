@@ -171,10 +171,57 @@ label = "Bust A Groove 1 (Gas-O)"
 value = "bag2"
 label = "Bust A Groove 2 (Bi-O)"
 
+[[option]]
+feature = "bag1-heat"
+id = "frida_p1"
+label = "Frida version, player 1"
+description = "Experimental Frida import replacing Comet for player 1. Not accepted in game."
+type = "choice"
+default = "bag2"
+
+[[option.choice]]
+value = "bag1"
+label = "Bust A Groove 1 (Frida)"
+
+[[option.choice]]
+value = "bag2"
+label = "Bust A Groove 2 (Comet)"
+
+[[option]]
+feature = "bag1-heat"
+id = "frida_p2"
+label = "Frida version, player 2"
+description = "Experimental Frida import replacing Comet for player 2 (or the CPU). Not accepted in game."
+type = "choice"
+default = "bag2"
+
+[[option.choice]]
+value = "bag1"
+label = "Bust A Groove 1 (Frida)"
+
+[[option.choice]]
+value = "bag2"
+label = "Bust A Groove 2 (Comet)"
+
 [[overlay]]
 feature = "bag1-heat"
 target = "disc_user"
 offset = 458823680
 file = "payload/bag1_alt.bin"
-sha256 = "c030b287a6d48623f636f051facb5e1a4ff7e11251215191765d091f18ac369e"
-expected_sha256 = "4062840bded750eaf6d4d7d1c4abf63a5e71e761b5c61c4e25c724241b9163d3"
+sha256 = "c45beaff8cb5fac48209e2b5d9e0d79667feb8256e7d4214cce366eb75b6c336"
+expected_sha256 = "08e360988caea87e5dfb290d158688b0b82813059e4b0cd23a050063e9170843"
+
+[[feature]]
+id = "bag1-gaso-caught"
+name = "Gas-O CAUGHT entry seam (experimental, observe-only)"
+description = "Prepares the BAG1 CAUGHT clip bank and observes Gas-O hits at 0x8009b5b4 and the controller entry at 0x8002d06c. Observe-only: no clip publication or reaction redirection. Enabling it changes the savestate layout. Gameplay acceptance is pending."
+group = "Gameplay"
+default_enabled = false
+
+[[plugin]]
+feature = "bag1-gaso-caught"
+id = "bag2jp.gaso_caught"
+
+[[plugin]]
+feature = "bag1-gaso-caught"
+id = "bag2jp.gaso_caught_capture"

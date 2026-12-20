@@ -36,6 +36,10 @@
  *   sync) instead of silently playing two matches. Scores (0x8005E6F8/FC) count up over time,
  *   so they are only logged.
  * Start barrier: when the match module loads, each PC waits (max 5 s) for the other's READY.
+ * Clock agreement (test switch BAG2JP_NETSYNC_CLOCK=1, off by default): after the barrier the
+ * host fixes a start frame, both report M_CLOCK every 16 bars, a skew over 2 frames is corrected
+ * one frame at a time by moving the song clock 0x800892EC, and while the clock is agreed the bar
+ * wait drops to 0 (plan online-predict-correct, phase 1).
  * Log: bag2jp_netsync.log next to the game. */
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -51,10 +55,15 @@
 #include "cpu_state.h"
 #include "host_osd.h"
 #include "host_overlay.h"
+#include "bag2jp_lobby_ui.h"
+#include "bag2jp_lobby_client.h"
+#include "bag2jp_netsync_clock.h"
+#include "bag2jp_netsync_predict.h"
 
 int bag2jp_mods_menu_pad_filter(const PSXModPadFrame* in, PSXModPadOutput* out);
 void bag2jp_mods_menu_reattach(void);
 void bag2jp_charsel_reattach(void);
+void bag2jp_vs_cpu_reattach(void);
 int bag2jp_charsel_enabled(void);
 int bag2jp_charsel_filter_side(int side, const PSXModPadFrame* in, PSXModPadOutput* out);
 uint32_t bag2jp_bag1_content_id(void);
@@ -79,9 +88,12 @@ void bag2jp_bag1_set_version(int chr, int side, int v);
 #define NS_GOODS      0x8005E7A8u   /* w[2]: right bars P1, P2 */
 #define NS_JUDGE      0x8005CF08u
 #define NS_PLAYER     0x8005E728u
+#define NS_SONG_CLOCK 0x800892ECu   /* w: song frame counter, +1 per VSync (callback 0x8001ee14) */
 #define NS_DISC_PORT  47300
 #define NS_DIRECT_PORT 47100
-#define NS_WAIT_MAX   180           /* frames a bar may wait for the other player's result */
+#define NS_WAIT_MAX   36            /* frames a bar may wait for the peer's step (~0.6 s at 60 Hz);
+                                       * 0 stalls nothing but lets both songs drift apart until every
+                                       * peer step arrives after its bar was scored as a miss. */
 #define PAD_START     0x0008u
 
 /* Protocol packet header size ("B2NS" + version + type + padding + code_hash + nonce) */
@@ -99,15 +111,24 @@ void bag2jp_bag1_set_version(int chr, int side, int v);
 
 enum { NS_OFF, NS_LOOPBACK, NS_LAN, NS_INTERNET, NS_DIRECT };
 enum { M_HELLO = 1, M_PAD = 3, M_STEP = 4, M_PING = 5, M_READY = 6, M_PUNCH = 7, M_PONG = 8, M_FOCUS = 9,
-       M_PICK = 10, M_CONTENT = 11 };
+       M_PICK = 10, M_CONTENT = 11, M_CLOCK = 12 };
 enum { CH_NONE, CH_UDP, CH_RELAY };
 
 typedef struct {
     int16_t bar, state, timing, result, command;
     uint16_t pressed; uint8_t cool, valid; uint16_t match, pad;
-    int32_t score[2];                       /* sender's scores when it closed this bar (log only) */
+    int32_t score[2];                       /* sender's scores when it closed this bar (2.3 correction) */
     int32_t check[4];                       /* COOL and right-bar counts P1/P2 at the close */
 } NsStep;
+
+/* Clock agreement (phase 1 of the plan, test switch BAG2JP_NETSYNC_CLOCK=1). bar -1 is the
+ * start agreement: start is the sender's vblank at which the song starts; otherwise bar is
+ * the bar being reported and clock the sender's song clock there. */
+typedef struct {
+    int32_t bar, start;
+    int32_t clock, vblank;
+    uint16_t match, reserved;
+} NsClock;
 
 static int s_transport;
 static uint32_t s_vblanks;
@@ -119,7 +140,7 @@ static char s_code[64] = "BAG2", s_direct_target[128];
 static uint32_t s_code_hash;
 static uint64_t s_nonce, s_peer_nonce;
 static struct sockaddr_in s_peer, s_cand[2];      /* s_cand: peer's public and local address */
-static int s_linked, s_local = -1, s_ch = CH_NONE, s_punch_until;
+static int s_linked, s_local = -1, s_lobby_role = -1, s_left_main_menu = 0, s_ch = CH_NONE, s_punch_until;
 static uint32_t s_last_rx, s_last_hello, s_code_check;
 static struct sockaddr_in s_public;               /* our address seen by STUN */
 static int s_have_public;
@@ -145,6 +166,28 @@ static NsStep s_mine, s_theirs[64];       /* indexed by (bar/4) & 63 */
 static int s_wait_bar = -1, s_wait_frames, s_desync_reported;
 static uint32_t s_step_resend;
 static int32_t s_my_scores[64][2], s_my_check[64][4]; static int16_t s_my_score_bar[64];
+/* predicted steps (phase 2.2, test switch BAG2JP_NETSYNC_PREDICT=1), kept for the 2.3 correction.
+ * s_pred_on[slot] marks a prediction; slot is (bar/4)&63, so 2.3 must check s_pred[slot].bar. */
+static int s_predict_on = -1;               /* -1 not read yet */
+static NsStep s_pred[64];
+static int s_resolved_bar = -1; static uint8_t s_pred_on[64];
+/* failure pose after a predicted step (phase 3.2, test switch BAG2JP_NETSYNC_POSE=1) */
+static int s_pose_on = -1;                  /* -1 not read yet */
+static int s_pose_left;                     /* frames left in the forced-pose window, 0 none */
+static int s_pose_bar = -1;                 /* bar the forced pose belongs to */
+static int s_pose_logged;                   /* first forced frame of the window already logged */
+
+/* clock agreement (test switch BAG2JP_NETSYNC_CLOCK=1, off by default) */
+static int s_clock_on = -1;                 /* -1 not read yet */
+static int32_t s_clock_skew;                /* frames this PC is ahead of the other */
+static int32_t s_clock_start;               /* agreed start frame in this PC's vblanks, 0 none */
+static int s_clock_known, s_clock_started;
+static int32_t s_clock_last_bar = -1;
+static uint32_t s_clock_at;                 /* vblank of the last accepted report */
+static int s_clock_sent_bar = -100;
+static uint32_t s_clock_corr_at, s_clock_corrections, s_clock_resend;
+static void ns_clock_tick(void);
+static int ns_local_player(int mode);
 
 /* pads */
 #define EV_N 256
@@ -215,6 +258,24 @@ static int ns_read_code(void) {                 /* 1 when the room code changed 
     snprintf(s_code, sizeof s_code, "%s", code);
     s_code_hash = h;
     return changed;
+}
+
+static void ns_net_open(void);
+static void ns_disconnect_locked(const char* why);
+
+void bag2jp_netsync_apply_lobby_match(const char* room_code) {
+    if (!room_code || !room_code[0]) return;
+    if (!s_mu) s_mu = SDL_CreateMutex();
+    const char* env_tr = getenv("BAG2JP_LOBBY_TRANSPORT");
+    s_transport = (env_tr && strcmp(env_tr, "lan") == 0) ? NS_LAN : NS_INTERNET;
+    s_lobby_role = bag2jp_lobby_state()->is_host ? 0 : 1;
+    s_left_main_menu = 0;
+    snprintf(s_code, sizeof s_code, "%s", room_code);
+    s_code_hash = ns_hash(s_code);
+    if (s_data == INVALID_SOCKET) {
+        ns_net_open();
+    }
+    ns_log("lobby match applied: transport=%d room='%s' hash=%08x", s_transport, s_code, s_code_hash);
 }
 
 static void ns_read_servers(void) {
@@ -370,7 +431,59 @@ static void ns_send_step(const NsStep* s) {
     ns_send(b, n);
 }
 
+/* ------------------------------------------------------------------ step prediction */
+/* Phase 2.2, test switch BAG2JP_NETSYNC_PREDICT=1: when the other side's step has not
+ * arrived, write a neutral hit instead of a miss. The attack bits are forced to zero. */
+static int ns_predict_on(void) {
+    if (s_predict_on < 0) {
+        const char* e = SDL_getenv("BAG2JP_NETSYNC_PREDICT");
+        s_predict_on = e && e[0] == '1';
+    }
+    return s_predict_on;
+}
+
+/* Phase 3.2, test switch BAG2JP_NETSYNC_POSE=1: force the rival's failure pose for a short
+ * window when a predicted hit turns out to be a real miss. */
+static int ns_pose_on(void) {
+    if (s_pose_on < 0) {
+        const char* e = SDL_getenv("BAG2JP_NETSYNC_POSE");
+        s_pose_on = e && e[0] == '1';
+    }
+    return s_pose_on;
+}
+
+/* Phase 2.3: the other PC is authoritative for its own player, so its totals overwrite this
+ * side's score, COOL and GOOD. Call only inside the safe window (see ns_correction_now). */
+static void ns_correct(int p, const NsStep* t) {
+    const uint32_t i = (uint32_t)p * 4;
+    psx_mod_write_word(NS_SCORE + i, (uint32_t)t->score[p]);
+    psx_mod_write_word(NS_COOLS + i, (uint32_t)t->check[p]);
+    psx_mod_write_word(NS_GOODS + i, (uint32_t)t->check[2 + p]);
+    ns_log("v%u bar %d: corrected P%d from the other PC (score %d cool %d good %d)", s_vblanks, t->bar - 4,
+           p + 1, t->score[p], t->check[p], t->check[2 + p]);
+}
+
+/* ------------------------------------------------------------------ clock agreement */
+static int ns_clock_on(void) {
+    if (s_clock_on < 0) {
+        const char* e = SDL_getenv("BAG2JP_NETSYNC_CLOCK");
+        s_clock_on = e && e[0] == '1';
+    }
+    return s_clock_on;
+}
+static int32_t ns_song_clock(void) { return (int32_t)psx_mod_read_word(NS_SONG_CLOCK); }
+static void ns_send_clock(int32_t bar, int32_t start) {
+    if (!s_linked) return;
+    uint8_t b[64]; int n = ns_hdr(b, M_CLOCK);
+    NsClock c; memset(&c, 0, sizeof c);
+    c.bar = bar; c.start = start; c.clock = ns_song_clock();
+    c.vblank = (int32_t)s_vblanks; c.match = (uint16_t)s_match;
+    memcpy(b + n, &c, sizeof c); n += (int)sizeof c;
+    ns_send(b, n);
+}
+
 static void ns_send_pads(void) {
+    if (s_match_live) return; /* keep relay/UDP clear for M_STEP during active dance */
     uint8_t b[20 + 4 + 16 * 2]; int n = ns_hdr(b, M_PAD);
     uint32_t first = s_out_seq > 16 ? s_out_seq - 16 : 0;
     memcpy(b + n, &first, 4); n += 4;
@@ -429,11 +542,16 @@ static void ns_unlink(const char* why) {
 static void ns_link(uint64_t nonce, int ch, const struct sockaddr_in* udp) {
     s_peer_nonce = nonce; s_linked = 1; s_ch = ch;
     if (udp) s_peer = *udp;
-    s_local = s_transport == NS_DIRECT ? (s_direct_target[0] ? 1 : 0)   /* direct: the host is P1 */
-                                       : (s_nonce > nonce ? 0 : 1);
+    s_local = (s_lobby_role >= 0) ? s_lobby_role
+            : (s_transport == NS_DIRECT ? (s_direct_target[0] ? 1 : 0)   /* direct: the host is P1 */
+                                        : (s_nonce > nonce ? 0 : 1));
     s_in_seq = s_in_applied = 0; s_out_seq = 0; s_match = 0; s_was_dance = 0; s_peer_ready = -1;
     s_last_rx = s_vblanks; s_desync_reported = 0; s_rfocus = 1; s_match_live = 0;
+    s_clock_start = 0; s_clock_started = 0; s_clock_known = 0; s_clock_skew = 0;
+    s_pose_left = 0; s_pose_bar = -1; s_pose_logged = 0;
     memset(s_theirs, 0, sizeof s_theirs);
+    memset(s_pred, 0, sizeof s_pred);
+    memset(s_pred_on, 0, sizeof s_pred_on);
     memset(s_pick_have, 0, sizeof s_pick_have); memset(s_pick_rhave, 0, sizeof s_pick_rhave);
     s_content_state = 0; bag2jp_bag1_online(1); bag2jp_bag1_force_stock(0);
     ns_log("v%u linked (%s%s), this PC is P%d", s_vblanks, ch == CH_UDP ? "direct " : "through the broker",
@@ -475,6 +593,11 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
         if (n < 4) return;
         uint32_t first; memcpy(&first, p, 4);
         const int k = (n - 4) / 2;
+        if (first > s_in_seq) {
+            ns_log("v%u pad gap: jumping s_in_seq %u -> %u", s_vblanks, s_in_seq, first);
+            s_in_seq = first;
+            s_in_applied = first;
+        }
         for (int i = 0; i < k; ++i) {
             const uint32_t q = first + (uint32_t)i;
             if (q < s_in_seq) continue;
@@ -491,6 +614,26 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
             *slot = s; slot->valid = 1;
             ns_log("v%u got step bar %d state %d timing %d result 0x%x", s_vblanks, s.bar, s.state,
                    s.timing, (uint16_t)s.result);
+            /* 2.3: the totals carried here were taken after the sender resolved bar - 4 */
+            const int j = ((s.bar - 4) / 4) & 63;
+            const int rp = 1 - ns_local_player((int16_t)psx_mod_read_half(NS_MODE));
+            if (rp >= 0 && rp <= 1 && s_match_live && ns_predict_on()) {
+                if (ns_correction_now(s_pred_on[j], s_pred[j].bar, s_resolved_bar, s.bar)) {
+                    s_pred_on[j] = 0;
+                    ns_correct(rp, &s);
+                }
+            }
+            /* 3.2: the predicted hit of this bar arrived as a real miss: force the rival's
+             * failure pose for a short window (combo and expected note are left alone). */
+            const int pj = (s.bar / 4) & 63;
+            if (ns_pose_on() && ns_predict_on() &&
+                ns_pose_arm_due(s_pred_on[pj], s_pred[pj].bar, s.bar, s.result)) {
+                s_pose_bar = s.bar;
+                s_pose_left = 30;
+                s_pose_logged = 0;
+                ns_log("v%u bar %d: predicted hit arrived as a real miss, arming the rival pose",
+                       s_vblanks, s.bar);
+            }
         }
         break; }
     case M_PING: {
@@ -526,7 +669,29 @@ static void ns_on_packet(const uint8_t* b, int n, const struct sockaddr_in* from
             if (st == 2) host_osd_push("ONLINE  Bust A Groove 1 content differs from the other PC: BAG2 versions only", 6000);
         }
         break; }
-    case M_FOCUS: {         /* u8 focused, u8 paused, u16 match, u32 dance frame of the pause */
+    case M_CLOCK: {         /* i32 bar (-1 start), i32 start, i32 clock, i32 vblank, u16 match */
+        if (n < (int)sizeof(NsClock) || !ns_clock_on()) return;
+        NsClock c; memcpy(&c, p, sizeof c);
+        if (c.match != (uint16_t)s_match) return;
+        if (c.bar < 0) {    /* plan 1.2: the host fixed the start frame; only the first one counts */
+            if (s_local != 0 && !s_clock_start) {
+                s_clock_start = ns_clock_start_frame(c.vblank, c.start, (int32_t)s_vblanks, s_rtt_ms);
+                if (s_clock_start < (int32_t)s_vblanks) s_clock_start = (int32_t)s_vblanks;  /* late: start now */
+                s_clock_skew = ns_clock_skew(c.clock, ns_song_clock(), s_rtt_ms);
+                s_clock_known = 1; s_clock_at = s_vblanks;
+                ns_log("v%u clock: start frame %d (host %d from vblank %d), skew %d", s_vblanks,
+                       s_clock_start, c.start, c.vblank, s_clock_skew);
+            }
+            break;
+        }
+        if (c.bar <= s_clock_last_bar) return;   /* UDP duplicate or stale report */
+        s_clock_last_bar = c.bar;
+        s_clock_skew = ns_clock_skew(c.clock, ns_song_clock(), s_rtt_ms);
+        s_clock_known = 1; s_clock_at = s_vblanks;
+        ns_log("v%u clock bar %d: other clock %d vblank %d, skew %d", s_vblanks, c.bar, c.clock, c.vblank,
+               s_clock_skew);
+        break; }
+    case M_FOCUS: {         /* u8 focused, u8 paused, u16 match, u32 dance frame of the pause */         /* u8 focused, u8 paused, u16 match, u32 dance frame of the pause */
         if (n < 8) return;
         uint16_t m; memcpy(&m, p + 2, 2);
         const int f = p[0] != 0;
@@ -609,7 +774,7 @@ static void ns_mqtt_poll(void) {
 
 static void ns_net_open(void) {
     WSADATA w; if (WSAStartup(MAKEWORD(2, 2), &w) != 0) { ns_log("WSAStartup failed"); return; }
-    ns_read_code();
+    if (s_lobby_role < 0) ns_read_code();
     s_nonce = ((uint64_t)SDL_GetPerformanceCounter() << 16) ^ (uint64_t)SDL_GetTicksNS() ^ (uint64_t)(uintptr_t)&w;
     srand((unsigned)s_nonce);
     u_long nb = 1; BOOL yes = TRUE;
@@ -669,7 +834,8 @@ static void ns_net_poll(void) {
             }
         }
     } else {
-        if (s_vblanks - s_last_rx > 300) ns_unlink("nothing received for 5 s");
+        const uint32_t lost_lim = s_match_live ? 720u : 300u;
+        if (s_vblanks - s_last_rx > lost_lim) ns_unlink(s_match_live ? "nothing received for 12 s" : "nothing received for 5 s");
         static int relay_only = -1;     /* test switch: BAG2JP_NETSYNC_RELAY_ONLY=1 never punches */
         if (relay_only < 0) relay_only = SDL_getenv("BAG2JP_NETSYNC_RELAY_ONLY") != NULL;
         if (!relay_only && s_ch == CH_RELAY && (int)s_vblanks < s_punch_until && s_vblanks % 6 == 0) {
@@ -760,13 +926,30 @@ static void ns_pads_frame(void) {
         b = psx_mod_set_controller_source(1, s_linked ? ns_port2_source : NULL) +
             2 * psx_mod_set_pad_transform(1, s_linked ? &t : NULL);
         if (!s_linked && bag2jp_charsel_enabled()) bag2jp_charsel_reattach();   /* select-screen popup */
+        if (!s_linked) bag2jp_vs_cpu_reattach();
         ns_log("v%u pad transforms %s %d %d", s_vblanks, s_linked ? "on" : "off", a, b);
     }
     const int want = s_linked && mode == 2;
     if (want != s_routing) {
+        const int was_routing = s_routing;
         s_routing = want;
         ns_log("v%u pad routing %s (P%d local)", s_vblanks, want ? "on" : "off", s_local + 1);
         s_remote_btn = s_local_btn = 0xFFFF; s_remote_hold = 0;
+        if (was_routing && !want && s_lobby_role >= 0) {
+            const int lost_link = !s_linked;
+            const int was_in_dance = s_was_dance || (psx_mod_read_word(NS_SITE) == NS_WORD);
+            ns_disconnect_locked(lost_link ? "opponent disconnected" : "backed out to menu");
+            if (lost_link) {
+                bag2jp_lobby_kick_disconnected_guest();
+                if (was_in_dance) {
+                    /* Exit the active stage back to Main Menu behind the lobby overlay. */
+                    psx_mod_write_byte(0x8005F7CCu, 1u);
+                    psx_mod_write_word(0x8005F7C8u, 7u);
+                }
+            }
+            bag2jp_lobby_ui_return_from_match();
+            return;
+        }
     }
     if (!s_routing) return;
     if (s_local_btn != s_last_local) {
@@ -784,6 +967,7 @@ static void ns_pads_frame(void) {
 /* ------------------------------------------------------------------ match */
 static uint32_t ns_timer(void* u, SDL_TimerID id, uint32_t interval);
 static void ns_activate(void) {
+    bag2jp_lobby_ui_init("127.0.0.1", 47400, "Player", bag2jp_bag1_content_id());
     char v[32] = {0};
     s_transport = NS_OFF;
     if (psx_mod_current_option_value("transport", v, sizeof v) > 0) {
@@ -799,7 +983,10 @@ static void ns_activate(void) {
 }
 
 static void ns_match_start(void) {
-    s_match++; memset(s_theirs, 0, sizeof s_theirs); s_mine.valid = 0; s_mine.bar = -1; s_wait_bar = -1;
+    s_match++; memset(s_theirs, 0, sizeof s_theirs); memset(s_pred, 0, sizeof s_pred);
+    memset(s_pred_on, 0, sizeof s_pred_on);
+    s_resolved_bar = -1;
+    s_mine.valid = 0; s_mine.bar = -1; s_wait_bar = -1;
     memset(s_my_score_bar, 0xFF, sizeof s_my_score_bar); s_desync_reported = 0;
     /* Start barrier: the match module just loaded; both PCs run from here in step, so hold this one
      * until the other has loaded too (max 5 s). The game is still loading, so the wait is unseen. */
@@ -811,6 +998,19 @@ static void ns_match_start(void) {
         ns_net_poll(); SDL_Delay(1);
     }
     for (int i = 0; i < 3; ++i) ns_send(b, n);
+    /* Plan 1.2: the host fixes a start frame (margin >= 2 round trips) and both PCs count
+     * from it. The song is already running, so the frame anchors the clock agreement
+     * (when corrections may begin), it never restarts the audio. */
+    s_clock_start = 0; s_clock_started = 0; s_clock_known = 0; s_clock_skew = 0;
+    s_clock_last_bar = -1; s_clock_at = 0; s_clock_sent_bar = -100; s_clock_corr_at = 0; s_clock_resend = 0;
+    s_pose_left = 0; s_pose_bar = -1; s_pose_logged = 0;
+    if (ns_clock_on() && s_linked && s_local == 0) {
+        const int32_t margin = 2 * ns_clock_rtt_frames(s_rtt_ms) + 6;
+        s_clock_start = (int32_t)s_vblanks + margin;
+        ns_send_clock(-1, s_clock_start);
+        ns_log("v%u clock: host start frame %d (margin %d frames, %d ms ping)", s_vblanks, s_clock_start,
+               margin, s_rtt_ms);
+    }
     s_match_live = 1; s_dance_frames = 0; s_peer_pause_known = 0; s_pause_at = 0;
     ns_log("v%u match %u starts (waited %llu ms for the other PC%s, %d ms ping, %s)", s_vblanks, s_match,
            (unsigned long long)(SDL_GetTicks() - t0), s_peer_ready == s_match ? "" : ", gave up", s_rtt_ms,
@@ -846,7 +1046,7 @@ static void ns_pause_end(const char* why) {
 static void ns_pause_tick(void) {
     if (s_focus_always < 0) {
         const char* e = SDL_getenv("BAG2JP_NETSYNC_FOCUS");
-        s_focus_always = e && !strcmp(e, "always");
+        s_focus_always = !(e && !strcmp(e, "strict"));
     }
     const int lf = s_focus_always ? 1 : SDL_GetKeyboardFocus() != NULL;
     if (lf != s_lfocus) {
@@ -924,7 +1124,29 @@ static void ns_audio_probe(void) {
     fflush(f);
 }
 
+/* Phase 3.2: keep the rival's failure pose written while the armed window lasts. The game
+ * copies judge +0x18 into the pose it sends and clears it to 0xFFFF afterwards, so it is
+ * rewritten every frame. The window belongs to one bar: once NS_BAR moves on it is dropped.
+ * +0x14/+0x16 (combo -> expected note), +0x1C (temporary offset, no evidence yet) and
+ * DAT_8005E740/742 are never touched. */
+static void ns_pose_tick(void) {
+    if (!s_match_live || !ns_pose_active(s_pose_left)) return;
+    if ((int16_t)psx_mod_read_half(NS_BAR) != s_pose_bar) { s_pose_left = 0; return; }
+    if (s_pause_held) return;               /* the countdown stops while the game is paused */
+    s_pose_left--;
+    const int rp = 1 - ns_local_player((int16_t)psx_mod_read_half(NS_MODE));
+    if (rp < 0 || rp > 1) return;
+    const uint32_t j = NS_JUDGE + (uint32_t)rp * 0x24;
+    psx_mod_write_half(j + 0x18, 0x7B);
+    if (!s_pose_logged) {
+        s_pose_logged = 1;
+        ns_log("v%u bar %d: failure pose forced on P%d (%d frames left)", s_vblanks, s_pose_bar, rp + 1,
+               s_pose_left);
+    }
+}
+
 static void ns_vblank(void) {
+    bag2jp_lobby_ui_tick();
     s_vblanks++;
     ns_audio_probe();
     if (s_transport < NS_LAN) return;
@@ -935,10 +1157,58 @@ static void ns_vblank(void) {
     if (s_mine.valid && s_vblanks - s_step_resend < 60 && (s_vblanks - s_step_resend) % 6 == 5) ns_send_step(&s_mine);
     const int dance = ns_in_dance();
     if (dance && !s_was_dance && s_routing) ns_match_start();
+    if (!dance && s_was_dance) {
+        if (s_lobby_role >= 0) ns_disconnect_locked("match finished");
+        bag2jp_lobby_ui_return_from_match();
+    }
+    if (s_lobby_role >= 0) {
+        const int in_menu = (psx_mod_read_word(0x80099C50u) == 0x3C028019u);
+        if (!in_menu) s_left_main_menu = 1;
+        else if (s_left_main_menu) {
+            s_left_main_menu = 0;
+            ns_disconnect_locked("returned to main menu");
+            bag2jp_lobby_ui_return_from_match();
+            SDL_UnlockMutex(s_mu);
+            return;
+        }
+    }
     if (!dance) s_match_live = 0;
     s_was_dance = dance;
     if (s_match_live && !s_pause_held) s_dance_frames++;
     ns_pause_tick();
+    ns_clock_tick();
+    ns_pose_tick();
+    SDL_UnlockMutex(s_mu);
+}
+
+static void ns_disconnect_locked(const char* why) {
+    ns_pause_end(why ? why : "disconnected");
+    s_transport = NS_OFF;
+    s_linked = 0;
+    s_routing = 0;
+    s_lobby_role = -1;
+    s_local = -1;
+    s_match_live = 0;
+    s_was_dance = 0;
+    bag2jp_mods_menu_reattach();
+    (void)psx_mod_set_controller_source(1, NULL);
+    (void)psx_mod_set_pad_transform(1, NULL);
+    if (bag2jp_charsel_enabled()) bag2jp_charsel_reattach();
+    bag2jp_vs_cpu_reattach();
+    if (s_data != INVALID_SOCKET) { closesocket(s_data); s_data = INVALID_SOCKET; }
+    if (s_disc != INVALID_SOCKET) { closesocket(s_disc); s_disc = INVALID_SOCKET; }
+    mq_drop(why);
+    host_osd_set_status("");
+    s_status_shown = -1;
+    ns_log("v%u lobby netsync disconnected (%s)", s_vblanks, why ? why : "");
+}
+
+void bag2jp_netsync_disconnect_lobby(void) {
+    if (!s_mu) return;
+    SDL_LockMutex(s_mu);
+    if (s_transport >= NS_LAN || s_linked) {
+        ns_disconnect_locked("left online match");
+    }
     SDL_UnlockMutex(s_mu);
 }
 
@@ -962,17 +1232,57 @@ static void ns_read(int p, NsStep* s, int bar) {
 }
 
 /* A right bar carries the sender's command id; here the bar may have another id (random
- * commands), so "right" is mapped to this PC's command for that player. */
-static void ns_write(int p, const NsStep* s) {
+ * commands), so "right" is mapped to this PC's command for that player. A predicted step
+ * is never remapped: its result is already this PC's command or 0 (never an attack). */
+static void ns_write(int p, const NsStep* s, int predicted) {
     const uint32_t j = NS_JUDGE + (uint32_t)p * 0x24, pl = NS_PLAYER + (uint32_t)p * 0x32;
     int16_t result = s->result;
-    if (result != 0 && result != 0x6E && result != 0xAA && result == s->command)
+    if (!predicted && result != 0 && !ns_result_is_attack((uint16_t)result) && result == s->command)
         result = (int16_t)psx_mod_read_half(pl + 0x02);
     psx_mod_write_half(j + 0x08, (uint16_t)s->state);
     psx_mod_write_half(j + 0x0C, (uint16_t)s->timing);
     psx_mod_write_byte(j + 0x0E, s->cool);
     psx_mod_write_half(j + 0x12, s->pressed);
     psx_mod_write_half(j + 0x14, (uint16_t)result);
+}
+
+/* Plan 1.3/1.4: anchor at the agreed frame, report the clock every 16 bars, correct one
+ * frame at a time (never two frames in a row), and drop the bar wait while agreed. */
+static void ns_clock_tick(void) {
+    if (!ns_clock_on() || !s_match_live || s_pause_held) return;
+    if (s_clock_start && !s_clock_started && (int32_t)s_vblanks >= s_clock_start) {
+        s_clock_started = 1;
+        ns_log("v%u clock: start frame reached (song clock %d, skew %d)", s_vblanks, ns_song_clock(),
+               s_clock_skew);
+    }
+    if (!s_clock_started) {
+        /* the start agreement travels by UDP: the host repeats it until the agreed frame passes */
+        if (s_local == 0 && s_clock_start && s_vblanks - s_clock_resend >= 30) {
+            s_clock_resend = s_vblanks;
+            ns_send_clock(-1, s_clock_start);
+        }
+        return;
+    }
+    const int bar = (int16_t)psx_mod_read_half(NS_BAR);
+    if (bar % 16 == 0 && bar != s_clock_sent_bar) { s_clock_sent_bar = bar; ns_send_clock(bar, 0); }   /* every 4 bars */
+    if (!s_clock_known || s_vblanks - s_clock_corr_at < 2) return;   /* never two frames in a row */
+    const int32_t c = ns_clock_correction(s_clock_skew);
+    if (!c) return;
+    psx_mod_write_word(NS_SONG_CLOCK, (uint32_t)((int32_t)ns_song_clock() + c));
+    s_clock_skew += c; s_clock_corr_at = s_vblanks; s_clock_corrections++;
+    if (s_clock_corrections <= 20 || s_clock_corrections % 60 == 0)
+        ns_log("v%u clock: %s 1 frame (skew now %d, %u corrections)", s_vblanks,
+               c < 0 ? "held" : "advanced", s_clock_skew, s_clock_corrections);
+}
+
+/* Bar wait for this frame: 0 while the clock is agreed (plan 1.4), else NS_WAIT_MAX.
+ * With prediction on, a short wait (half RTT + 2 frames) stays even when agreed: the real
+ * step must arrive before the bar closes or the 2.3 correction loses its safe window. */
+static int ns_wait_max(void) {
+    const int known = s_clock_known && s_clock_started && ns_clock_fresh(s_vblanks, s_clock_at, NS_CLOCK_STALE);
+    const int w = (int)ns_clock_wait_max(ns_clock_on(), known, s_clock_skew, NS_WAIT_MAX);
+    if (w == 0 && ns_predict_on()) return ns_clock_short_wait(s_rtt_ms, s_clock_skew, NS_WAIT_MAX);
+    return w;
 }
 
 static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
@@ -991,9 +1301,21 @@ static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
             s_my_check[slot][2 + i] = (int32_t)psx_mod_read_word(NS_GOODS + 4u * (uint32_t)i);
         }
         s_my_score_bar[slot] = (int16_t)bar;
+        const char* ap2_env = getenv("BAG2JP_NETSYNC_AUTOPLAY");
+        const unsigned ap2_mask = (ap2_env && ap2_env[0]) ? (unsigned)atoi(ap2_env) : 0u;
+        const int ap2_local = (ap2_mask & (1u << (unsigned)local)) != 0;
         const uint32_t cmd = psx_mod_read_half(NS_PLAYER + (uint32_t)local * 0x32 + 0x02);
         (void)psx_mod_call_guest(cpu, NS_FN_CLOSE, address, (uint32_t)local, cmd, 0, 0);
+        s_resolved_bar = bar;
         ns_read(local, &s_mine, bar);
+        if (ap2_local && s_mine.command > 0) {
+            const char* atk_env = getenv("BAG2JP_NETSYNC_ATTACKS");
+            const int force_atk = (atk_env && atk_env[0] == '1') && (bar == 72 || bar == 136);
+            s_mine.state = 0;
+            s_mine.timing = 0;
+            s_mine.cool = 1;
+            s_mine.result = force_atk ? (int16_t)0x6E : s_mine.command;
+        }
         s_mine.score[0] = s_my_scores[slot][0]; s_mine.score[1] = s_my_scores[slot][1];
         memcpy(s_mine.check, s_my_check[slot], sizeof s_mine.check);
         s_step_resend = s_vblanks;
@@ -1004,8 +1326,9 @@ static void ns_gate_body(struct CPUState* cpu, uint32_t address) {
     }
     const NsStep* t = &s_theirs[(bar / 4) & 63];
     if (t->valid && t->bar == bar) { ns_check_scores(bar); return; }
-    if (++s_wait_frames <= NS_WAIT_MAX) { cpu->gpr[2] = 1; return; }   /* hold the bar */
-    if (s_wait_frames == NS_WAIT_MAX + 1) ns_log("v%u bar %d: no step from the other PC, scored as a miss", s_vblanks, bar);
+    const int wm = ns_wait_max();
+    if (++s_wait_frames <= wm) { cpu->gpr[2] = 1; return; }   /* hold the bar */
+    if (s_wait_frames == wm + 1) ns_log("v%u bar %d: no step from the other PC, resolved without it", s_vblanks, bar);
 }
 
 /* Hold the beat that would start the next bar while this bar still waits for the other PC. */
@@ -1017,7 +1340,8 @@ static void ns_advance_body(struct CPUState* cpu, uint32_t address) {
     if (s_wait_bar != bar) return;                              /* this bar never reached its close */
     /* Hold even when the result has just arrived: the advance runs before the bar's resolve in
      * the same frame, so letting it through now would drop the bar. Next frame it resolves. */
-    if (s_wait_frames > NS_WAIT_MAX) return;
+    const int wm = ns_wait_max();
+    if (wm == 0 || s_wait_frames > wm) return;
     cpu->gpr[2] = 1;
     static int logged_bar = -1;
     if (logged_bar != bar) { logged_bar = bar; ns_log("v%u bar %d: holding the next bar for the other PC", s_vblanks, bar); }
@@ -1034,17 +1358,34 @@ static void ns_hook_body(struct CPUState* cpu, uint32_t address) {
     if (s_transport == NS_LOOPBACK) {
         if (p == local) { ns_read(p, &s_mine, bar); return; }
         if (s_mine.bar != bar) return;
-        ns_write(p, &s_mine);
+        ns_write(p, &s_mine, 0);
         return;
     }
-    if (p == local) { if (s_mine.bar == bar) ns_write(p, &s_mine); }
+    if (p == local) { if (s_mine.bar == bar) ns_write(p, &s_mine, 0); }
     else {
         const NsStep* t = &s_theirs[(bar / 4) & 63];
-        if (t->valid && t->bar == bar) ns_write(p, t);
+        const int slot = (bar / 4) & 63;
+        const int has_steps = !(s_mine.bar == bar && s_mine.result == -1);
+        if (t->valid && t->bar == bar) {
+            if (s_pred_on[slot] && s_pred[slot].bar == bar) s_pred_on[slot] = 0;   /* real step supersedes */
+            ns_write(p, t, 0);
+        }
+        else if (ns_should_predict(0, has_steps, ns_predict_on())) {
+            /* phase 2.2: neutral hit with the attack bits forced to zero */
+            const uint16_t cmd = psx_mod_read_half(NS_PLAYER + (uint32_t)p * 0x32 + 0x02);
+            NsStep pr; memset(&pr, 0, sizeof pr);
+            pr.bar = (int16_t)bar; pr.command = (int16_t)cmd; pr.match = s_match;
+            pr.result = (int16_t)ns_step_result(0, 0, cmd);
+            pr.valid = 1;
+            s_pred[slot] = pr; s_pred_on[slot] = 1;
+            ns_write(p, &pr, 1);
+            ns_log("v%u bar %d: predicted step for P%d (result 0x%x)", s_vblanks, bar, p + 1,
+                   (uint16_t)pr.result);
+        }
         else {                    /* no step in time: a miss, or nothing when this bar has no steps */
             NsStep miss; memset(&miss, 0, sizeof miss); miss.state = -1;
             if (s_mine.bar == bar && s_mine.result == -1) miss.result = -1;
-            ns_write(p, &miss);
+            ns_write(p, &miss, 0);
         }
     }
     if (p == 1) {
@@ -1065,6 +1406,8 @@ static void ns_hook(struct CPUState* cpu, uint32_t address) {
 }
 
 PSX_MOD_CONSTRUCTOR(bag2jp_register_netsync) {
+    bag2jp_lobby_ui_init("127.0.0.1", 47400, "Player", 0);
+    (void)psx_mod_register_vblank_plugin("bag2jp.lobby", bag2jp_lobby_ui_tick);
     (void)psx_mod_register_activation_plugin("bag2jp.netsync", ns_activate);
     (void)psx_mod_register_vblank_plugin("bag2jp.netsync", ns_vblank);
     (void)psx_mod_register_instruction_plugin("bag2jp.netsync", NS_SITE, NS_WORD, ns_hook);
