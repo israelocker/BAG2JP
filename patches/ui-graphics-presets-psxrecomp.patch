@@ -1,0 +1,483 @@
+diff --git a/recompiler/src/config_loader.cpp b/recompiler/src/config_loader.cpp
+old mode 100644
+new mode 100755
+index d0153ccc..4e20f0cd
+--- a/recompiler/src/config_loader.cpp
++++ b/recompiler/src/config_loader.cpp
+@@ -3242,6 +3242,14 @@ UserSettings load_user_settings(const fs::path& path) {
+             s.frame_generation = toml::find<bool>(v, "frame_generation");
+             s.has_frame_generation = true;
+         });
++        if (v.contains("quality_preset")) try_get([&]{
++            s.quality_preset = toml::find<std::string>(v, "quality_preset");
++            s.has_quality_preset = true;
++        });
++        if (v.contains("external_frame_gen")) try_get([&]{
++            s.external_frame_gen = toml::find<bool>(v, "external_frame_gen");
++            s.has_external_frame_gen = true;
++        });
+         if (v.contains("vsync")) try_get([&]{
+             const auto m = toml::find<std::string>(v, "vsync");
+             if      (m == "on"  || m == "vsync")    { s.vsync = 1;  s.has_vsync = true; }
+@@ -3415,6 +3423,22 @@ UserSettings load_user_settings(const fs::path& path) {
+             }
+         });
+     }
++    if (doc.contains("song_sync")) {
++        const toml::value& ss = toml::find(doc, "song_sync");
++        if (ss.contains("start_offset_ms")) try_get([&]{
++            const auto n = toml::find<int64_t>(ss, "start_offset_ms");
++            if (n >= -10000 && n <= 10000) {
++                s.song_start_offset_ms = (int)n;
++                s.has_song_start_offset_ms = true;
++            }
++        });
++        if (ss.is_table()) for (const auto& kv : ss.as_table()) {
++            if (kv.first == "start_offset_ms" || !kv.second.is_integer()) continue;
++            const auto n = kv.second.as_integer();
++            if (n >= -10000 && n <= 10000)
++                s.song_offsets_ms.emplace_back(kv.first, (int)n);
++        }
++    }
+     if (doc.contains("controller")) {
+         const toml::value& ct = toml::find(doc, "controller");
+         static const char* kDevKeys[] = {
+@@ -3547,6 +3571,10 @@ bool save_user_settings(const fs::path& path, const UserSettings& s) {
+         f << "present_thread = " << (s.present_thread ? "true" : "false") << "\n";
+     if (s.has_frame_generation)
+         f << "frame_generation = " << (s.frame_generation ? "true" : "false") << "\n";
++    if (s.has_quality_preset && !s.quality_preset.empty())
++        f << "quality_preset = \"" << s.quality_preset << "\"\n";
++    if (s.has_external_frame_gen)
++        f << "external_frame_gen = " << (s.external_frame_gen ? "true" : "false") << "\n";
+     if (s.has_vsync)
+         f << "vsync             = \"" << (s.vsync == 0 ? "immediate" : s.vsync < 0 ? "adaptive"
+                                          : s.vsync == 2 ? "vrr" : "on") << "\"\n";
+@@ -3669,6 +3697,13 @@ bool save_user_settings(const fs::path& path, const UserSettings& s) {
+         if (s.has_parappa_timing_extra_late)
+             f << "extra_late = " << s.parappa_timing_extra_late << "\n";
+     }
++    if (s.has_song_start_offset_ms || !s.song_offsets_ms.empty()) {
++        f << "\n[song_sync]\n";
++        if (s.has_song_start_offset_ms)
++            f << "start_offset_ms = " << s.song_start_offset_ms << "\n";
++        for (const auto& so : s.song_offsets_ms)
++            f << so.first << " = " << so.second << "\n";
++    }
+ 
+     return f.good();
+ }
+diff --git a/recompiler/src/config_loader.h b/recompiler/src/config_loader.h
+old mode 100644
+new mode 100755
+index 4ae0afc6..b106c38e
+--- a/recompiler/src/config_loader.h
++++ b/recompiler/src/config_loader.h
+@@ -1611,6 +1611,8 @@ struct UserSettings {
+     bool has_render_thread    = false; bool render_thread    = false;
+     bool has_present_thread   = false; bool present_thread   = false;
+     bool has_frame_generation = false; bool frame_generation = false;
++    bool has_quality_preset = false;   std::string quality_preset;
++    bool has_external_frame_gen = false; bool external_frame_gen = false;
+     bool has_vsync             = false; int  vsync             = 1;
+     bool has_frame_interpolation = false; bool frame_interpolation = false;
+     bool has_frame_interpolation_fps = false; int frame_interpolation_fps = 0;
+@@ -1703,6 +1705,13 @@ struct UserSettings {
+     bool has_parappa_timing_mode = false; std::string parappa_timing_mode = "stock";
+     bool has_parappa_timing_extra_early = false; int parappa_timing_extra_early = 0;
+     bool has_parappa_timing_extra_late = false; int parappa_timing_extra_late = 0;
++
++    // settings.toml [song_sync] start_offset_ms: ms added to the modelled far
++    // XA seek before a song starts (-10000..10000; 0 = native model).
++    bool has_song_start_offset_ms = false; int song_start_offset_ms = 0;
++    // Other [song_sync] keys: per-song ms by song name (e.g. heat = 120),
++    // added on top of start_offset_ms; same range, file order kept.
++    std::vector<std::pair<std::string, int>> song_offsets_ms;
+ };
+ 
+ // GameOptions — the game's OWN native OPTION-screen settings, declared in a
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+old mode 100644
+new mode 100755
+index 99e1ba25..20248c2c
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -5,6 +5,73 @@
+  * VRAM at each vblank via callback from gpu_vblank_tick().
+  */
+ 
++#ifdef _WIN32
++#include <windows.h>
++#include <dxgi.h>
++#include <thread>
++#include <cstring>
++
++extern "C" {
++__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
++__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
++}
++
++static void psx_autotune_detect_defaults(int *out_width, int *out_render_thread) {
++    unsigned int threads = std::thread::hardware_concurrency();
++    if (threads == 0) threads = 2;
++
++    MEMORYSTATUSEX mem_status = {};
++    mem_status.dwLength = sizeof(mem_status);
++    double ram_gb = 8.0;
++    if (GlobalMemoryStatusEx(&mem_status)) {
++        ram_gb = (double)mem_status.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
++    }
++
++    int max_level = 1; /* 0:1280, 1:1920, 2:2560, 3:3840 */
++    static const int kWidths[4] = { 1280, 1920, 2560, 3840 };
++
++    typedef HRESULT (WINAPI *PFN_CreateDXGIFactory1)(REFIID, void **);
++    HMODULE dxgi_mod = LoadLibraryA("dxgi.dll");
++    if (dxgi_mod) {
++        auto pCreate = reinterpret_cast<PFN_CreateDXGIFactory1>(
++            GetProcAddress(dxgi_mod, "CreateDXGIFactory1"));
++        IDXGIFactory1 *factory = nullptr;
++        if (pCreate && SUCCEEDED(pCreate(__uuidof(IDXGIFactory1), (void **)&factory)) && factory) {
++            double best_vram_gb = 0.0;
++            bool best_integrated = true;
++            IDXGIAdapter1 *adapter = nullptr;
++            for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
++                DXGI_ADAPTER_DESC1 desc = {};
++                if (SUCCEEDED(adapter->GetDesc1(&desc))) {
++                    if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
++                        double vram_gb = (double)desc.DedicatedVideoMemory / (1024.0 * 1024.0 * 1024.0);
++                        bool integrated = (desc.DedicatedVideoMemory < (512ULL * 1024ULL * 1024ULL));
++                        if (vram_gb > best_vram_gb) {
++                            best_vram_gb = vram_gb;
++                            best_integrated = integrated;
++                        }
++                    }
++                }
++                adapter->Release();
++            }
++            factory->Release();
++            if (best_integrated || best_vram_gb < 2.0) max_level = 0;
++            else if (best_vram_gb < 4.0) max_level = 1;
++            else if (best_vram_gb < 8.0) max_level = 2;
++            else max_level = 3;
++        }
++        FreeLibrary(dxgi_mod);
++    }
++
++    if (threads < 4 || ram_gb < 8.0) {
++        if (max_level > 1) max_level = 1;
++    }
++
++    if (out_width) *out_width = kWidths[max_level];
++    if (out_render_thread) *out_render_thread = (threads >= 4) ? 1 : 0;
++}
++#endif
++
+ #include "cpu_state.h"
+ #include "mod_netplay.h"
+ #include "execution_profile.h"
+@@ -59,6 +126,7 @@ extern "C" int g_psx_track_last_store;
+ extern "C" uint32_t g_guest_last_store_addr, g_guest_last_store_val;
+ #include "overlay_backend.h"
+ #include "gpu.h"
++#include "gpu_diagnostic_trace.h"
+ #include "draw_distance.h"
+ #include "mod_immediate.h"
+ #include "display_scanout.h"
+@@ -1449,7 +1517,9 @@ static bool          g_video_scale_applies = true;
+ static bool          g_video_hidpi_window = false;
+ 
+ static int video_scale_ceiling(void) {
+-    return g_video_renderer == 1 ? GL_MAX_INTERNAL_SCALE : SW_MAX_INTERNAL_SCALE;
++    return (g_video_renderer == 1 || g_video_renderer == 2)
++               ? GL_MAX_INTERNAL_SCALE
++               : SW_MAX_INTERNAL_SCALE;
+ }
+ 
+ /* Session priority: environment override, a title mod's request
+@@ -1604,6 +1674,9 @@ static int           g_present_thread = 0;
+ static int           g_render_thread_pref = 0;
+ static int           g_present_thread_pref = 0;
+ static int           g_frame_generation_pref = 0;
++static int           g_quality_preset_pref = 4;     /* 0=minimum..4=ultra, 5=custom */
++static int           g_external_frame_gen_pref = 0; /* inert window frame-gen preference */
++static bool          g_ovl_vulkan_offered = false;
+ static int           g_present_thread_slots = 3;
+ static int           s_render_thread_tried = 0;
+ static int           g_video_vsync        = 1;
+@@ -1664,6 +1737,7 @@ static void log_present_cadence(void);
+ 
+ /* FMV auto-skip detection hooks (cdrom.c / mdec.c). */
+ extern "C" int      cdrom_xa_stream_active(void);
++extern "C" int      g_cd_song_start_offset_ms;  /* cdrom.c, settings [song_sync] */
+ extern "C" uint32_t mdec_get_decode_count(void);
+ 
+ /* Debug observability: expose the RESOLVED FMV-skip + config state so the TCP
+@@ -9804,7 +9878,8 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+             /* After savestate load, always restage once even if we blanked
+              * earlier in the session — otherwise the window keeps a stale
+              * pre-load frame while vblanks (and FPS) keep advancing. */
+-            if (!s_disabled_frame_presented || s_force_present_after_load) {
++            if (!s_disabled_frame_presented || s_force_present_after_load ||
++                psx_host_hud_continuous_present()) {
+                 s_disabled_frame_presented = true;
+                 s_force_present_after_load = false;
+                 if (g_gl_active) {
+@@ -10279,9 +10354,13 @@ static void render_thread_vblank(void) {
+                 std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) on (render thread, "
+                              "from surplus only)\n");
+             }
++        } else if (g_vk_active && gr_backend() == GR_BACKEND_VULKAN &&
++                   vk_renderer_render_thread_start(g_render_thread_frames)) {
++            std::fprintf(stdout, "psxrecomp: render thread on (Vulkan, %d frame(s) in flight)\n",
++                         g_render_thread_frames);
+         } else {
+             std::fprintf(stdout, "psxrecomp: render thread requested but not started "
+-                         "(needs the OpenGL backend without netplay, frame interpolation "
++                         "(needs the OpenGL or Vulkan backend without netplay, frame interpolation "
+                          "or a 24-bit display)\n");
+             if (g_frame_generation)
+                 std::fprintf(stdout, "psxrecomp: Smooth motion (frame generation) needs the render thread; off\n");
+@@ -10293,7 +10372,10 @@ static void render_thread_vblank(void) {
+                                             ? g_host_refresh_max_hz : g_host_refresh_hz,
+                                         g_guest_frame_period_ms > 0.0
+                                             ? 1000.0 / g_guest_frame_period_ms : 0.0);
+-    gl_renderer_render_thread_frame_boundary();
++    if (g_vk_active)
++        vk_renderer_render_thread_frame_boundary();
++    else
++        gl_renderer_render_thread_frame_boundary();
+ #endif
+ }
+ 
+@@ -16720,6 +16802,29 @@ namespace {
+         gi->aspect_mask = 0;
+         gi->renderer_labels = kPsxRendererLabels;
+         gi->num_renderers = vulkan_offered_b ? 3 : 2;
++        g_ovl_vulkan_offered = vulkan_offered_b;
++#if defined(RECOMP_LAUNCHER_HAS_QUALITY_PRESET)
++        gi->has_quality_preset = 1;
++        gi->apply_quality_preset = [](void*, int preset_index, RecompLauncherCSettings* settings) -> int {
++            if (!settings || preset_index < 0 || preset_index > 4) return 0;
++            settings->quality_preset = preset_index;
++            settings->render_thread = (preset_index >= 2) ? 1 : 0;
++            settings->present_thread = 1;
++            return 1;
++        };
++        gi->autodetect_graphics = [](void*, RecompLauncherCSettings* settings) -> int {
++            if (!settings) return 0;
++            unsigned hw_threads = std::thread::hardware_concurrency();
++            settings->quality_preset = (hw_threads >= 6) ? 4 : (hw_threads >= 4 ? 2 : 0);
++            if (g_ovl_vulkan_offered) settings->renderer = 2; /* Vulkan */
++            settings->render_thread = (hw_threads >= 4) ? 1 : 0;
++            settings->present_thread = 1;
++            return 1;
++        };
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_EXTERNAL_FRAME_GEN)
++        gi->has_external_frame_gen = 1;
++#endif
+         gi->settings_bindings = 1;
+         gi->assist_binding_labels = kPsxHostShortcutLabels;
+         gi->assist_binding_count = PSX_ASSIST_BIND_COUNT;
+@@ -17106,7 +17211,7 @@ void mh_launcher_game_info(RecompLauncherCGameInfo* out) {
+     gi.config_path = g_ovl_config.c_str();
+     gi.num_players = PSX_MAX_PLAYERS < 4 ? PSX_MAX_PLAYERS : 4;
+     gi.renderer_labels = kOvlRenderers;
+-    gi.num_renderers = 2;
++    gi.num_renderers = g_ovl_vulkan_offered ? 3 : 2;
+     gi.has_render_pipeline = 1;
+     gi.has_vsync = 0;
+     gi.mods = PSXRecompV4::mod_runtime_launcher_provider();
+@@ -17162,7 +17267,7 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+         g_menu_host.default_selection = 1;
+     }
+ #endif
+-    if (!p || g_ovl_on || !g_gl_active || g_headless || (e && *e == '0')) return;
++    if (!p || g_ovl_on || (!g_gl_active && !g_vk_active) || g_headless || (e && *e == '0')) return;
+     const std::filesystem::path dir = exe_dir_from_argv(argv0);
+     g_ovl_name = title;
+     g_ovl_argv0 = argv0 ? argv0 : "";
+@@ -17171,10 +17276,18 @@ static void recomp_overlay_setup(const char* argv0, const std::string& title) {
+     g_ovl_assets = (dir / "assets").string();
+     g_menu_host.assets_dir = g_ovl_assets.c_str();
+     mh_refresh_snapshot();
+-    if (!p->attach || !p->attach(p->ctx, sdl_window, SDL_GL_GetCurrentContext(), &g_menu_host)) return;
++    if (!p->attach || !p->attach(p->ctx, sdl_window, g_gl_active ? SDL_GL_GetCurrentContext() : nullptr, &g_menu_host)) return;
+     g_ovl = p;
+     psx_host_set_input_sink(ovl_sink, nullptr);
+-    psx_host_overlay_set_draw_cb(ovl_draw, nullptr);
++    if (g_vk_active) {
++#if defined(RECOMP_UI_HAS_VULKAN)
++        vk_renderer_set_overlay_cb([](void *cb, int w, int h, void *) {
++            recomp_ui_psx_menu_draw_vk(cb, w, h);
++        }, nullptr);
++#endif
++    } else {
++        psx_host_overlay_set_draw_cb(ovl_draw, nullptr);
++    }
+     g_ovl_on = true;
+     psx_runtime_menu_set_fallback_enabled(0);
+     std::fprintf(stdout, "psxrecomp: in-game menu ready (%s)\n", p->name ? p->name : "provider");
+@@ -17358,6 +17471,20 @@ static void host_pause_service(void) {
+ }
+ 
+ int main(int argc, char** argv) {
++    GpuDiagnosticOptions gpu_diagnostic_options = {};
++    bool gpu_diagnostic_started = false;
++    /* Validate all-or-none diagnostics before startup can write anything. No
++     * persistent settings or environment fallback for this opt-in path. */
++    for (int i = 1; i < argc; i++) {
++        int parsed = gpu_diagnostic_parse_arg(&gpu_diagnostic_options, argv[i],
++                                               i + 1 < argc ? argv[i + 1] : nullptr);
++        if (parsed < 0) { std::fprintf(stderr,"invalid GPU diagnostic argument\n"); return 2; }
++        if (parsed) ++i;
++    }
++    if (!gpu_diagnostic_options_valid(&gpu_diagnostic_options)) {
++        std::fprintf(stderr,"GPU diagnostics require file and all three finite budgets\n");
++        return 2;
++    }
+     g_main_argc = argc;
+     g_main_argv = argv;
+     const int regional_result = PSXRecompV4::regional::startup(argc, argv);
+@@ -17510,6 +17637,8 @@ int main(int argc, char** argv) {
+             bios_path = consume_path_arg(i);
+             bios_from_cli = true;
+             bios_explicit = true;
++        } else if (std::strncmp(argv[i], "--gpu-trace", 11) == 0) {
++            ++i; /* Already strictly parsed before startup; don't reinterpret values. */
+         } else if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
+             game_config_path = consume_path_arg(i);
+         } else if (std::strcmp(argv[i], "--disc") == 0 && i + 1 < argc) {
+@@ -18236,6 +18365,7 @@ int main(int argc, char** argv) {
+             /* gc.runtime.offer_turbo_loads is deprecated and ignored — see
+              * turbo_loads_offered above. Nothing to assign. */
+             vulkan_offered = gc.vulkan_offered;
++            g_ovl_vulkan_offered = vulkan_offered;
+             /* Register the [widescreen.backdrop] store PCs so the dirty-RAM
+              * interpreter applies the backdrop screenX squash on the interp
+              * path (overlay backdrop handlers run interpreted when no cache
+@@ -18468,6 +18598,14 @@ int main(int argc, char** argv) {
+             g_lnch_lobby_url = us.netplay_lobby_url;
+ #endif
+         if (us.has_window_width)   g_video_win_w     = us.window_width;
++#ifdef _WIN32
++        else {
++            int auto_w = g_video_win_w;
++            psx_autotune_detect_defaults(&auto_w, nullptr);
++            g_video_win_w = auto_w;
++            std::fprintf(stdout, "psxrecomp: autotune default window_width=%d\n", g_video_win_w);
++        }
++#endif
+         /* Internal resolution (and supersampling, dynamic resolution), screen
+          * model, scanlines, filtering, the high-quality SPU, rewind and the
+          * PGXP corrections are not settings.toml keys any more: the built-in
+@@ -18487,6 +18625,8 @@ int main(int argc, char** argv) {
+                                       "(must be a number > 0 and <= 8)\n", fov_env);
+         }
+         if (us.has_auto_skip_fmv)  g_auto_skip_fmv   = us.auto_skip_fmv ? 1 : 0;
++        if (us.has_song_start_offset_ms) g_cd_song_start_offset_ms = us.song_start_offset_ms;
++        for (const auto& so : us.song_offsets_ms) cdrom_set_song_offset(so.first.c_str(), so.second);
+         /* turbo_loads is deliberately NOT restored from settings.toml. It is a
+          * write-only latch: the launcher stopped drawing a Turbo loads row when
+          * load acceleration moved to the Mods catalog, so a persisted `true`
+@@ -18597,8 +18737,26 @@ int main(int argc, char** argv) {
+         apply_offline_pad_count(game_players, multitap_enabled);
+         if (us.has_low_latency_input) g_low_latency_input = us.low_latency_input ? 1 : 0;
+         if (us.has_render_thread)     g_render_thread     = us.render_thread ? 1 : 0;
++#ifdef _WIN32
++        else {
++            int auto_rt = g_render_thread;
++            psx_autotune_detect_defaults(nullptr, &auto_rt);
++            g_render_thread = auto_rt;
++            std::fprintf(stdout, "psxrecomp: autotune default render_thread=%d\n", g_render_thread);
++        }
++#endif
+         if (us.has_present_thread)    g_present_thread    = us.present_thread ? 1 : 0;
+         if (us.has_frame_generation)  g_frame_generation  = us.frame_generation ? 1 : 0;
++        if (us.has_quality_preset) {
++            if      (us.quality_preset == "minimum") g_quality_preset_pref = 0;
++            else if (us.quality_preset == "low")     g_quality_preset_pref = 1;
++            else if (us.quality_preset == "medium")  g_quality_preset_pref = 2;
++            else if (us.quality_preset == "high")    g_quality_preset_pref = 3;
++            else if (us.quality_preset == "ultra")   g_quality_preset_pref = 4;
++            else                                     g_quality_preset_pref = 5;
++        }
++        if (us.has_external_frame_gen)
++            g_external_frame_gen_pref = us.external_frame_gen ? 1 : 0;
+         if (us.has_vsync)             g_video_vsync       = us.vsync;
+         if (us.has_frame_interpolation)
+             g_frame_interpolation = us.frame_interpolation ? 1 : 0;
+@@ -20284,6 +20442,17 @@ session_reboot:
+                      g_headless && g_video_renderer != 0 ? " (headless)" : "");
+     }
+     gpu_init();
++    if (gpu_diagnostic_options.seen && !gpu_diagnostic_started) {
++        gpu_diagnostic_started = true;
++        /* Register BEFORE opening: on registration failure there must be no
++         * early successful footer followed by unobserved gameplay. */
++        if (std::atexit([] { (void)gpu_diagnostic_stop(); }) != 0) {
++            std::fprintf(stderr,"GPU_DIAG_START no shutdown handler; no trace opened\n");
++        } else if (!gpu_diagnostic_start(gpu_diagnostic_options.path, gpu_diagnostic_options.events,
++                                  gpu_diagnostic_options.bytes, gpu_diagnostic_options.frames)) {
++            std::fprintf(stderr,"GPU_DIAG_START failed; diagnostic evidence invalid\n");
++        }
++    }
+     /* This session's internal resolution: the title's baseline and the
+      * Internal Resolution mod's request from start_mod_session's activation
+      * (first boot and rematch alike); the env overrides below still win. */
+@@ -20331,12 +20500,14 @@ session_reboot:
+                           "(native, 720p, 1080p, 1440p, 4k, 5k, 8k, display, or lines)\n", e);
+     }
+     {
+-        /* Per-backend ceiling. OpenGL allocates its hr surface at context init
+-         * and clamps there to the driver's texture limits and a memory budget
+-         * (gl_scale_limits.h), so only its compile-time bound applies here.
+-         * Software keeps a CPU mirror of 1 MiB*S^2 and Vulkan accepts 1..4. */
+-        const int ceiling = (g_video_renderer == 1) ? GL_MAX_INTERNAL_SCALE
+-                                                    : SW_MAX_INTERNAL_SCALE;
++        /* Per-backend ceiling. OpenGL and Vulkan allocate their hr surface at
++         * context init and clamp there to the driver's texture limits
++         * (gl_scale_limits.h / VkPhysicalDeviceLimits.maxImageDimension2D), so
++         * only their compile-time bound applies here. Software keeps a CPU
++         * mirror of 1 MiB*S^2. */
++        const int ceiling = (g_video_renderer == 1 || g_video_renderer == 2)
++                                ? GL_MAX_INTERNAL_SCALE
++                                : SW_MAX_INTERNAL_SCALE;
+         if (g_video_scale > ceiling) {
+             std::fprintf(stdout, "psxrecomp: supersampling %dx clamped to %dx "
+                          "(%s maximum)\n", g_video_scale, ceiling,
+@@ -21855,6 +22026,12 @@ soft_return_lobby:
+         ls.render_thread    = g_render_thread_pref;
+         ls.present_thread   = g_present_thread_pref;
+         ls.frame_generation = g_frame_generation_pref;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_QUALITY_PRESET)
++        ls.quality_preset   = g_quality_preset_pref;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_EXTERNAL_FRAME_GEN)
++        ls.external_frame_gen = g_external_frame_gen_pref;
+ #endif
+         ls.vsync = psx_vsync_to_launcher(launcher_vsync_preference());
+         ls.frame_interp = g_frame_interpolation ? 1 : 0;
+@@ -22230,6 +22407,20 @@ soft_return_lobby:
+                 g_render_thread_pref    = ls.render_thread ? 1 : 0;
+                 g_present_thread_pref   = ls.present_thread ? 1 : 0;
+                 g_frame_generation_pref = ls.frame_generation ? 1 : 0;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_QUALITY_PRESET)
++                static const char* const kQualityKeys[] = {
++                    "minimum", "low", "medium", "high", "ultra", "custom"
++                };
++                int qp_idx = (ls.quality_preset >= 0 && ls.quality_preset <= 5) ? ls.quality_preset : 5;
++                us.quality_preset = kQualityKeys[qp_idx];
++                us.has_quality_preset = true;
++                g_quality_preset_pref = qp_idx;
++#endif
++#if defined(RECOMP_LAUNCHER_HAS_EXTERNAL_FRAME_GEN)
++                us.external_frame_gen = ls.external_frame_gen != 0;
++                us.has_external_frame_gen = true;
++                g_external_frame_gen_pref = ls.external_frame_gen ? 1 : 0;
+ #endif
+                 us.vsync = psx_vsync_from_launcher(ls.vsync, launcher_vsync_preference()); us.has_vsync = true;
+                 us.frame_interpolation = ls.frame_interp != 0;

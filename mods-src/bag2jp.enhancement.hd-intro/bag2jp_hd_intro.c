@@ -144,10 +144,15 @@ static int video_worker(void* unused) {
     return 0;
 }
 
+extern int bag2jp_lobby_ui_is_open(void);
+extern void bag2jp_lobby_bgm_mix(int16_t* stereo, uint32_t frames);
+
 /* ---------------------------------------------------------------- draw (render thread) */
 static void hd_draw(int width, int height, void* ctx) {
     (void)ctx;
     if (!atomic_load(&s_active)) return;
+    /* The online lobby owns the screen: do not paint the attract-mode opening over it. */
+    if (bag2jp_lobby_ui_is_open()) return;
     if (atomic_fetch_add(&s_draw_calls, 1) == 0) hd_log("first draw %dx%d", width, height);
     SDL_LockMutex(s_lock);
     if (s_have_front) {
@@ -306,7 +311,10 @@ void bag2jp_movie_pcm(int16_t* stereo, uint32_t frames) {
     if (s_external) hd_pcm(stereo, frames);
 }
 static void hd_intro_pcm(int16_t* stereo, uint32_t frames) {
-    if (!s_external) hd_pcm(stereo, frames);
+    if (!s_external && !bag2jp_lobby_ui_is_open()) hd_pcm(stereo, frames);
+    /* The lobby is built into the executable, not a mod package, so its
+       music rides on this package's PCM hook. */
+    bag2jp_lobby_bgm_mix(stereo, frames);
 }
 
 static void bag2jp_hd_intro_activate(void) {

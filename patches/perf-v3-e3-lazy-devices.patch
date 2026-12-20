@@ -1,0 +1,156 @@
+diff --git a/runtime/src/interrupts.c b/runtime/src/interrupts.c
+old mode 100644
+new mode 100755
+index 3b912b7f..642767a0
+--- a/runtime/src/interrupts.c
++++ b/runtime/src/interrupts.c
+@@ -25,6 +25,7 @@
+  *   entire handler call tree in one step.
+  */
+ 
++#define PSX_INTERRUPTS_IMPL 1
+ #include "interrupts.h"
+ #include "savestate.h"
+ #include "mod_runtime.h"
+@@ -202,7 +203,9 @@ extern uint64_t g_vblank_raise_count;
+ extern int g_cosim_dirty_pump_site;
+ 
+ /* Reentrancy guard: prevent interrupt handler from triggering interrupts. */
+-static int in_exception;
++int g_psx_in_exception_pub = 0;
++#define in_exception g_psx_in_exception_pub
++uint32_t g_psx_irq_fast_maint = 0;
+ /* Guest-cycle deadline: IRQ delivery is blocked while psx_get_cycle_count() is
+  * below this. 0 = no cooldown active. Counted in guest cycles (not calls) so both
+  * backends make the identical delivery decision — see the cooldown constants. */
+@@ -449,6 +452,16 @@ uint32_t psx_spu_sample_event_cycles_to_next(void) {
+         g_spu_sample_ctrl_rejects++;
+         return UINT32_MAX;
+     }
++    {
++        static int s_lazy_spu = -1;
++        if (s_lazy_spu < 0) {
++            const char *e = getenv("PSX_LAZY_DEVICES");
++            s_lazy_spu = (e && e[0] == '1') ? 1 : 0;
++        }
++        if (s_lazy_spu && (i_mask & (1u << IRQ_SPU)) == 0) {
++            return UINT32_MAX;
++        }
++    }
+     g_spu_sample_enabled_queries++;
+ 
+     /* The PS1 CPU/SPU ratio is exactly 768 CPU cycles per 44.1-kHz sample.
+@@ -735,7 +748,8 @@ void psx_irq_arm_compiled_resume_pc(uint32_t pc)
+  * detected nested, we record it here, let the outgoing thread resume
+  * transparently, and honor it at the next outermost block-leader boundary (top
+  * of psx_check_interrupts) where the thread can be re-saved cleanly. */
+-static int      s_defer_switch_pending = 0;
++int      g_psx_defer_switch_pending_pub = 0;
++#define s_defer_switch_pending g_psx_defer_switch_pending_pub
+ static uint32_t s_defer_switch_target  = 0;  /* TCB PCB[0] should name after the switch */
+ static uint32_t s_defer_switch_from    = 0;  /* the interrupted thread to re-save cleanly */
+ 
+diff --git a/runtime/src/psx_cycles.c b/runtime/src/psx_cycles.c
+old mode 100644
+new mode 100755
+index 7d8eb06a..a9da39ad
+--- a/runtime/src/psx_cycles.c
++++ b/runtime/src/psx_cycles.c
+@@ -14,6 +14,7 @@
+ #include "sio.h"
+ #include "starvation_ring.h"
+ #include "timers.h"
++#include <stdio.h>
+ #if defined(PSX_HAS_RECOMP_NET)
+ #include "psx_netplay.h"
+ #endif
+@@ -213,6 +214,18 @@ void psx_event_step_conservative_env_init(void) {
+     if (e && e[0] == '1') g_event_step_conservative = 1;
+ }
+ 
++static int psx_lazy_devices_enabled(void) {
++    static int s_lazy = -1;
++    if (s_lazy < 0) {
++        const char *e = getenv("PSX_LAZY_DEVICES");
++        s_lazy = (e && e[0] == '1') ? 1 : 0;
++        if (s_lazy) {
++            fprintf(stderr, "psxrecomp: lazy device coalescing enabled (PSX_LAZY_DEVICES=1)\n");
++        }
++    }
++    return s_lazy;
++}
++
+ static void advance_devices(uint32_t c) {
+     psx_cycle_count += (uint64_t)c;
+     sio_advance(c);
+@@ -359,33 +372,45 @@ void psx_devices_service_to_now(void) {
+     s_in_device_service = 1;
+     uint64_t target = psx_cycle_count;
+     if (s_devices_synced_cycle < target) {
+-        /* Rewind and re-play the gap in event-bounded chunks so device
+-         * callbacks see the same incremental psx_cycle_count they always did
+-         * and no chunk ever skips OVER a device event boundary. */
+-        psx_cycle_count = s_devices_synced_cycle;
+-        interrupts_service_scheduled_events();
+-        while (psx_cycle_count < target) {
+-            uint32_t remaining = (uint32_t)(target - psx_cycle_count);
+-            uint32_t step = remaining;
+-            uint32_t to_ev = devices_cycles_to_next_internal_event();
+-            if (to_ev > 0 && to_ev < step) step = to_ev;
+-            if (step == 0) step = 1;
+-            /* Preserve interval causality at an advertised event boundary.
+-             * Devices are advanced in a fixed dependency order (CD before DMA,
+-             * MDEC input before output). Passing the whole D-cycle interval to
+-             * each device lets a state created by an earlier device at cycle D
+-             * be treated by a later device as though it existed for all D
+-             * cycles. Advance the quiet prefix first, then the boundary cycle:
+-             * this is exactly the conservative timeline with O(events), not
+-             * O(cycles), host calls. */
+-            if (step > 1u && to_ev == step) {
+-                advance_devices(step - 1u);
+-                step = 1u;
+-            }
+-            advance_devices(step);
++        if (psx_lazy_devices_enabled() &&
++            psx_next_service_cycle != 0 &&
++            target < psx_next_service_cycle) {
++            /* Strictly before the nearest internal device event: no device
++             * boundary can fire in [s_devices_synced_cycle, target), so advance
++             * the quiet prefix in one step without re-querying all devices. */
++            uint32_t remaining = (uint32_t)(target - s_devices_synced_cycle);
++            psx_cycle_count = s_devices_synced_cycle;
++            advance_devices(remaining);
++            s_devices_synced_cycle = target;
++        } else {
++            /* Rewind and re-play the gap in event-bounded chunks so device
++             * callbacks see the same incremental psx_cycle_count they always did
++             * and no chunk ever skips OVER a device event boundary. */
++            psx_cycle_count = s_devices_synced_cycle;
+             interrupts_service_scheduled_events();
++            while (psx_cycle_count < target) {
++                uint32_t remaining = (uint32_t)(target - psx_cycle_count);
++                uint32_t step = remaining;
++                uint32_t to_ev = devices_cycles_to_next_internal_event();
++                if (to_ev > 0 && to_ev < step) step = to_ev;
++                if (step == 0) step = 1;
++                /* Preserve interval causality at an advertised event boundary.
++                 * Devices are advanced in a fixed dependency order (CD before DMA,
++                 * MDEC input before output). Passing the whole D-cycle interval to
++                 * each device lets a state created by an earlier device at cycle D
++                 * be treated by a later device as though it existed for all D
++                 * cycles. Advance the quiet prefix first, then the boundary cycle:
++                 * this is exactly the conservative timeline with O(events), not
++                 * O(cycles), host calls. */
++                if (step > 1u && to_ev == step) {
++                    advance_devices(step - 1u);
++                    step = 1u;
++                }
++                advance_devices(step);
++                interrupts_service_scheduled_events();
++            }
++            s_devices_synced_cycle = target;
+         }
+-        s_devices_synced_cycle = target;
+     }
+     psx_cycle_sample_check(target);
+     psx_devices_recompute_deadline();

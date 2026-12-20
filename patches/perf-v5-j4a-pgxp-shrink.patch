@@ -1,0 +1,32 @@
+diff --git a/runtime/include/pgxp_hooks.h b/runtime/include/pgxp_hooks.h
+index 37a3c5a8..96bc784a 100644
+--- a/runtime/include/pgxp_hooks.h
++++ b/runtime/include/pgxp_hooks.h
+@@ -74,10 +74,25 @@ typedef struct PGXPHooks {
+ } PGXPHooks;
+ 
+ #if defined(PSX_PGXP) && PSX_PGXP
+-#define PGXP_LOAD(instr, addr, val)              psx_pgxp_load(cpu, (instr), (addr), (val))
+-#define PGXP_STORE(instr, addr, val)             psx_pgxp_store(cpu, (instr), (addr), (val))
++/* Compile-time filter for memory-only PGXP: 1-byte loads/stores (LB/LBU/SB)
++ * and ABI frame/return registers ($gp=28, $sp=29, $ra=31) never carry 3D
++ * vertex coordinates; constant-folding skips the call and shrinks code size. */
++#define PGXP_MEM_TRACKABLE(instr) \
++    ((((uint32_t)(instr) >> 26) != 0x20u) && \
++     (((uint32_t)(instr) >> 26) != 0x24u) && \
++     (((uint32_t)(instr) >> 26) != 0x28u) && \
++     ((((uint32_t)(instr) >> 16) & 31u) != 28u) && \
++     ((((uint32_t)(instr) >> 16) & 31u) != 29u) && \
++     ((((uint32_t)(instr) >> 16) & 31u) != 31u))
++#define PGXP_LOAD(instr, addr, val)              do { if (PGXP_MEM_TRACKABLE(instr)) psx_pgxp_load(cpu, (instr), (addr), (val)); } while (0)
++#define PGXP_STORE(instr, addr, val)             do { if (PGXP_MEM_TRACKABLE(instr)) psx_pgxp_store(cpu, (instr), (addr), (val)); } while (0)
++#if defined(PSX_PGXP_MEMORY_ONLY) && PSX_PGXP_MEMORY_ONLY
++#define PGXP_ALU(instr, res, s1, s2)             ((void)0)
++#define PGXP_MULDIV(instr, hi, lo, s1, s2)       ((void)0)
++#else
+ #define PGXP_ALU(instr, res, s1, s2)             psx_pgxp_alu(cpu, (instr), (res), (s1), (s2))
+ #define PGXP_MULDIV(instr, hi, lo, s1, s2)       psx_pgxp_muldiv(cpu, (instr), (hi), (lo), (s1), (s2))
++#endif
+ #define PGXP_COP2(instr, val, addr)              psx_pgxp_cop2(cpu, (instr), (val), (addr))
+ #else
+ #define PGXP_LOAD(instr, addr, val)              ((void)0)

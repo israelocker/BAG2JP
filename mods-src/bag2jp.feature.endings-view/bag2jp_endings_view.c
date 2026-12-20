@@ -27,6 +27,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #define EV_PLUGIN "bag2jp.endings_view"
 
@@ -264,8 +265,25 @@ static void ev_draw_fn(struct CPUState* cpu, uint32_t address) {
 /* ---------------------------------------------------------------- confirm */
 /* Keep the stock sound and 30-frame confirmation fade. Redirect its later
  * dispatch instead of swallowing the confirm button. */
+/* Diagnostic only: BAG2JP_FORCE_ONLINE=1 makes the first menu frame inject the
+ * Online Match cursor position and confirm bits, so the lobby can be opened from
+ * the native menu path without keyboard timing. No effect unless the env var is set. */
+static int s_force_checked = 0, s_force_online = 0;
+
 static void ev_confirm(struct CPUState* cpu, uint32_t address) {
     if (!ev_is_menu()) return;
+    if (!s_force_checked) {
+        s_force_checked = 1;
+        const char* v = getenv("BAG2JP_FORCE_ONLINE");
+        s_force_online = (v && v[0] == '1');
+        if (s_force_online) ev_log("force online armed");
+    }
+    if (s_force_online) {
+        s_force_online = 0;
+        psx_mod_write_word(EV_CURSOR, EV_ONLINE_ITEM);
+        cpu->gpr[2] |= EV_CONFIRM_BITS;
+        ev_log("force online: cursor=5 + confirm bits injected");
+    }
     /* Keep main menu attract-mode idle timer at 0 while Online Lobby/Room is open */
     if (bag2jp_lobby_ui_is_open()) {
         psx_mod_write_word(EV_IDLE_TIMER, 0u);

@@ -1,0 +1,50 @@
+warning: in the working copy of 'runtime/runtime.cmake', LF will be replaced by CRLF the next time Git touches it
+diff --git a/runtime/runtime.cmake b/runtime/runtime.cmake
+index 4821a2b7..cd944255 100644
+--- a/runtime/runtime.cmake
++++ b/runtime/runtime.cmake
+@@ -2543,6 +2543,44 @@ function(psxrecomp_add_runtime_target target)
+         add_custom_target(${target}_vk_shaders DEPENDS "${_vk_spv_hdr}")
+         add_dependencies(${target} ${target}_vk_shaders)
+         target_include_directories(${target} PRIVATE "${_vk_gen_dir}")
++
++        # External frame generation engine (lsfg-vk). It is C++20 while the
++        # runtime stays C99/C++17, so it builds as a separate static library
++        # and only the thin C wrapper joins the runtime sources.
++        set(_lsfg_dir "${PSXRECOMP_ROOT}/runtime/third_party/lsfg-vk")
++        if(NOT TARGET lsfg-vk-pipeline)
++            add_library(lsfg-vk-pipeline STATIC
++                "${_lsfg_dir}/lsfg-vk-pipeline/src/lsfgvk.cpp"
++                "${_lsfg_dir}/lsfg-vk-pipeline/src/library.cpp"
++                "${_lsfg_dir}/lsfg-vk-pipeline/src/library/dll.cpp"
++                "${_lsfg_dir}/lsfg-vk-pipeline/src/pipeline.cpp"
++                "${_lsfg_dir}/lsfg-vk-pipeline/src/pipelines/v3_1.cpp"
++                "${_lsfg_dir}/lsfg-vk-helper/src/vkhelper.cpp")
++            target_include_directories(lsfg-vk-pipeline PUBLIC
++                "${_lsfg_dir}/lsfg-vk-pipeline/include"
++                "${_lsfg_dir}/lsfg-vk-helper/include")
++            target_include_directories(lsfg-vk-pipeline PRIVATE
++                "${_lsfg_dir}/lsfg-vk-pipeline/src"
++                "${_lsfg_dir}/include"
++                "${_lsfg_dir}/thirdparty")
++            if(_vk_stage)
++                target_include_directories(lsfg-vk-pipeline PRIVATE "${_vk_stage}")
++            else()
++                target_include_directories(lsfg-vk-pipeline PRIVATE "${_vk_inc}")
++            endif()
++            target_compile_features(lsfg-vk-pipeline PRIVATE cxx_std_20)
++            target_compile_definitions(lsfg-vk-pipeline PUBLIC
++                PSX_HAVE_VULKAN=1 VK_USE_PLATFORM_WIN32_KHR _WIN32_WINNT=0x0601)
++            if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++                target_compile_options(lsfg-vk-pipeline PRIVATE
++                    -fconstexpr-steps=4290000000)
++            endif()
++        endif()
++        target_sources(${target} PRIVATE "${PSXRECOMP_ROOT}/runtime/src/lsfg_host.cpp")
++        set_source_files_properties(
++            "${PSXRECOMP_ROOT}/runtime/src/lsfg_host.cpp"
++            PROPERTIES COMPILE_OPTIONS "-std=c++20")
++        target_link_libraries(${target} PRIVATE lsfg-vk-pipeline)
+     else()
+         message(STATUS "Vulkan backend: PSX_ENABLE_VULKAN=ON but SDK headers/glslc "
+                        "not found - gpu_vk_renderer.c builds as a software stub")
