@@ -8,13 +8,18 @@ RequestExecutionLevel user
 !define APPNAME   "Bust A Groove 2"
 !define APPKEY    "BAG2JP"
 !ifndef VERSION
-  !define VERSION "0.2.6"
+  !define VERSION "0.3.0"
 !endif
 !ifndef PAYLOAD
   !error "pass -DPAYLOAD=<folder with the release files>"
 !endif
 !ifndef OUTDIR
   !define OUTDIR "."
+!endif
+; Instalador oficial (web, auto-detect) de AMD. No se redistribuye por defecto:
+; el release que lo quiera empaquetar pasa -DAMDDRIVER=<ruta> (solo testers).
+!ifndef AMDDRIVER
+  !define AMDDRIVER "..\_work\amd-driver\amd-26.12.1-web.exe"
 !endif
 
 Name "${APPNAME}"
@@ -56,9 +61,12 @@ Var Dlg
 Var DirText
 Var ChkDesktop
 Var WantDesktop
+Var ChkAmdDriver
+Var WantAmdDriver
 
 Function .onInit
   StrCpy $WantDesktop ${BST_CHECKED}
+  StrCpy $WantAmdDriver ${BST_UNCHECKED}
 FunctionEnd
 
 ; ------------------------------------------------------------------ page 2: folder + shortcut
@@ -76,11 +84,14 @@ Function FolderPage
   ${NSD_CreateBrowseButton} 77% 29u 23% 15u "Examinar..."
   Pop $0
   ${NSD_OnClick} $0 FolderBrowse
-  ${NSD_CreateLabel} 0 52u 100% 12u "Espacio necesario: unos 1.9 GB (incluye el disco del juego)."
+  ${NSD_CreateLabel} 0 52u 100% 12u "Espacio necesario: unos 1.9 GB (incluye el disco del juego; +46 MB si incluyes el driver AMD)."
   Pop $0
   ${NSD_CreateCheckbox} 0 76u 100% 12u "Crear un acceso directo en el escritorio"
   Pop $ChkDesktop
   ${NSD_SetState} $ChkDesktop $WantDesktop
+  ${NSD_CreateCheckbox} 0 92u 100% 12u "Incluir el instalador del driver AMD (solo testers con GPU AMD)"
+  Pop $ChkAmdDriver
+  ${NSD_SetState} $ChkAmdDriver $WantAmdDriver
   nsDialogs::Show
 FunctionEnd
 
@@ -101,6 +112,7 @@ Function FolderLeave
   ${EndIf}
   StrCpy $INSTDIR $0
   ${NSD_GetState} $ChkDesktop $WantDesktop
+  ${NSD_GetState} $ChkAmdDriver $WantAmdDriver
 FunctionEnd
 
 ; ------------------------------------------------------------------ install
@@ -118,10 +130,24 @@ Section "Juego" SecGame
   DetailPrint "Copiando el juego..."
   !insertmacro InstallReleasePayload
 
-  ; Primera instalación (sin settings.toml previo): se abre el HUD de optimización.
-  ; En actualizaciones no se molesta; queda disponible por el acceso directo.
+  ; Driver grafico: el frame-gen necesita Vulkan moderno (VK_KHR_synchronization2).
+  ; El driver de AMD no se empaqueta (licencia); el script detecta uno antiguo y
+  ; ofrece descargar el instalador oficial y ejecutarlo con UAC.
+  IfFileExists "$INSTDIR\psx_autotune.ps1" 0 done_driver
+    DetailPrint "Comprobando el driver grafico..."
+    ExecWait 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\psx_autotune.ps1" -SoloDriver -Toml "$INSTDIR\settings.toml"'
+  done_driver:
+
+  ; Primera instalación (sin settings.toml previo): se abre el HUD con la
+  ; recomendación de hardware preseleccionada. Si se cierra sin guardar,
+  ; BAG2JP.exe ejecuta --autoconfig en su primer arranque (falta autoconfig.done).
   ${If} $ReleaseHadSettings == 0
     Call LaunchConfigurator
+  ${Else}
+    ; Actualización: la configuración existente cuenta como ya autoconfigurada.
+    FileOpen $0 "$INSTDIR\autoconfig.done" w
+    FileWrite $0 "1$\n"
+    FileClose $0
   ${EndIf}
 
   DetailPrint "Creando accesos directos..."
@@ -131,6 +157,18 @@ Section "Juego" SecGame
 
   ${If} $WantDesktop == ${BST_CHECKED}
     CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\BAG2JP.exe" "--no-launcher" "$INSTDIR\BAG2JP.exe" 0
+  ${EndIf}
+
+  ; Instalador oficial del driver AMD: solo si el tester marco la casilla.
+  ; Se extrae y se lanza con UAC al final (el driver no se puede redistribuir
+  ; en el payload normal; el release de testers lo empaqueta con -DAMDDRIVER).
+  ${If} $WantAmdDriver == ${BST_CHECKED}
+    SetOutPath "$INSTDIR\driver"
+    File /nonfatal /oname=amd-driver-web.exe "${AMDDRIVER}"
+    IfFileExists "$INSTDIR\driver\amd-driver-web.exe" 0 amd_driver_done
+      DetailPrint "Lanzando el instalador del driver AMD (se pedira permiso de administrador)..."
+      ExecShell "runas" "$INSTDIR\driver\amd-driver-web.exe" "" SW_SHOWNORMAL
+    amd_driver_done:
   ${EndIf}
 
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
