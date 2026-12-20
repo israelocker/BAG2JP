@@ -337,3 +337,12 @@ sesión tras reiniciar.
   - Vulkan (`vk-f2-pacer` / `vk-final-1p`): `captured_fps = 120.0`, `max_pts_gap_ms = 8.33 ms`, `unique_visual_fps = 106.31–108.48` (`dxcam` `got_new = 3821–3850 / 4200`), `sign_reversal_rate_pct = 0.0%`, `motion_step_cv = 0.0–0.213`, `lap_ratio = 0.999–1.007`, `0` vbl drops, `p99_ms = 16.857 ms`, `gt33_count = 0`. Tiras `strips/dancer_strip.png` y `strips/hud_strip.png` inspeccionadas: 4 frames distintos, nítidos y sin ghosting.
   - OpenGL (`gl-reproj-test`, `settings.toml` restaurado a `vulkan` después): `unique_visual_fps = 30.21`, `mean_cpu_1core = 90.09%`, `max_cpu_1core = 126.6%` (inviable para 120 FPS en 4K+xBR).
 - **Revisión en frío Goldfish Tier 1**: `gpu_gl_renderer.c` PASS; en `gpu_vk_renderer.c` se corrigieron `s_frame_idx++`, `s_lsfg_pacer_failed` diferido a `acquire_present()`, `vk_pacer_drain()` y `s_vk_queue_mutex`. Parche guardado en `patches/psxrecomp-120fps-lsfg-timing.patch`.
+
+## Actualización 2026-12-16 — Configurator HUD e instalador 0.3.0
+- `BAG2JP_Config.exe` (`tools/graphics_configurator`) e `installer/settings.toml` sincronizados con el pacing 120 FPS LSFG: escriben `vsync = "mailbox"`, `external_frame_gen_override_present_mode = false`, `external_frame_gen_pacing_mode = "mailbox"`, `external_frame_gen_multiplier` (`2` para `120`, `1` para `60`/`off`), y normalizan `"144"` legado -> `"120"` en todos los presets gráficos.
+- Pruebas unitarias (`configurator_tests.exe`): PASS (0 fallos).
+
+## Actualizacion 2026-12-20 - Portatil de prueba: driver AMD 26.12.1 y decision a 60 Hz
+- El portatil de prueba (Vega 3) paso de 27.20.1028.1 (2020) a Adrenalin 26.12.1 (`Win32_VideoController.DriverVersion` 31.0.21927.6001). Tras reiniciar, `vulkaninfo` confirma `apiVersion = 1.3.260` y `VK_KHR_synchronization2`; LSFG ya arranca donde antes decia "engine unavailable".
+- Con panel de 60 Hz el frame-gen x2 presenta ~120 frames/s pero el panel solo muestra 60: el contador sube, la fluidez visible no mejora y se suma ~1 frame de latencia (notado por el owner al jugar). Regla adoptada: con pantalla <=60 Hz el multiplicador por defecto es 60 (configurador y runtime); el usuario puede elegir 120 a mano.
+- El instalador (NSIS) detecta GPU AMD con driver antiguo (<2022) y ofrece el instalador oficial; para testers se puede marcar una casilla que empaqueta el set-up de AMD (48 MB, `-DAMDDRIVER`) y lo lanza con UAC. El driver no se redistribuye en releases normales.
