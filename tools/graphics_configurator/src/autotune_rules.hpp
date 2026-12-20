@@ -15,6 +15,9 @@ struct AutotuneRecommendation {
     std::string engine_reason;
     std::string monitor_hz_hint;
     std::string vulkan_warning;
+    // Suggested frame-gen multiplier ("60"/"120"/"off"); empty = keep the
+    // user's saved choice. Frame generation only pays off above 60 Hz.
+    std::string frame_gen_multiplier;
 };
 
 AutotuneRecommendation evaluate_autotune(const HardwareSnapshot& hw);

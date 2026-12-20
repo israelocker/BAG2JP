@@ -12,6 +12,9 @@
 #include <shellapi.h>
 
 #include "webview_host.hpp"
+#include "autotune_rules.hpp"
+#include "config_store.hpp"
+#include "hardware_probe.hpp"
 #include "../resources/resource.h"
 
 #include <filesystem>
@@ -81,6 +84,22 @@ std::filesystem::path get_exe_dir() {
     return std::filesystem::path(buf).parent_path();
 }
 
+// Headless first-run setup used by the installer: probe the hardware, apply the
+// recommended preset/renderer (including mod values) and exit. 0 = saved.
+int run_autoconfig(const std::filesystem::path& game_dir) {
+    using namespace bag2::config;
+    ConfigState state;
+    std::string err;
+    load_config(game_dir, state, err);
+    const HardwareSnapshot hw = probe_hardware();
+    const AutotuneRecommendation rec = evaluate_autotune(hw);
+    state.effective_preset = rec.preset;
+    state.renderer = rec.renderer;
+    std::vector<std::string> saved_files;
+    return save_config(game_dir, state, hw.monitor_width, hw.logical_threads,
+                       saved_files, err) ? 0 : 2;
+}
+
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int show_cmd) {
@@ -92,16 +111,26 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int show_cmd) {
 
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    bool autoconfig = false;
     if (argv) {
-        for (int i = 1; i + 1 < argc; ++i) {
+        for (int i = 1; i < argc; ++i) {
             std::wstring arg = argv[i];
-            if (arg == L"--game-dir") {
+            if (arg == L"--autoconfig") {
+                autoconfig = true;
+            } else if (i + 1 >= argc) {
+                break;
+            } else if (arg == L"--game-dir") {
                 game_dir = argv[++i];
             } else if (arg == L"--dev-ui") {
                 dev_ui_dir = argv[++i];
             }
         }
         LocalFree(argv);
+    }
+    if (autoconfig) {
+        const int rc = run_autoconfig(game_dir);
+        CoUninitialize();
+        return rc;
     }
 
     const wchar_t* kClassName = L"BAG2JP_GraphicsConfigurator_Wnd";

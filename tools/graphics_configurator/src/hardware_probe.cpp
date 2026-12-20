@@ -172,9 +172,10 @@ void classify_gpu_capabilities(GpuInfo& gpu) {
         return;
     }
 
-    // Generic AMD APU / Vega 3-6 / Radeon(TM) Graphics with small dedicated VRAM
-    if (gpu.vendor_id == 0x1002 && gpu.dedicated_vram_mb < 1536 &&
-        contains_any(low, {"vega 3", "vega 6", "radeon(tm) graphics", "radeon graphics", "apu"})) {
+    // Generic AMD APU / Vega 3-11 / Radeon(TM) Graphics (UMA can be >= 2048 MB)
+    if (gpu.vendor_id == 0x1002 &&
+        contains_any(low, {"vega 3", "vega 6", "vega 8", "vega 10", "vega 11",
+                           "radeon(tm) graphics", "radeon graphics", "apu"})) {
         gpu.is_integrated = true;
         return;
     }

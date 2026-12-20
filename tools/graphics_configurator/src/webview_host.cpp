@@ -183,7 +183,8 @@ std::string serialize_recommendation_json(const AutotuneRecommendation& rec) {
         << "\"quality_reason\":" << json_str(rec.quality_reason) << ","
         << "\"engine_reason\":" << json_str(rec.engine_reason) << ","
         << "\"monitor_hz_hint\":" << json_str(rec.monitor_hz_hint) << ","
-        << "\"vulkan_warning\":" << json_str(rec.vulkan_warning)
+        << "\"vulkan_warning\":" << json_str(rec.vulkan_warning) << ","
+        << "\"frame_gen_multiplier\":" << json_str(rec.frame_gen_multiplier)
         << "}";
     return oss.str();
 }
@@ -419,6 +420,13 @@ struct WebViewHost::Impl {
                 recommendation = evaluate_autotune(hw_snapshot);
                 hw_probed = true;
             }
+            // First run: preselect the hardware recommendation; saving applies it.
+            if (!autoconfig_done(game_dir)) {
+                config_state.effective_preset = recommendation.preset;
+                config_state.renderer = recommendation.renderer;
+                if (!recommendation.frame_gen_multiplier.empty())
+                    config_state.frame_gen_multiplier = recommendation.frame_gen_multiplier;
+            }
             const bool game_exe_found = std::filesystem::exists(game_dir / L"BAG2JP.exe");
 
             std::ostringstream oss;
@@ -640,24 +648,20 @@ bool WebViewHost::initialize() {
         PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions*,
         ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
 
+    // Load the Microsoft-signed WebView2Loader.dll installed next to the exe.
+    // Writing an embedded DLL to disk and loading it looks like a dropper to
+    // antivirus heuristics, so the loader is never extracted at runtime.
     PFN_CreateCoreWebView2EnvironmentWithOptions pfn_create_env = nullptr;
     {
-        const auto dll_path = user_data_dir / L"WebView2Loader.dll";
-        std::string dll_bytes = load_rcdata_string(IDR_WEBVIEW2_LOADER);
-        if (!dll_bytes.empty()) {
-            std::error_code f_ec;
-            if (!std::filesystem::exists(dll_path, f_ec) ||
-                std::filesystem::file_size(dll_path, f_ec) != dll_bytes.size()) {
-                std::ofstream ofs(dll_path, std::ios::binary | std::ios::trunc);
-                if (ofs) {
-                    ofs.write(dll_bytes.data(), static_cast<std::streamsize>(dll_bytes.size()));
-                }
-            }
-            HMODULE loader = LoadLibraryW(dll_path.c_str());
-            if (loader) {
-                pfn_create_env = reinterpret_cast<PFN_CreateCoreWebView2EnvironmentWithOptions>(
-                    GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions"));
-            }
+        wchar_t exe_path[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+        const auto dll_path =
+            std::filesystem::path(exe_path).parent_path() / L"WebView2Loader.dll";
+        HMODULE loader = LoadLibraryExW(dll_path.c_str(), nullptr,
+                                        LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (loader) {
+            pfn_create_env = reinterpret_cast<PFN_CreateCoreWebView2EnvironmentWithOptions>(
+                GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions"));
         }
     }
 

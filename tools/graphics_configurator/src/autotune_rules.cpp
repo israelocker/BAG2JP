@@ -120,6 +120,13 @@ AutotuneRecommendation evaluate_autotune(const HardwareSnapshot& hw) {
             std::to_string(hw.monitor_refresh_hz) + " Hz).";
     }
 
+    // 4. Frame-gen default by refresh rate: on a 60 Hz (or undetected) panel
+    // extra generated frames only add latency, so autodetect defaults to 60.
+    // Above 60 Hz leave the saved choice untouched.
+    if (hw.monitor_refresh_hz <= 60) {
+        rec.frame_gen_multiplier = "60";
+    }
+
     return rec;
 }
 

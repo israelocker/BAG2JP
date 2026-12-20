@@ -30,11 +30,12 @@ std::string to_lower(std::string s) {
     return s;
 }
 
-// FRAME GEN choice: off | 60 | 120 (legacy "144" or unknown falls back to "120").
+// FRAME GEN choice: off | 60 | 120 (legacy "144" means double and normalizes to "120"; unknown falls back to "60").
 std::string normalize_frame_gen_multiplier(const std::string& raw) {
     const std::string v = to_lower(trim(raw));
+    if (v == "144") return "120";
     if (v == "off" || v == "60" || v == "120") return v;
-    return "120";
+    return "60";
 }
 
 std::string strip_inline_comment(const std::string& s) {
@@ -631,7 +632,15 @@ bool save_config(
         }
     }
 
+    // 4. First-run marker (owner 2026-12-19): once any save succeeds, BAG2JP.exe
+    // no longer runs the headless autoconfig on its first launch.
+    if (!write_file_atomic_lf(game_dir / kAutoconfigMarker, "1\n", error)) return false;
+
     return true;
+}
+
+bool autoconfig_done(const std::filesystem::path& game_dir) {
+    return std::filesystem::exists(game_dir / kAutoconfigMarker);
 }
 
 } // namespace bag2::config
