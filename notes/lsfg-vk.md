@@ -249,15 +249,11 @@ La comprobación previa no encontró `makensis` por la ruta: **NSIS 3.13 ya est�
   `settings.toml` del instalador con `[song_sync]`, `game.toml` actual con
   `offer_vulkan = true` (sin la ruta de disco de esta máquina) y `mods/state.toml` con
   `expanded-ram` activo.
-- `releases/v10-installer/BAG2-BETA_Installer_0.2.0.exe` (743,3 MB, recompilado
-  2026-12-06 01:39 con el HUD que elige OFF/60/120/144).
+- `releases/v10-installer/BAG2-BETA_Installer_0.2.0.exe` (743,3 MB).
 - Flujo: el HUD `BAG2JP_Config.exe` se abre solo tras instalar si no había `settings.toml`
   previo (`Exec` en la sección; omitido en modo silencioso), queda instalado en la carpeta y
   con acceso directo "BAG2JP - Configuración" (antes apuntaba al lanzador). La página final
   ya no lanza el juego: el tester pulsa "Guardar y Jugar" en el HUD.
-- El panel GENERACIÓN DE FOTOGRAMAS del HUD ya no es un placeholder: ofrece
-  OFF / 60 / 120 / 144 y guarda el valor como opción del mod en `mods/state.toml`
-  (misma fuente que la fila FRAME GEN del menú MODS).
 - Verificado: instalación silenciosa en carpeta temporal (HUD, dll, `song_sync`, 8 MB RAM,
   exe `117C52CF…`), reinstalación conserva `settings.toml` y `state.toml` (SHA-256), el HUD
   arranca desde la carpeta instalada (`_work/graphics-configurator/installer-hud.png`) y el
@@ -324,25 +320,3 @@ settings/state/disc.cfg/keybinds). El arranque en juego no se re-ejecutó porque
 tenía su sesión en curso; exe/dll/disco son idénticos a la beta 0.2.1 verificada y solo
 cambia la configuración de input: la confirmación P1/P2 separados queda en su siguiente
 sesión tras reiniciar.
-
-
-## Actualización 2026-12-16 — 120 FPS Vulkan + LSFG-VK sin ghosting ni slowdowns
-- **Correcciones en `gpu_vk_renderer.c` + `lsfg_host.cpp`**:
-  - Orden de presentación corregido: frames generados primero (`lsfg_present_generated`), frame real `N` al final.
-  - Índice de capa `s_lsfg_dispatch_idx` incrementado únicamente tras `lsfg_host_dispatch` exitoso.
-  - Detección de flips 3D únicos (30 Hz) mediante `s_vk_tri_count` / `s_vk_tri_hash` + fallback 2D por `disp_x, disp_y`, generando `3` frames por flip 30 Hz (`119.7 presents/s`, `89.9 generated/s`, `skips=150/5s`).
-  - `VK_PRESENT_MODE_MAILBOX_KHR` + hilo dedicado `vk_present_pacer_thread` con temporizador waitable de alta resolución (`8358 us` = `119.65 Hz`), `s_vk_queue_mutex`, `vk_pacer_drain()` en `acquire_present()` / `set_present_mode()` / `set_external_frame_gen()`, y `vk_pacer_shutdown()` en `vk_renderer_shutdown()`.
-  - Variables de entorno `PSX_LSFG_FLOW_SCALE` (default `1.0`), `PSX_LSFG_PERF_MODE` (default `false`) y `BAG2JP_LSFG_LOG`.
-- **Evidencia medida en `root = 15` (`BAG2JP-exp-8mb`, 4K + xBR)**:
-  - Vulkan (`vk-f2-pacer` / `vk-final-1p`): `captured_fps = 120.0`, `max_pts_gap_ms = 8.33 ms`, `unique_visual_fps = 106.31–108.48` (`dxcam` `got_new = 3821–3850 / 4200`), `sign_reversal_rate_pct = 0.0%`, `motion_step_cv = 0.0–0.213`, `lap_ratio = 0.999–1.007`, `0` vbl drops, `p99_ms = 16.857 ms`, `gt33_count = 0`. Tiras `strips/dancer_strip.png` y `strips/hud_strip.png` inspeccionadas: 4 frames distintos, nítidos y sin ghosting.
-  - OpenGL (`gl-reproj-test`, `settings.toml` restaurado a `vulkan` después): `unique_visual_fps = 30.21`, `mean_cpu_1core = 90.09%`, `max_cpu_1core = 126.6%` (inviable para 120 FPS en 4K+xBR).
-- **Revisión en frío Goldfish Tier 1**: `gpu_gl_renderer.c` PASS; en `gpu_vk_renderer.c` se corrigieron `s_frame_idx++`, `s_lsfg_pacer_failed` diferido a `acquire_present()`, `vk_pacer_drain()` y `s_vk_queue_mutex`. Parche guardado en `patches/psxrecomp-120fps-lsfg-timing.patch`.
-
-## Actualización 2026-12-16 — Configurator HUD e instalador 0.3.0
-- `BAG2JP_Config.exe` (`tools/graphics_configurator`) e `installer/settings.toml` sincronizados con el pacing 120 FPS LSFG: escriben `vsync = "mailbox"`, `external_frame_gen_override_present_mode = false`, `external_frame_gen_pacing_mode = "mailbox"`, `external_frame_gen_multiplier` (`2` para `120`, `1` para `60`/`off`), y normalizan `"144"` legado -> `"120"` en todos los presets gráficos.
-- Pruebas unitarias (`configurator_tests.exe`): PASS (0 fallos).
-
-## Actualizacion 2026-12-20 - Portatil de prueba: driver AMD 26.12.1 y decision a 60 Hz
-- El portatil de prueba (Vega 3) paso de 27.20.1028.1 (2020) a Adrenalin 26.12.1 (`Win32_VideoController.DriverVersion` 31.0.21927.6001). Tras reiniciar, `vulkaninfo` confirma `apiVersion = 1.3.260` y `VK_KHR_synchronization2`; LSFG ya arranca donde antes decia "engine unavailable".
-- Con panel de 60 Hz el frame-gen x2 presenta ~120 frames/s pero el panel solo muestra 60: el contador sube, la fluidez visible no mejora y se suma ~1 frame de latencia (notado por el owner al jugar). Regla adoptada: con pantalla <=60 Hz el multiplicador por defecto es 60 (configurador y runtime); el usuario puede elegir 120 a mano.
-- El instalador (NSIS) detecta GPU AMD con driver antiguo (<2022) y ofrece el instalador oficial; para testers se puede marcar una casilla que empaqueta el set-up de AMD (48 MB, `-DAMDDRIVER`) y lo lanza con UAC. El driver no se redistribuye en releases normales.
