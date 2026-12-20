@@ -33,12 +33,7 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
-mod_instruction_sites = ["0x8001F8A4", "0x8002D818", "0x8002BA18", "0x8002C404", "0x8002C6B8", "0x80027DC4", "0x800342DC", "0x80034A50", "0x80034AE0", "0x8009CA1C", "0x8009CA58",
-    # Overlay-resident plugin sites: compiled overlay shards only call instruction hooks listed here.
-    "0x8008FDE0", "0x800917A8", "0x80091B6C", "0x80093474", "0x8009355C", "0x80093570", "0x80093DB0",
-    "0x80093E38", "0x80093F6C", "0x80098398", "0x80099CD0", "0x80099D30", "0x8009A0C0", "0x8009A23C",
-    "0x8009A28C", "0x8009A814", "0x8009A9DC", "0x8009ABC4", "0x8009ADB4", "0x8009ADC8", "0x8009ADF0", "0x8009AFE0",
-    "0x8009B084", "0x8009B5B4", "0x8009CDB8"]
+mod_instruction_sites = ["0x8001F8A4", "0x8002D818", "0x8002BA18", "0x8002C404", "0x8002C6B8", "0x80027DC4", "0x800342DC", "0x80034A50", "0x80034AE0", "0x8009CA1C", "0x8009CA58"]
 mod_function_entry_funcs = ["0x8002D06C"]
 
 [runtime]

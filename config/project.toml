@@ -1,0 +1,94 @@
+# Portable host defaults and reviewed policy. Machine locations belong in the local file.
+schema_version = 1
+
+[paths]
+work_root = "_work"
+gaso_out_usa = "_work/character_import/gaso/candidate"
+gaso_out_jp = "_work/character_import/gaso/candidate-jp"
+frida_out_usa = "_work/frida/phase3/build/usa"
+frida_out_jp = "_work/frida/phase3/build/jp"
+shorty_out_usa = "_work/shorty/phase3/build/usa"
+shorty_out_jp = "_work/shorty/phase3/build/jp"
+# Legacy Heat test-mod work copies; the adapter deletes and recreates their archive/.
+heat_test_workspace = "_work/heat_test/character"
+heat_stage_workspace = "_work/heat_test/stage"
+# Session state file named by the AGENTS.md startup order.
+current_state = "_work/current-state.json"
+# Scratch workspaces of the mods-src WSL tools (formerly ~/work/<name> on Claude's VM).
+regional_work = "_work/wsl/regional"
+hq_work = "_work/wsl/hq"
+hq_bag1_work = "_work/wsl/hq_b1"
+vs_work = "_work/wsl/vs"
+uipack_work = "_work/wsl/uipack"
+move_viewer_work = "_work/move-viewer"
+bag3_work = "_work/bag3"
+
+[wsl]
+distribution = "Ubuntu"
+# Where Windows drives appear inside WSL; drive-letter paths resolve under it on POSIX hosts.
+mount_root = "/mnt"
+
+[build]
+# Owner-approved parallelism, not a machine-local override.
+jobs = 2
+
+[pins]
+# Preserve the existing workflow's revision-prefix semantics.
+psxrecomp = "1a3fc0db"
+recomp_ui = "3f1d6f1"
+
+[harness]
+# Prepared from the current runner; consumer migration is still pending.
+# Deadlines change wait budgets only, never observed-state acceptance predicates.
+state_timeout_seconds = 25.0
+helper_timeout_seconds = 35.0
+startup_timeout_seconds = 40.0
+finish_timeout_seconds = 420.0
+# Observed input contract (no calibration record); schema-locked, no local overrides.
+key_hold_ms = 100
+key_gap_ms = 350
+menu_fade_seconds = 1.3
+
+[viewer]
+# Selected-motion preparation budget; never changes native animation behavior.
+preparation_cache_bytes = 134217728
+
+[recording]
+# Consumed by bag2_record.py through the shared host resolver.
+# Host budgets only: never frame/audio acceptance gates or native constants.
+fps = 60
+max_seconds = 900.0
+poll_seconds = 0.004
+alive_check_seconds = 1.0
+window_wait_seconds = 60.0
+window_poll_seconds = 0.5
+ffmpeg_quit_seconds = 30.0
+ffmpeg_extra_seconds = 5
+ffmpeg_stop_poll_seconds = 0.1
+process_audio_extra_seconds = 60.0
+
+[inputs]
+# Main executable bodies without the 2048-byte PS-X EXE header (load address 0x80010000).
+bag1_main_exe = "_work/bag1/scus.bin"
+# Full BAG1 PS-X EXE (with header); the native runtime RAM probe reads its text at 0x800.
+bag1_exe_image = "_work/bag1/SCUS_942.63"
+bag2_main_exe = "_work/mainexe/slpm.bin"
+# Match overlay 005.dbi without its 12-byte header (load address 0x8008F890).
+bag2_match_overlay = "_work/game/jp005.bin"
+# Loose BAG1 USA disc files (BIN1/, DFS1/) and per-character extracted inventories.
+bag1_disc_files = "_work/bag1_disc"
+character_inventory = "_work/character_inventory"
+# Project asset tree, the pristine JP archive copy and the extracted USA BAG2 assets.
+bag2jp_assets = "assets"
+bag2jp_base_archive = "_work/wsl/jpbase/archive"
+bag2us_assets = "_work/wsl/bag2us/assets"
+# Accepted BAG1 variant payload (alt_report.json + payload/bag1_alt.bin) read by the move viewer.
+bag1_alt_payload = "_work/move-roles/regrid3/payload-out"
+gaso_profile = "tools/bag1import/profiles/gaso.json"
+gaso_stock_bio = "_work/stage_import/gaso/stock_bio_entries"
+gaso_stock_fever = "assets/archive/characters/bi_o/choreography_a"
+gaso_motions = "_work/gaso/test_001.bin"
+# Frida (BAG1) -> Comet motion bank (101 slots); cue ids are rebased by the builder.
+frida_motions = "_work/character_import/frida/001_remapped.bin"
+shorty_motions = "_work/character_import/shorty/001_remapped.bin"
+heat_bag1_members = "_work/bag1_assets/heat"

@@ -20,7 +20,6 @@ static const EndingProfile profiles[] = {
     {0, {95,167}, "HEAT_END.mpg"},
     {1, {109,181}, "STRI_END.mpg"},
     {2, {93,165}, "FRIE_END.mpg"},
-    {5, {107,179}, "SOTY_END.mpg"},
     {9, {89,161}, "GAS_END.mpg"},
 };
 enum { SCRIPT = 0x8009635c, DANCE = 0x80096500, STUB = 0x80096630 };

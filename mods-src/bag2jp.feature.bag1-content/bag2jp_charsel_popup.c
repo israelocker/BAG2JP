@@ -21,7 +21,6 @@
 #include "cpu_state.h"
 #include "gpu_gl_renderer.h"
 #include "bag2jp_hud.h"
-#include "bag2jp_vs_cpu.h"
 #include "../psxrecomp/runtime/third_party/stb_image.h"
 #include <SDL3/SDL.h>
 #include <stdatomic.h>
@@ -40,33 +39,6 @@
 #define CS_MODE       0x8005D2C4u
 #define CS_HUMAN      0x8005E6C8u
 #define CS_FONTS      0x8005E2B8u
-#define CS_NAME_TABLE 0x80096DD8u     /* Selector name descriptors, 8 bytes per character. */
-#define CS_CLUT_MAX_BYTES 512u        /* 256-entry 16-bit portrait CLUT. */
-#define CS_PORTRAIT_TABLE 0x80096438u
-#define CS_CLUT_SETTLE_FRAMES 8u      /* Frames a side CLUT is re-uploaded after a portrait change. */
-#define CS_GASO_NAME_ENTRY 0x80096E20u /* Character 9's selector name descriptor. */
-#define CS_NAME_FIELDS 5u             /* u, v, width, height, texture sheet. */
-#define CS_NAME_DRAW_SITE 0x80093474u /* Before JAL to per-player name consumer. */
-#define CS_NAME_DRAW_WORD 0x0C024D41u /* jal 0x80093504, original JP overlay007. */
-#define CS_ROOT_ADDR 0x8005D3D4u     /* native root module id */
-#define CS_ROOT_SELECT 12u
-#define CS_ROOT_SELECT_ALT 13u
-#define CS_PHASE_ADDR 0x80096F94u    /* selector phase: 1 choosing, >=2 confirmed/stage */
-#define CS_CONFIRMED_CHR 0x8005E6A0u /* + side*4 */
-/* Final HD portrait identity per side (installed bag2jp_charsel_hd pack keys). */
-#define CS_HD_PAGE_X 512u
-#define CS_HD_PAGE_STEP 128u
-#define CS_HD_CLUT_X 512u
-#define CS_HD_CLUT_Y 240u
-#define CS_HD_CLUT_STEP 8u
-#define CS_HD_DEPTH_8BPP 1u
-#define CS_HD_PALETTE_MAX 235u
-#define CS_HD_FRIDA_SRC 0x0DF543E9547BF883ull
-#define CS_HD_FRIDA_PAL 0x8F9ED1396FFD8B12ull
-#define CS_HD_COMET_PAL 0x23F92BC8D5B5AAD3ull
-#define CS_HD_GASO_SRC 0xD1F36DAEBACA74C2ull
-#define CS_HD_GASO_PAL 0x61E197B20D89CB1Eull
-#define CS_HD_BIO_PAL 0x1B5B54D6C25AC7A0ull
 
 /* SIO-order pad bits (active low in the frames) */
 #define B_UP 0x0010u
@@ -244,7 +216,7 @@ static void cs_compose_one(const CsPopup* p) {
     s_popup_dx = s_popup_transform ? (int)(shake[p->open_t] * CV_SX) : 0;
     cv_round_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 6, 0x90303848u);       /* shadow */
     cv_round_rect(x0, y0, x1, y1, 6, 0xFFF2F2F2u);
-    cv_text(p->side ? (bag2jp_vs_cpu_is_side2_cpu() ? "CPU" : "PLAYER 2") : "PLAYER 1", x0 + 9, y0 + 6, 1, 0.85);
+    cv_text(p->side ? "PLAYER 2" : "PLAYER 1", x0 + 9, y0 + 6, 1, 0.85);
     for (int r = 0; r < rows; ++r) {
         const int is_version = p->has_version && r == 0;
         const int sel = r == p->row;
@@ -254,7 +226,6 @@ static void cs_compose_one(const CsPopup* p) {
         const char* v;
         if (is_version) {
             if (p->chr == 9) v = p->version ? "GAS-O" : "BI-O";
-            else if (p->chr == 2) v = p->version ? "FRIDA" : "COMET";
             else v = p->version ? "BAG 1" : "BAG 2";
         } else {
             v = p->costume ? "B" : "A";
@@ -266,29 +237,6 @@ static void cs_compose_one(const CsPopup* p) {
     cv_text("O OK  X BACK", x0 + 9, y1 - 14, 0, 0.58);
     s_popup_transform = 0;
 }
-static void cs_compose_level_popup(const Bag2jpVsCpuLevelView* lv) {
-    static const char* const k_names[4] = {"EASY", "NORMAL", "HARD", "VERY HARD"};
-    const double w = 150, x0 = 512 - 6 - w, x1 = x0 + w, k = 0.6;
-    const int rows = 4;
-    const double row_h = s_glyph_h * k + 8, top = 74, y0 = top - 26, y1 = top + rows * row_h + 20;
-    static const int shake[8] = {0, -2, 2, -1, 1, -1, 1, 0};
-    const int ot = lv->open_t < 0 ? 0 : (lv->open_t > 8 ? 8 : lv->open_t);
-    s_popup_transform = ot < 8;
-    s_popup_scale = (ot + 1) / 8.0;
-    s_popup_center = (y0 + y1) * 0.5 * CV_SY;
-    s_popup_dx = s_popup_transform ? (int)(shake[ot] * CV_SX) : 0;
-    cv_round_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 6, 0x90303848u);
-    cv_round_rect(x0, y0, x1, y1, 6, 0xFFF2F2F2u);
-    cv_text("CPU LEVEL", x0 + 9, y0 + 6, 1, 0.85);
-    for (int r = 0; r < rows; ++r) {
-        const int sel = (r == lv->sel);
-        const double y = top + r * row_h, cy = y + s_glyph_h * k * 0.5;
-        if (sel) cv_dot(x0 + 8, cy, 7.0, 0xFFD85840u);
-        cv_text(k_names[r], x0 + 18, y, sel, k);
-    }
-    cv_text("O OK  X BACK", x0 + 9, y1 - 14, 0, 0.58);
-    s_popup_transform = 0;
-}
 #include "bag2jp_stage_select.inc"
 
 static void cs_compose(void) {
@@ -296,16 +244,11 @@ static void cs_compose(void) {
     if (!s_canvas) return;
     memset(s_canvas, 0, (size_t)CV_W * CV_H * 4);
     for (int i = 0; i < 2; ++i) if (s_draw[i].phase == P_OPEN) cs_compose_one(&s_draw[i]);
-    Bag2jpVsCpuLevelView lv = {0};
-    bag2jp_vs_cpu_get_level_view(&lv);
-    if (lv.open) cs_compose_level_popup(&lv);
     cs_stage_compose();
 }
 static void cs_draw(int width, int height, void* ctx) {
     (void)ctx;
-    Bag2jpVsCpuLevelView lv = {0};
-    bag2jp_vs_cpu_get_level_view(&lv);
-    if (!atomic_load(&s_visible) && !atomic_load(&cs_stage_visible) && !lv.open) return;
+    if (!atomic_load(&s_visible) && !atomic_load(&cs_stage_visible)) return;
     const int upload = atomic_exchange(&s_dirty, 0);
     if (upload) cs_compose();
     if (s_canvas) gl_renderer_draw_host_overlay(s_canvas, CV_W, CV_H, upload, width, height);
@@ -331,59 +274,6 @@ static void cs_publish(void) {
 static void cs_queue_sfx(unsigned cue) {
     if (cue >= 0x200u && cue <= 0x202u) atomic_fetch_or(&s_pending_sfx, 1u << (cue - 0x200u));
 }
-/* Characters whose BAG1 version swaps the selector portrait (Bi-O->Gas-O, Comet->Frida). */
-#define CS_CHR_FRIDA 2
-#define CS_CHR_GASO 9
-static int cs_is_alt_portrait_chr(int chr) { return chr == CS_CHR_GASO || chr == CS_CHR_FRIDA; }
-static int cs_alt_preview(int side, int chr) {
-    const CsPopup* p = &s_pop[side];
-    /* The native confirmed-character slot is cleared on selector reentry.
-     * Outside an open/replayed choice, preview the retained version instead. */
-    if ((p->phase == P_OPEN || p->phase == P_REPLAY) && p->chr == chr) return p->version != 0;
-    return bag2jp_bag1_get_version(chr, side) != 0;
-}
-static void cs_set_alt_name(int chr, int want_alt) {
-    /* Embedded GAS-O/FRIDA (042.tim) and native BI-O/COMET (041.tim) asset rectangles;
-     * stock values read from 007.dbi 0x80096DD8 + char*8. */
-    static const uint8_t gaso[CS_NAME_FIELDS] = {0, 226, 115, 29, 1};
-    static const uint8_t bio[CS_NAME_FIELDS] = {0, 62, 129, 31, 0};
-    static const uint8_t frida[CS_NAME_FIELDS] = {0, 190, 115, 29, 1};
-    static const uint8_t comet[CS_NAME_FIELDS] = {0, 37, 168, 25, 0};
-    const uint8_t* name = chr == CS_CHR_FRIDA ? (want_alt ? frida : comet) : (want_alt ? gaso : bio);
-    for (uint32_t i = 0; i < CS_NAME_FIELDS; ++i)
-        psx_mod_write_byte(CS_NAME_TABLE + (uint32_t)chr * 8u + i, name[i]);
-}
-/* Pin each player's final HD portrait to the chosen version. Stage loading reuploads one
- * shared CLUT for both sides, so the native palette cannot carry the identity there. */
-static void cs_update_forced_portraits(void) {
-    HdTextureOverride rules[2];
-    size_t count = 0;
-    const uint32_t root = psx_mod_read_word(CS_ROOT_ADDR);
-    if (s_enabled && cs_screen_active() && (root == CS_ROOT_SELECT || root == CS_ROOT_SELECT_ALT)) {
-        const uint32_t phase = psx_mod_read_word(CS_PHASE_ADDR);
-        for (int s = 0; s < 2; ++s) {
-            const int chr = phase >= 2u ? (int)psx_mod_read_word(CS_CONFIRMED_CHR + (uint32_t)s * 4u)
-                                        : (int8_t)psx_mod_read_byte(CS_PLAYER + 0x20u * (uint32_t)s + 0x1Au);
-            if (!cs_is_alt_portrait_chr(chr)) continue;
-            const int alt = phase >= 2u ? bag2jp_bag1_get_version(chr, s) != 0 : cs_alt_preview(s, chr);
-            const int frida = chr == CS_CHR_FRIDA;
-            rules[count++] = (HdTextureOverride){
-                .source_hash = frida ? CS_HD_FRIDA_SRC : CS_HD_GASO_SRC,
-                .palette_hash = frida ? (alt ? CS_HD_FRIDA_PAL : CS_HD_COMET_PAL)
-                                      : (alt ? CS_HD_GASO_PAL : CS_HD_BIO_PAL),
-                .page_x = (uint16_t)(CS_HD_PAGE_X + (uint32_t)s * CS_HD_PAGE_STEP),
-                .page_y = 0,
-                .clut_x = (uint16_t)CS_HD_CLUT_X,
-                .clut_y = (uint16_t)(CS_HD_CLUT_Y + (uint32_t)s * CS_HD_CLUT_STEP),
-                .depth = (uint8_t)CS_HD_DEPTH_8BPP,
-                .palette_min = 0,
-                .palette_max = (uint8_t)CS_HD_PALETTE_MAX,
-            };
-        }
-    }
-    /* The runtime ignores unchanged rule sets; an empty set restores native matching. */
-    psx_mod_set_hd_texture_overrides(count ? rules : NULL, count);
-}
 /* Function-entry callback: guest calls are forbidden from instruction/pad callbacks. */
 static void cs_feedback_hook(struct CPUState* cpu, uint32_t address) {
     const unsigned pending = atomic_exchange(&s_pending_sfx, 0);
@@ -392,83 +282,69 @@ static void cs_feedback_hook(struct CPUState* cpu, uint32_t address) {
         const uint32_t slot = psx_mod_call_guest(cpu, 0x8002E478u, address, 0x200u + i, ~0u, ~0u, ~0u);
         cs_log("feedback: cue %04x slot %d", 0x200u + i, (int32_t)slot);
     }
-    /* Per-side BAG1 portrait selection, including the transition to stage select. */
+    /* Dynamic Gas-O / Bi-O character portrait and name switching on character select */
     const uint32_t select_phase = psx_mod_read_word(0x80096F94u);
-    static int s_last_stage_phase = -1;
-    const int is_stage_phase = (select_phase >= 2u) ? 1 : 0;
-    if (is_stage_phase != s_last_stage_phase) {
-        s_last_stage_phase = is_stage_phase;
-        s_cur_gaso[0] = -1;
-        s_cur_gaso[1] = -1;
-    }
-    int act[2], want[2];
-    for (int s = 0; s < 2; ++s) {
-        const int chr = (int8_t)psx_mod_read_byte(CS_PLAYER + 0x20u * (uint32_t)s + 0x1Au);
-        /* During stage select (phases 2, 3, etc.), player slots are frozen/reused; check confirmed character */
-        act[s] = (select_phase >= 2) ? (int)psx_mod_read_word(0x8005E6A0u + (uint32_t)s * 4u) : chr;
-        want[s] = !cs_is_alt_portrait_chr(act[s]) ? 0
-                : (select_phase >= 2) ? (bag2jp_bag1_get_version(act[s], s) != 0) : cs_alt_preview(s, chr);
-    }
-    /* Same character on both sides with different versions: the shared palette can only hold one entry
-     * 235, and native re-uploads (stage select entry, cursor moves) copy it to both sides. */
-    const int conflict = act[0] == act[1] && want[0] != want[1];
     for (int s = 0; s < 2; ++s) {
         const uint32_t b = CS_PLAYER + 0x20u * (uint32_t)s;
+        const int chr = (int8_t)psx_mod_read_byte(b + 0x1Au);
+        const int st = (uint8_t)psx_mod_read_byte(b + 0x1Eu);
         const int anim = (uint8_t)psx_mod_read_byte(b + 0x18u);
-        const int want_gaso = want[s];
-        const int active_chr = act[s];
-        /* want_gaso: the BAG1 portrait (Gas-O or Frida) for active_chr */
-        if (!cs_is_alt_portrait_chr(active_chr)) {
+        const int confirmed_chr = (int)psx_mod_read_word(0x8005E6A0u + (uint32_t)s * 4u);
+        int want_gaso = 0;
+        int active_chr = chr;
+        if (select_phase >= 2) {
+            /* During stage select (phases 2, 3, etc.), player slots are frozen/reused; check confirmed character */
+            active_chr = confirmed_chr;
+            if (active_chr == 9) {
+                want_gaso = (bag2jp_bag1_get_version(9, s) != 0);
+            }
+        } else if (chr == 9) {
+            const CsPopup* p = &s_pop[s];
+            if (p->phase == P_OPEN || p->phase == P_REPLAY) {
+                want_gaso = p->version != 0;
+            } else if (p->phase == P_IDLE) {
+                if (st >= 2 || confirmed_chr == 9) want_gaso = (bag2jp_bag1_get_version(9, s) != 0);
+                else want_gaso = 0;
+            }
+        }
+        if (active_chr != 9) {
             s_cur_gaso[s] = -1;
         } else {
             /* Note: We do NOT overwrite the global table at 0x80096414 with Gas-O color,
              * because that shared global would overwrite Bi-O's background when returning to char select!
-             * The per-player background tint is handled in cs_char_name_hook before the name draw. */
+             * The per-player background tint is cleanly handled in cs_char_name_hook at 0x8009347Cu. */
 
-            static int s_cur_alt_chr[2] = {-1, -1};
-            if (s_cur_alt_chr[s] != active_chr) { s_cur_alt_chr[s] = active_chr; s_cur_gaso[s] = -1; }
-            {
-                const int was_switch = (s_cur_gaso[s] != -1 && want_gaso != s_cur_gaso[s]);
-                const int changed = (want_gaso != s_cur_gaso[s]);
+            if (want_gaso != s_cur_gaso[s]) {
+                const int was_switch = (s_cur_gaso[s] != -1);
                 s_cur_gaso[s] = want_gaso;
-                /* Toggle CLUT entry 235 (011-028.tim max index): 0x7FFF = stock portrait, 0x7FFE = BAG1 portrait.
-                 * Bi-O 1B5B54D6C25AC7A0 / Gas-O 61E197B20D89CB1E; Comet/Frida hashes come from gen_charsel_pack.py.
-                 * The source palette is per character (chr*48 + 0x18) and shared when both sides pick the same
-                 * character: set this side's entry and upload it to this side's CLUT rect (side*48 + 0x20)
-                 * right away (LoadImage copies synchronously), so the other side can reuse the buffer.
-                 * The source must be main RAM: psx_mod_psyq_load_image rejects Expansion 1 guest memory. */
-                const uint32_t chr_off = (uint32_t)active_chr * 48u;
-                /* Native 007.dbi 80090644/8009064C still call portrait loader 80092318 at
-                 * stage entry. It uses 80096438 for both source and side rect; 800967C8
-                 * belongs to stage images (loader 800923D0), not the character portraits. */
-                const uint32_t src_clut = psx_mod_read_word(CS_PORTRAIT_TABLE + chr_off + 0x18u);
-                const uint32_t rect_addr = CS_PORTRAIT_TABLE + 0x20u + (uint32_t)s * 48u;
-                /* Native code re-uploads the portrait on cursor moves, possibly a frame after the change is
-                 * seen here, so keep correcting the side rect for a few frames after each change, and every
-                 * frame while both sides share the palette with different versions. */
-                static uint8_t s_settle[2];
-                if (changed || conflict) s_settle[s] = CS_CLUT_SETTLE_FRAMES;
-                if (src_clut != 0) psx_mod_write_half(src_clut + 235u * 2u, want_gaso ? 0x7FFEu : 0x7FFFu);
-                if (src_clut != 0 && s_settle[s] != 0) {
-                    --s_settle[s];
+                /* Update Bi-O CLUT entry 235: 0x7FFF = Bi-O (hash 1B5B54D6C25AC7A0), 0x7FFE = Gas-O (hash 61E197B20D89CB1E) */
+                const uint32_t clut_buf = psx_mod_read_word(0x80096438u + 9u * 48u + 0x18u);
+                if (clut_buf != 0) {
+                    psx_mod_write_half(clut_buf + 235u * 2u, want_gaso ? 0x7FFEu : 0x7FFFu);
+                }
+                const uint32_t clut_buf_ss = psx_mod_read_word(0x800967C8u + 9u * 48u + 0x18u);
+                if (clut_buf_ss != 0) {
+                    psx_mod_write_half(clut_buf_ss + 235u * 2u, want_gaso ? 0x7FFEu : 0x7FFFu);
+                }
+
+                /* Synchronously upload updated CLUT to VRAM so Recomp's HD texture pack immediately detects Gas-O */
+                const uint32_t rect_addr = (select_phase >= 2) ? 0x800967E8u : (0x80096438u + 0x20u + (uint32_t)s * 48u);
+                const uint32_t src_clut = (select_phase >= 2) ? clut_buf_ss : clut_buf;
+                if (src_clut != 0) {
                     const uint32_t rx = psx_mod_read_half(rect_addr + 0u);
                     const uint32_t ry = psx_mod_read_half(rect_addr + 2u);
                     const uint32_t rw = psx_mod_read_half(rect_addr + 4u);
                     const uint32_t rh = psx_mod_read_half(rect_addr + 6u);
-                    if (rw > 0 && rh > 0 && rx < 1024u && ry < 512u && rw * rh * 2u <= CS_CLUT_MAX_BYTES &&
-                        !psx_mod_psyq_load_image(rx, ry, rw, rh, src_clut))
-                        cs_log("charsel: side %d CLUT upload refused (src %08x)", s, src_clut);
+                    if (rw > 0 && rh > 0 && rx < 1024u && ry < 512u) {
+                        psx_mod_psyq_load_image(rx, ry, rw, rh, src_clut);
+                    }
                 }
-                if (!changed) continue;
 
                 /* If switching versions between Bi-O and Gas-O on the same slot, trigger the native portrait vibration/shake */
-                if (was_switch && select_phase < 2u && anim > 2) {
+                if (was_switch && select_phase < 2 && anim > 2) {
                     psx_mod_write_byte(b + 0x18u, 0);
                 }
-                if (select_phase < 2u) {
-                    static const char* const names[2][2] = {{"Comet", "Frida"}, {"Bi-O", "Gas-O"}};
-                    cs_log("charsel: side %d portrait -> %s", s, names[active_chr == CS_CHR_GASO][want_gaso]);
-                }
+                cs_log("charsel: side %d portrait -> %s", s, want_gaso ? "Gas-O" : "Bi-O");
             }
         }
     }
@@ -476,29 +352,6 @@ static void cs_feedback_hook(struct CPUState* cpu, uint32_t address) {
 static void cs_neutral(PSXModPadOutput* out, uint32_t buttons) {
     out->buttons = buttons; out->type = PSX_MOD_PAD_DIGITAL;
     out->lx = out->ly = out->rx = out->ry = 0x80;
-}
-
-#define CS_MIRROR_SB   0x80091B6Cu
-#define CS_MIRROR_W    0xA0C2001Cu
-
-static void cs_mirror_patch(void) {
-    if (!s_enabled || !cs_screen_active()) return;
-    if (psx_mod_read_word(CS_MIRROR_SB - 4u) != 0x38E20001u) return;
-    const uint32_t w = psx_mod_read_word(CS_MIRROR_SB);
-    if (w != CS_MIRROR_W && w != 0u) return;
-    const int g0 = (int8_t)psx_mod_read_byte(CS_PLAYER + 0x1Au);
-    const int g1 = (int8_t)psx_mod_read_byte(CS_PLAYER + 0x20u + 0x1Au);
-    const int c0 = (g0 >= 0 && g0 < 18) ? (int)psx_mod_read_word(0x80096D80u + (uint32_t)g0 * 4u) : -1;
-    const int c1 = (g1 >= 0 && g1 < 18) ? (int)psx_mod_read_word(0x80096D80u + (uint32_t)g1 * 4u) : -1;
-    const int want_nop = (c0 >= 0 && c0 == c1 && bag2jp_bag1_has_version(c0) &&
-                          bag2jp_bag1_get_version(c0, 0) != bag2jp_bag1_get_version(c0, 1)) ? 1 : 0;
-    if (want_nop && w != 0u) {
-        psx_mod_write_code_word(CS_MIRROR_SB, 0u);
-        cs_log("mirror-patch: skip flip char %d (v0=%d v1=%d)", c0,
-               bag2jp_bag1_get_version(c0, 0), bag2jp_bag1_get_version(c0, 1));
-    } else if (!want_nop && w != CS_MIRROR_W) {
-        psx_mod_write_code_word(CS_MIRROR_SB, CS_MIRROR_W);
-    }
 }
 
 /* side = the player block this pad drives (0/1); state is kept per side */
@@ -537,7 +390,6 @@ static int cs_run(int side, const PSXModPadFrame* in, PSXModPadOutput* out) {
                 bag2jp_bag1_set_version(p->chr, p->side, p->version);
                 bag2jp_netsync_send_pick(p->side, p->chr, p->version);   /* online: the other PC too */
             }
-            cs_mirror_patch();
             p->replay_btn = p->costume ? B_TRI : B_CIRCLE;
             p->replay_t = 0; p->phase = P_REPLAY;
             cs_log("confirm: side %d char %d version %s costume %c", p->side, p->chr,
@@ -568,8 +420,6 @@ static int cs_filter(int port, const PSXModPadFrame* in, PSXModPadOutput* out) {
     return cs_run(side, in, out);
 }
 int bag2jp_charsel_pad_filter(const PSXModPadFrame* in, PSXModPadOutput* out) {
-    if ((int)in->player == 0 && bag2jp_vs_cpu_port0(in, out)) return 1;
-    if ((int)in->player == 1 && bag2jp_vs_cpu_port1(in, out)) return 1;
     return cs_filter((int)in->player, in, out);
 }
 /* online (bag2jp_netsync.c): this PC's own pad drives its own side only, before the buttons are
@@ -580,17 +430,9 @@ int bag2jp_charsel_filter_side(int side, const PSXModPadFrame* in, PSXModPadOutp
 }
 static int cs_port0(const PSXModPadFrame* in, PSXModPadOutput* out) {
     if (bag2jp_mods_menu_pad_filter(in, out)) return 1;      /* MODS screen first */
-    return bag2jp_charsel_pad_filter(in, out);
+    return cs_filter(0, in, out);
 }
-static int cs_port1(const PSXModPadFrame* in, PSXModPadOutput* out) {
-    return bag2jp_charsel_pad_filter(in, out);
-}
-int bag2jp_charsel_popup_open(int side) {
-    return (side >= 0 && side <= 1) ? (s_pop[side].phase != P_IDLE) : 0;
-}
-void bag2jp_charsel_mark_dirty(void) {
-    atomic_store(&s_dirty, 1);
-}
+static int cs_port1(const PSXModPadFrame* in, PSXModPadOutput* out) { return cs_filter(1, in, out); }
 
 static const PSXModPadTransform s_tr0 = { sizeof(PSXModPadTransform), PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DIGITAL) |
                                           PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DUALSHOCK), PSX_MOD_PAD_DIGITAL, cs_port0 };
@@ -607,6 +449,8 @@ int bag2jp_charsel_enabled(void) { return s_enabled; }
 /* Mirror rule (FUN_80091AE8): when both players pick the same character and costume, the later one
  * gets the other costume (`sb v0,0x1c(a2)` at 0x80091B6C, v0 = costume ^ 1). Not needed when they
  * picked different game versions of that character: keep the costume. */
+#define CS_MIRROR_SB   0x80091B6Cu
+#define CS_MIRROR_W    0xA0C2001Cu
 static void cs_mirror_hook(struct CPUState* cpu, uint32_t address) {
     (void)address;
     if (!s_enabled) return;
@@ -617,8 +461,7 @@ static void cs_mirror_hook(struct CPUState* cpu, uint32_t address) {
     cs_log("mirror: player %d keeps costume %c (other game version)", side + 1, cpu->gpr[7] ? 'B' : 'A');
 }
 
-/* Prepare the shared descriptor before EACH player's name consumer, not after
- * its draw call (8009347C), which would display the other player's last name. */
+/* Dynamic character name coordinates and per-player background tint hook at 0x8009347C */
 static void cs_char_name_hook(struct CPUState* cpu, uint32_t address) {
     (void)address;
     if (!s_enabled || !cs_screen_active()) return;
@@ -626,27 +469,33 @@ static void cs_char_name_hook(struct CPUState* cpu, uint32_t address) {
     if (s3 < CS_PLAYER || s3 > CS_PLAYER + 0x40u) return;
     const int side = (int8_t)psx_mod_read_byte(s3 + 0x19u);
     const int chr = (int8_t)psx_mod_read_byte(s3 + 0x1Au);
-    if (!cs_is_alt_portrait_chr(chr) || side < 0 || side > 1) return;
+    if (chr != 9 || side < 0 || side > 1) return;
+    const uint32_t b = CS_PLAYER + 0x20u * (uint32_t)side;
+    const int st = (uint8_t)psx_mod_read_byte(b + 0x1Eu);
     const int confirmed_chr = (int)psx_mod_read_word(0x8005E6A0u + (uint32_t)side * 4u);
     const uint32_t select_phase = psx_mod_read_word(0x80096F94u);
     int want_gaso = 0;
     if (select_phase >= 2) {
-        if (confirmed_chr == chr) want_gaso = (bag2jp_bag1_get_version(chr, side) != 0);
+        if (confirmed_chr == 9) want_gaso = (bag2jp_bag1_get_version(9, side) != 0);
     } else {
-        want_gaso = cs_alt_preview(side, chr);
-    }
-    const uint32_t sp = cpu->gpr[29];
-    cs_set_alt_name(chr, want_gaso);
-    if (chr == CS_CHR_FRIDA) {
-        /* Frida keeps Comet's native tint unless her BAG1 version is shown: BAG1 orange. */
-        if (want_gaso) {
-            psx_mod_write_byte(sp + 0x28u, 0xF8u);
-            psx_mod_write_byte(sp + 0x29u, 0x68u);
-            psx_mod_write_byte(sp + 0x2Au, 0x08u);
+        const CsPopup* p = &s_pop[side];
+        if (p->phase == P_OPEN || p->phase == P_REPLAY) {
+            want_gaso = p->version != 0;
+        } else if (p->phase == P_IDLE) {
+            if (st >= 2 || confirmed_chr == 9) want_gaso = (bag2jp_bag1_get_version(9, side) != 0);
+            else want_gaso = 0;
         }
-        return;
     }
+    const uint32_t entry = 0x80096DD8u + 9u * 8u;
+    const uint32_t sp = cpu->gpr[29];
     if (want_gaso) {
+        /* GAS-O embedded at u=0, v=226, w=115, h=29 on sheet 1 (042.tim) */
+        psx_mod_write_byte(entry + 0u, 0);     /* u */
+        psx_mod_write_byte(entry + 1u, 226);   /* v */
+        psx_mod_write_byte(entry + 2u, 115);   /* w */
+        psx_mod_write_byte(entry + 3u, 29);    /* h */
+        psx_mod_write_byte(entry + 4u, 1);     /* sheet_idx = 1 (042.tim) */
+
         /* Independent per-player background tint on CPU stack:
          * 0x80093480 lbu $a0, 0x28($sp) (R)
          * 0x80093484 lbu $a1, 0x29($sp) (G)
@@ -656,6 +505,13 @@ static void cs_char_name_hook(struct CPUState* cpu, uint32_t address) {
         psx_mod_write_byte(sp + 0x29u, 0xE0u);
         psx_mod_write_byte(sp + 0x2Au, 0x30u);
     } else {
+        /* Stock BI-O at u=0, v=62, w=129, h=31 on sheet 0 (041.tim) */
+        psx_mod_write_byte(entry + 0u, 0);
+        psx_mod_write_byte(entry + 1u, 62);
+        psx_mod_write_byte(entry + 2u, 129);
+        psx_mod_write_byte(entry + 3u, 31);
+        psx_mod_write_byte(entry + 4u, 0);
+
         /* Stock Bi-O blue/purple: R=0x40, G=0x48, B=0x90 */
         psx_mod_write_byte(sp + 0x28u, 0x40u);
         psx_mod_write_byte(sp + 0x29u, 0x48u);
@@ -663,37 +519,8 @@ static void cs_char_name_hook(struct CPUState* cpu, uint32_t address) {
     }
 }
 
-/* VS / NOW LOADING names (FUN_800342dc, main exe): v0 = 0x8005147C[chr & 0x1F] was just loaded for
- * side 0 (chr byte 0x80089250, site 0x80034A50) or side 1 (0x80089251, site 0x80034AE0); both sites
- * are `li a3,0x44`. The name table is shared (Ghidra: its only readers are these two loads), so the
- * BAG1 names are swapped per side here (FRIDA VS COMET, GAS-O VS BI-O). */
-#define CS_VS_NAME_W     0x24070044u
-#define CS_VS_COMET_STR  0x80010368u
-#define CS_VS_BIO_STR    0x80010330u
-static void cs_vs_name_hook(struct CPUState* cpu, uint32_t address) {
-    const int side = address == 0x80034AE0u;
-    if (!s_enabled) return;
-    const int alt = cpu->gpr[2] == CS_VS_COMET_STR ? 0 : cpu->gpr[2] == CS_VS_BIO_STR ? 1 : -1;
-    if (alt < 0 || bag2jp_bag1_get_version(alt ? CS_CHR_GASO : CS_CHR_FRIDA, side) == 0) return;
-    static uint32_t s_alt_str = 0; /* "FRIDA\0\0\0" then "GAS-O\0\0\0" */
-    if (s_alt_str == 0) {
-        s_alt_str = psx_mod_alloc_guest_memory(16u, 4u);
-        if (s_alt_str == 0) return;
-        psx_mod_write_word(s_alt_str, 0x44495246u);       /* "FRID" */
-        psx_mod_write_word(s_alt_str + 4u, 0x00000041u);  /* "A\0\0\0" */
-        psx_mod_write_word(s_alt_str + 8u, 0x2D534147u);  /* "GAS-" */
-        psx_mod_write_word(s_alt_str + 12u, 0x0000004Fu); /* "O\0\0\0" */
-    }
-    cpu->gpr[2] = s_alt_str + (uint32_t)alt * 8u;
-}
-
 static void cs_vblank(void) {
-    if (cs_screen_active() && !s_have_glyphs) cs_read_glyphs();
-    cs_update_forced_portraits();
     cs_stage_vblank();
-    cs_mirror_patch();
-    /* Overlay reload restores stock CLUTs independently of our host cache. */
-    if (!cs_screen_active()) s_cur_gaso[0] = s_cur_gaso[1] = -1;
     for (int i = 0; i < 2; ++i) if (s_pop[i].phase == P_OPEN && s_pop[i].open_t < 8) {
         ++s_pop[i].open_t; cs_publish();
     }
@@ -718,7 +545,6 @@ static void cs_activate(void) {
 static void cs_reset(void) {
     atomic_store(&s_pending_sfx, 0);
     s_enabled = 0;
-    psx_mod_set_hd_texture_overrides(NULL, 0);
     s_cur_gaso[0] = -1;
     s_cur_gaso[1] = -1;
     atomic_store(&s_visible, 0);
@@ -731,9 +557,7 @@ PSX_MOD_CONSTRUCTOR(bag2jp_register_charsel_popup) {
     (void)psx_mod_register_vblank_plugin("bag2jp.charsel_popup", cs_vblank);
     (void)psx_mod_register_function_entry_plugin("bag2jp.charsel_popup", 0x80090258u, cs_feedback_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", CS_MIRROR_SB, CS_MIRROR_W, cs_mirror_hook);
-    (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", CS_NAME_DRAW_SITE, CS_NAME_DRAW_WORD, cs_char_name_hook);
-    (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", 0x80034A50u, CS_VS_NAME_W, cs_vs_name_hook);
-    (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", 0x80034AE0u, CS_VS_NAME_W, cs_vs_name_hook);
+    (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", 0x8009347Cu, 0x3C038009u, cs_char_name_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", 0x800917A8u, 0x00531021u, cs_stage_random_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", 0x80093DB0u, 0x145E0002u, cs_stage_name_hook);
     (void)psx_mod_register_instruction_plugin("bag2jp.charsel_popup", 0x80093E38u, 0x0C007EFFu, cs_stage_heat_label_hook);

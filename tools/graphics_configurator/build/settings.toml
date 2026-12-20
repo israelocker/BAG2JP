@@ -1,0 +1,8 @@
+[video]
+renderer = "vulkan"
+window_width = 1280
+render_thread = true
+present_thread = true
+vsync = "immediate"
+quality_preset = "low"
+external_frame_gen = true

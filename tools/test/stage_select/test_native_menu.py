@@ -42,6 +42,7 @@ def remainder(n):
         rd, shift, fn, imm = (word >> 11) & 31, (word >> 6) & 31, word & 63, word & 65535
         if op == 15: registers[rt] = imm << 16
         elif op == 13: registers[rt] = registers[rs] | imm
+        elif op == 12: registers[rt] = registers[rs] & imm
         elif op == 0:
             if fn == 24: hi = ((signed(registers[rs]) * signed(registers[rt])) >> 32) & 0xFFFFFFFF
             elif fn == 16: registers[rd] = hi
@@ -53,14 +54,25 @@ def remainder(n):
         else: raise AssertionError(hex(word))
     return registers[2]
 
-assert remainder(14) == 0, "Random selection still has only 13 stage choices"
+assert remainder(16) == 0, "Random selection does not cover sixteen nonrandom choices"
 for n in list(range(32768)) + [0x7FFFFFFF, 0x7FFFFFFE, 123456789, 1000000000]:
-    assert remainder(n) == n % 14, (n, remainder(n))
-assert struct.unpack_from("<I", image, 0x80091268-base)[0] & 65535 == 15
+    assert remainder(n) == n % 16, (n, remainder(n))
+for addr in (0x80091268, 0x800912D0, 0x80091368, 0x800913D0,
+             0x80091534, 0x800915AC, 0x80091658, 0x800916D0):
+    assert struct.unpack_from("<I", image, addr-base)[0] & 65535 == 17
+for addr in (0x8009121C, 0x80091554, 0x80091594, 0x80091678,
+             0x800916B8, 0x80091744, 0x800917E8, 0x80091914):
+    assert struct.unpack_from("<I", image, addr-base)[0] & 65535 == 16
 order = list(image[0x800963D0-base:0x800963E0-base])
 inverse = list(image[0x800963E0-base:0x800963F0-base])
 assert order[:2] == [0, 0] and order[4:6] == [1, 1]
-assert inverse[12] == 14
+assert order[2] == order[15] == 2 and inverse[2] == 2
+assert inverse[12] == 16 and inverse[0] == 0
+assert image[0x800963d0-base+16] == 0  # existing inverse[0] is RANDOM's read sentinel
 for character in range(12):
     assert order[inverse[character]] == character
-print("PASS: JP word guards, 15-row carousel, inverse mapping and MIPS random modulo 14")
+for row in range(17):
+    forward = row + 1 if row + 1 < 17 else 0
+    backward = forward - 1 if forward else 16
+    assert backward == row
+print("PASS: JP guards, 17-row bounds, 16-byte tables, inverse, wrap and MIPS random modulo 16")

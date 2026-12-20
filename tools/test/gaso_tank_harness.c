@@ -35,9 +35,6 @@ static uint32_t psx_mod_read_word(uint32_t address) {
 static uint16_t psx_mod_read_half(uint32_t address) {
     uint16_t value; memcpy(&value, guest(address, sizeof(value)), sizeof(value)); return value;
 }
-static uint8_t psx_mod_read_byte(uint32_t address) {
-    uint8_t value; memcpy(&value, guest(address, sizeof(value)), sizeof(value)); return value;
-}
 static void psx_mod_write_word(uint32_t address, uint32_t value) {
     memcpy(guest(address, sizeof(value)), &value, sizeof(value));
 }

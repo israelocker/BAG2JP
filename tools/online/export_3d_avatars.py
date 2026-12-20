@@ -116,7 +116,8 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                         changed = True
         else:
             bag3_hipm_torso_head = True
-            y_cut = best_ymax - 12.0
+            b8_y = float(pose_model(model)[8].translation[1])
+            y_cut = b8_y + 1.0
             head_nodes = {8} | {
                 i for i, node in enumerate(model.nodes)
                 if node.parent == 8 and i in rest_world.positions and float(rest_world.positions[i][:, 1].min()) >= y_cut
@@ -212,6 +213,39 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
                 tris_data.extend(struct.pack("<hHHHHHH6f8B", ti, n0, v0, n1, v1, n2, v2, u0, vv0, u1, vv1, u2, vv2, r, g, b, 255, br, bg, bb, hb))
                 n_tris += 1
 
+    # Close the open bottom/back-neck cavity on BAG3 merged torso+hood dancers (Bat, Meat, Duck)
+    extra_hood_verts: dict[int, list[tuple[float, float, float]]] = {}
+    if bag3_hipm_torso_head:
+        h_ni = min(i for i in head_nodes if i != 8 and model.nodes[i].mesh is not None and i in rest_world.positions)
+        h_all = np.concatenate([rest_world.positions[i] for i in head_nodes if i in rest_world.positions and len(rest_world.positions[i]) > 0], axis=0)
+        # Convert world-space hood-base cap into h_ni's local space
+        h_pose = pose_model(model)[h_ni]
+        R_inv = np.linalg.inv(h_pose.draw)
+        t_h = h_pose.translation
+        # Back-only curved hood wall (strictly behind cz_h, sin(ang) <= 0, so it NEVER touches the face in front!)
+        cx_h, cy_h, cz_h = float(h_all[:, 0].mean()), float(h_all[:, 1].min()), float(h_all[:, 2].mean())
+        hh = float(h_all[:, 1].max() - cy_h)
+        rx_h = max(2.2, float(h_all[:, 0].max() - h_all[:, 0].min()) * 0.36)
+        rz_h = max(2.2, float(h_all[:, 2].max() - h_all[:, 2].min()) * 0.32)
+        y_bot, y_top = cy_h + 0.5, cy_h + hh * 0.65
+        base_v = len(model.nodes[h_ni].mesh.vertices)
+        # 7 points along the back semicircle (ang = pi .. 2*pi => cos = -1..+1, sin = 0..-1..0)
+        cap_world = [(cx_h, y_bot, cz_h - 0.5)]
+        for k in range(7):
+            ang = np.pi + np.pi * k / 6.0
+            cap_world.append((cx_h + rx_h * np.cos(ang), y_bot, cz_h - 0.5 + rz_h * np.sin(ang)))
+        for k in range(7):
+            ang = np.pi + np.pi * k / 6.0
+            cap_world.append((cx_h + rx_h * 0.92 * np.cos(ang), y_top, cz_h - 0.5 + rz_h * 0.92 * np.sin(ang)))
+        extra_hood_verts[h_ni] = [tuple((np.array(pt) - t_h) @ R_inv.T) for pt in cap_world]
+        cr, cg, cb = (18, 18, 22) if "dancer_0" in folder else ((180, 12, 12) if "dancer_1" in folder else (14, 56, 155))
+        for k in range(6):
+            b0, b1 = base_v + 1 + k, base_v + 2 + k
+            t0, t1 = base_v + 8 + k, base_v + 9 + k
+            for va, vb, vc in ((base_v, b0, b1), (b0, t0, b1), (b1, t0, t1)):
+                tris_data.extend(struct.pack("<hHHHHHH6f8B", -1, h_ni, va, h_ni, vb, h_ni, vc, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cr, cg, cb, 255, 0, 0, 0, 0))
+                n_tris += 1
+
     # Pre-pose rest & 4 animations to compute stable bounding box and export per-frame node transforms
     # To keep the C engine ultra-simple and 100% exact to pose_model(), export per-frame world (t, R) per node!
     # Wait: 4 anims * 30 frames * ~32 nodes * 12 floats = ~180 KB! Instant O(1) playback at 60 FPS with interpolation!
@@ -276,7 +310,9 @@ def export_character(cid: int, cname: str, folder: str, out_dir: Path) -> Path:
         out.extend(px)
     for ni, node in enumerate(model.nodes):
         is_h = 1 if ni in head_nodes else 0
-        verts = node.mesh.vertices if (node.mesh is not None and ni in rest_world.positions) else []
+        verts = list(node.mesh.vertices) if (node.mesh is not None and ni in rest_world.positions) else []
+        if ni in extra_hood_verts:
+            verts.extend(extra_hood_verts[ni])
         out.extend(struct.pack("<hBBI", int(node.parent), is_h, 0, len(verts)))
         for v in verts:
             out.extend(struct.pack("<3f", float(v[0]), float(v[1]), float(v[2])))

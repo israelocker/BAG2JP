@@ -1,10 +1,8 @@
-"""Instruction plugins must be opted in to native code generation.
+"""Main-executable instruction plugins must be opted in to native code generation.
 
 The runtime only calls instruction plugins from AOT code for sites listed in
 [recompiler] mod_instruction_sites (psxrecomp/runtime/include/mod_plugins.h).
-Overlay code compiled at runtime (gcc/tcc cache shards) follows the same list:
-an unlisted overlay site only fires in the dirty-RAM interpreter, so the
-autoplay, fumble and stage-select hooks were silently skipped when it was stale.
+Overlay sites run through the guarded dirty-RAM interpreter and need no opt-in.
 """
 from pathlib import Path
 import re
@@ -16,7 +14,6 @@ MODS = ROOT / 'mods-src'
 CONFIG = ROOT / 'patches' / 'BAG2JP-game.toml'
 BUILD_GENERATED = Path('D:/Dev/Recomp/BAG2JP-codex-build/BAG2JP/generated')
 MAIN_TEXT = range(0x80010000, 0x80010000 + 0x4D000)  # load_address + text_size
-OVERLAY_BASE = 0x8008F890  # overlay 005 load address
 # Known main-executable sites that intentionally (or pending an owner decision) stay unlisted.
 UNLISTED = {
     0x80049F94: 'anim-trace probe rewrites its code word, so the dirty-RAM interpreter runs it',
@@ -63,15 +60,10 @@ class ModInstructionSitesTest(unittest.TestCase):
                    if site not in listed_sites() and site not in UNLISTED}
         self.assertEqual(missing, {})
 
-    def test_overlay_sites_are_opted_in(self):
-        overlay = {site: name for site, name in registered_sites().items() if site >= OVERLAY_BASE}
-        missing = {hex(site): name for site, name in overlay.items() if site not in listed_sites()}
-        self.assertEqual(missing, {})
-
-    def test_listed_sites_are_registered(self):
+    def test_listed_sites_are_registered_main_executable_sites(self):
         registered = registered_sites()
         for site in listed_sites():
-            self.assertTrue(site in MAIN_TEXT or site >= OVERLAY_BASE, hex(site))
+            self.assertIn(site, MAIN_TEXT)
             self.assertIn(site, registered)
             self.assertNotIn(site, UNLISTED)
 
@@ -84,7 +76,7 @@ class ModInstructionSitesTest(unittest.TestCase):
     @unittest.skipUnless(BUILD_GENERATED.is_dir(), 'build tree not present')
     def test_build_generated_code_calls_listed_sites(self):
         text = ''.join(p.read_text(errors='replace') for p in BUILD_GENERATED.glob('*.c'))
-        for site in listed_sites() & set(MAIN_TEXT):
+        for site in listed_sites():
             self.assertRegex(text, rf'psx_mod_instruction\(cpu, 0x{site:08X}u, 0x[0-9A-F]{{8}}u\);')
         # The controller is emitted through two generated paths, both need the seam.
         self.assertEqual(text.count('psx_mod_instruction(cpu, 0x8002D818u, 0x8E660038u);'), 2)

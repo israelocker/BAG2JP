@@ -1,0 +1,703 @@
+--- a/runtime/src/gpu.c
++++ b/runtime/src/gpu.c
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include "gpu.h"
++#include "gpu_diagnostic_trace.inc"
+ #include "gpu_gl_renderer.h"
+ #include "mod_texture_banks.h"
+ #include "display_scanout.h"
+@@ -3761,6 +3762,9 @@
+ static void depth24_note_upload(uint32_t x, uint32_t w);
+ 
+ static void gp0_commit_cpu_to_vram(void) {
++    uint32_t diagnostic_rect[] = {vram_write_x, vram_write_y, vram_write_w,
++        vram_write_h, ((uint32_t)vram_write_w * vram_write_h + 1u) / 2u};
++    gpu_diag_record("upload_end", "physical_vram", diagnostic_rect, 5);
+     for (uint32_t row = 0; row < vram_write_h; row++)
+         for (uint32_t col = 0; col < vram_write_w; col++)
+             vram_write_pixels[row * vram_write_w + col] =
+@@ -4035,8 +4039,10 @@
+ }
+ 
+ static void ws_clear_all_reveal_margins(void) {
+-    for (int i = 0; i < ws_fb_n; i++)
++    for (int i = 0; i < ws_fb_n; i++) {
++        gpu_diag_wide((int)ws_fb_base[i], 0, 512, 0, 3);
+         gr_wide_clear_margins((int)ws_fb_base[i], 0, 512, 0, 3);
++    }
+ }
+ 
+ static void ws_clear_tagged_rect_reveal(int y, int h) {
+@@ -4058,7 +4064,10 @@
+     int bottom = y + h;
+     if (y < (int)draw_area_top) y = (int)draw_area_top;
+     if (bottom > (int)draw_area_bottom + 1) bottom = (int)draw_area_bottom + 1;
+-    if (bottom > y) gr_wide_clear_margins(base, y, bottom - y, 0, 3);
++    if (bottom > y) {
++        gpu_diag_wide(base, y, bottom - y, 0, 3);
++        gr_wide_clear_margins(base, y, bottom - y, 0, 3);
++    }
+ }
+ 
+ /* Stage-init already clears both synthetic margins once. Do not keep clearing
+@@ -4234,7 +4243,27 @@
+     s_d24_prev_disp_h = 0;
+ }
+ 
++static int gpu_diag_pending(void) { return gp0_state != GP0_IDLE; }
++
++static void gpu_diag_state(const char *kind) {
++    if (!gpu_diag.file) return;
++    /* v1 fixed field order: draw mode components(0..7), draw area(8..11),
++     * offset(12..13), display start/mode/ranges(14..26), parser/upload(27..34).
++     * Signed offsets are encoded as two's-complement u32, no GPU read side effects. */
++    uint32_t v[] = {texpage_x,texpage_y,semi_transparency,texpage_colors,
++        dither_enabled,draw_to_display,texture_disable,texture_window_value,
++        draw_area_left,draw_area_top,draw_area_right,draw_area_bottom,
++        (uint32_t)draw_offset_x,(uint32_t)draw_offset_y,display_area_x,display_area_y,
++        hres1,hres2,vres,video_mode,display_depth,vertical_interlace,display_disabled,
++        h_display_x1,h_display_x2,v_display_y1,v_display_y2,(uint32_t)gp0_state,
++        vram_write_x,vram_write_y,vram_write_w,vram_write_h,vram_write_col,vram_write_row,
++        vram_write_remaining,set_mask_bit,check_mask_bit};
++    gpu_diag_record(kind,"guest_gpu",v,(unsigned)(sizeof(v)/sizeof(v[0])));
++}
++
+ void gpu_init(void) {
++    gpu_diag_interrupt(GPU_DIAG_DISCONTINUITY);
++    gpu_diag.guest_seen = 0;
+     gpu_reset_state(1);
+     video_mode = s_power_on_video_mode;
+     (void)psx_video_timing_set_pal((int)video_mode);
+@@ -4481,6 +4510,7 @@
+ }
+ 
+ void gpu_vblank_tick(void) {
++    gpu_diag_vblank();
+     lcf ^= 1;
+     gpu_timeline_note(GTL_VBLANK, lcf, 0);
+     /* GPUSTAT.13 (interlace FIELD): on real hardware this alternates per
+@@ -6563,6 +6593,9 @@
+     /* 0 means max dimension */
+     vram_write_w = (w == 0) ? 0x400 : (uint16_t)w;
+     vram_write_h = (h == 0) ? 0x200 : (uint16_t)h;
++    uint32_t diagnostic_rect[] = {vram_write_x,vram_write_y,vram_write_w,vram_write_h,
++        ((uint32_t)vram_write_w * vram_write_h + 1u) / 2u};
++    gpu_diag_record("upload_begin","physical_vram",diagnostic_rect,5);
+     gr_vram_upload_begin(vram_write_x, vram_write_y, vram_write_w, vram_write_h);
+ 
+     /* A full history retains old uploads; later transfers must not append
+@@ -7595,6 +7628,7 @@
+     uint8_t opcode = (gp0_cmd_buf[0] >> 24) & 0xFF;
+     gp0_opcode_count[opcode]++;
+     gp0_ring_record(gp0_cmd_buf, gp0_words_needed);
++    gpu_diag_record("gp0_packet", "guest_gpu", gp0_cmd_buf, (unsigned)gp0_words_needed);
+     extern void ws_bg_phase_note(uint32_t op);
+     ws_bg_phase_note(opcode);   /* native-wide 2D-backdrop stretch: background-phase latch */
+     if (ws_view_camera_addr || ws_view_manual || g_bg2d_host_size) {
+@@ -7612,6 +7646,8 @@
+             ws_is_fb_base(draw_area_left)) {
+             clear_frame[draw_area_top] = (uint32_t)s_frame_count + 1u;
+             clear_generation[draw_area_top] = g_bg2d_host_generation;
++            gpu_diag_wide((int)draw_area_left, (int)draw_area_top,
++                (int)draw_area_bottom - (int)draw_area_top + 1, 0, 3);
+             gr_wide_clear_margins((int)draw_area_left, (int)draw_area_top,
+                 (int)draw_area_bottom - (int)draw_area_top + 1, 0, 3);
+         }
+@@ -7851,6 +7887,9 @@
+ }
+ 
+ static void gpu_write_gp0_body(uint32_t val) {
++    gpu_diag.guest_seen = 1;
++    if (gp0_state == GP0_POLYLINE_MONO || gp0_state == GP0_POLYLINE_SHADED)
++        gpu_diag_record("polyline_word", "guest_gpu", &val, 1);
+     gp0_write_count++;
+ 
+     /* State: consuming pixel data for CPU→VRAM transfer */
+@@ -8003,6 +8042,7 @@
+     int word_count = gp0_command_word_count(opcode);
+ 
+     if (word_count == 0) {
++        gpu_diag_interrupt(GPU_DIAG_PACKET);
+         /* Unknown command — fatal halt with rings queryable post-mortem */
+         static char reason[96];
+         snprintf(reason, sizeof(reason),
+@@ -8011,6 +8051,7 @@
+     }
+ 
+     if (word_count < 0) {
++        gpu_diag_record("polyline_word", "guest_gpu", &val, 1);
+         /* Variable-length polyline command.
+          * Mono  (0x48-0x4F): [cmd+color] [v0] [v1] ... [terminator]
+          * Shaded(0x58-0x5F): [cmd+C0] [v0] [C1] [v1] ... [terminator]
+@@ -8201,7 +8242,11 @@
+ }
+ 
+ void gpu_write_gp1(uint32_t val) {
++    gpu_diag.guest_seen = 1;
+     uint32_t cmd = (val >> 24) & 0x3F;
++    gpu_diag_record("gp1", "guest_gpu", &val, 1);
++    if ((cmd == 0 || cmd == 1) && gpu_diag_pending())
++        gpu_diag_interrupt(GPU_DIAG_INTERRUPTED);
+ 
+     switch (cmd) {
+         case 0x00: gp1_reset(); break;
+@@ -8220,6 +8265,7 @@
+             gp1_get_info(val); break;
+         default: {
+             static char reason[96];
++            gpu_diag_interrupt(GPU_DIAG_PACKET);
+             snprintf(reason, sizeof(reason),
+                      "GPU GP1 unknown command 0x%02X (word 0x%08X)", cmd, val);
+             psx_fatal_halt(reason);
+@@ -8398,6 +8444,7 @@
+ #undef APPEND
+ }
+ int gpu_snapshot_read(const uint8_t *p, uint32_t len) {
++    gpu_diag_interrupt(GPU_DIAG_DISCONTINUITY);
+     PstR r;
+     if (len != gpu_snapshot_bytes()) return 0;
+     pst_r_init(&r, p, len);
+@@ -8561,6 +8608,7 @@
+ }
+ 
+ void gpu_pass_checkpoint_restore(void) {
++    gpu_diag_interrupt(GPU_DIAG_DISCONTINUITY);
+     PstR r;
+     if (!s_pass_regs_len) return;
+     pst_r_init(&r, s_pass_regs, s_pass_regs_len);
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -126,6 +126,7 @@
+ extern "C" uint32_t g_guest_last_store_addr, g_guest_last_store_val;
+ #include "overlay_backend.h"
+ #include "gpu.h"
++#include "gpu_diagnostic_trace.h"
+ #include "draw_distance.h"
+ #include "mod_immediate.h"
+ #include "display_scanout.h"
+@@ -17427,6 +17428,20 @@
+ }
+ 
+ int main(int argc, char** argv) {
++    GpuDiagnosticOptions gpu_diagnostic_options = {};
++    bool gpu_diagnostic_started = false;
++    /* Validate all-or-none diagnostics before startup can write anything. No
++     * persistent settings or environment fallback for this opt-in path. */
++    for (int i = 1; i < argc; i++) {
++        int parsed = gpu_diagnostic_parse_arg(&gpu_diagnostic_options, argv[i],
++                                               i + 1 < argc ? argv[i + 1] : nullptr);
++        if (parsed < 0) { std::fprintf(stderr,"invalid GPU diagnostic argument\n"); return 2; }
++        if (parsed) ++i;
++    }
++    if (!gpu_diagnostic_options_valid(&gpu_diagnostic_options)) {
++        std::fprintf(stderr,"GPU diagnostics require file and all three finite budgets\n");
++        return 2;
++    }
+     g_main_argc = argc;
+     g_main_argv = argv;
+     const int regional_result = PSXRecompV4::regional::startup(argc, argv);
+@@ -17579,6 +17594,8 @@
+             bios_path = consume_path_arg(i);
+             bios_from_cli = true;
+             bios_explicit = true;
++        } else if (std::strncmp(argv[i], "--gpu-trace", 11) == 0) {
++            ++i; /* Already strictly parsed before startup; don't reinterpret values. */
+         } else if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
+             game_config_path = consume_path_arg(i);
+         } else if (std::strcmp(argv[i], "--disc") == 0 && i + 1 < argc) {
+@@ -20371,6 +20388,17 @@
+                      g_headless && g_video_renderer != 0 ? " (headless)" : "");
+     }
+     gpu_init();
++    if (gpu_diagnostic_options.seen && !gpu_diagnostic_started) {
++        gpu_diagnostic_started = true;
++        /* Register BEFORE opening: on registration failure there must be no
++         * early successful footer followed by unobserved gameplay. */
++        if (std::atexit([] { (void)gpu_diagnostic_stop(); }) != 0) {
++            std::fprintf(stderr,"GPU_DIAG_START no shutdown handler; no trace opened\n");
++        } else if (!gpu_diagnostic_start(gpu_diagnostic_options.path, gpu_diagnostic_options.events,
++                                  gpu_diagnostic_options.bytes, gpu_diagnostic_options.frames)) {
++            std::fprintf(stderr,"GPU_DIAG_START failed; diagnostic evidence invalid\n");
++        }
++    }
+     /* This session's internal resolution: the title's baseline and the
+      * Internal Resolution mod's request from start_mod_session's activation
+      * (first boot and rematch alike); the env overrides below still win. */
+--- a/runtime/tests/test_gpu_gp0_history_guard.py
++++ b/runtime/tests/test_gpu_gp0_history_guard.py
+@@ -532,6 +532,8 @@
+         cmd.append("-Wl,-dead_strip")
+     else:
+         cmd.append("-Wl,--gc-sections")
++    if platform.system() == "Linux":
++        cmd.append("-lm")
+     cmd.extend(["-o", str(exe)])
+     subprocess.run(cmd, cwd=work, check=True)
+     return exe
+--- /dev/null
++++ b/runtime/include/gpu_diagnostic_trace.h
+@@ -0,0 +1,33 @@
++#ifndef GPU_DIAGNOSTIC_TRACE_H
++#define GPU_DIAGNOSTIC_TRACE_H
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Single emulation-thread ownership; no debugger, env or persistent settings.
++ * JSONL v1: header, sequenced guest-submission events, candidate footer.
++ * Require GPU_DIAG_CLOSE close_ok=1 complete=1 in the matching runtime log.
++ * NOT GL completion or allocation safety: direct backend producers remain
++ * explicitly uncovered, allocation_complete=false. No no-conflict certificate. */
++#define GPU_DIAG_MAX_EVENTS UINT64_C(16000000)
++#define GPU_DIAG_MAX_BYTES UINT64_C(1073741824)
++#define GPU_DIAG_MAX_FRAMES UINT64_C(54000)
++enum {
++    GPU_DIAG_BUDGET = 1u, GPU_DIAG_IO = 2u, GPU_DIAG_PACKET = 4u,
++    GPU_DIAG_INTERRUPTED = 8u, GPU_DIAG_DISCONTINUITY = 16u,
++    GPU_DIAG_LATE_START = 32u
++};
++int gpu_diagnostic_start(const char *path, uint64_t events, uint64_t bytes, uint64_t frames);
++int gpu_diagnostic_stop(void);
++/* 0=ordinary arg, 1=consumed flag/value, -1=malformed diagnostic arg. */
++typedef struct GpuDiagnosticOptions {
++    const char *path;
++    uint64_t events, bytes, frames;
++    unsigned seen;
++} GpuDiagnosticOptions;
++int gpu_diagnostic_parse_arg(GpuDiagnosticOptions *o, const char *arg, const char *value);
++int gpu_diagnostic_options_valid(const GpuDiagnosticOptions *o);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/runtime/src/gpu_diagnostic_trace.inc
+@@ -0,0 +1,172 @@
++/* Included once by gpu.c. Fixed memory, no renderer-thread I/O or locks. */
++#include "gpu_diagnostic_trace.h"
++#include <inttypes.h>
++#include <stdlib.h>
++#include <stdio.h>
++#include <string.h>
++
++enum { GPU_DIAG_LINE_BYTES = 2048, GPU_DIAG_FOOTER_RESERVE = 256,
++       GPU_DIAG_MAX_WORDS = 40, GPU_DIAG_IO_BUFFER = 4096 };
++static struct {
++    FILE *file;
++    uint64_t attempted, written, dropped, bytes, max_events, max_bytes, max_frames;
++    uint64_t first_frame, last_frame, vblanks;
++    uint32_t errors;
++    int guest_seen;
++    char io_buffer[GPU_DIAG_IO_BUFFER];
++} gpu_diag;
++extern uint64_t s_frame_count;
++static void gpu_diag_state(const char *kind);
++static int gpu_diag_pending(void);
++
++/* Host fault harness substitutes stdio at compile time, no runtime fault API. */
++#ifndef GPU_DIAG_FWRITE
++#define GPU_DIAG_FWRITE fwrite
++#endif
++#ifndef GPU_DIAG_FFLUSH
++#define GPU_DIAG_FFLUSH fflush
++#endif
++#ifndef GPU_DIAG_FCLOSE
++#define GPU_DIAG_FCLOSE fclose
++#endif
++
++static int gpu_diag_write(const char *line, size_t n) {
++    if (gpu_diag.errors & GPU_DIAG_IO) return 0;
++    if (n > gpu_diag.max_bytes - gpu_diag.bytes) {
++        gpu_diag.errors |= GPU_DIAG_BUDGET;
++        return 0;
++    }
++    size_t done = GPU_DIAG_FWRITE(line, 1, n, gpu_diag.file);
++    gpu_diag.bytes += done;
++    if (done != n) { gpu_diag.errors |= GPU_DIAG_IO; return 0; }
++    return 1;
++}
++
++static void gpu_diag_record(const char *kind, const char *domain,
++                            const uint32_t *words, unsigned count) {
++    if (!gpu_diag.file) return;
++    uint64_t seq = ++gpu_diag.attempted;
++    if (s_frame_count < gpu_diag.last_frame)
++        gpu_diag.errors |= GPU_DIAG_DISCONTINUITY;
++    gpu_diag.last_frame = s_frame_count;
++    if (s_frame_count - gpu_diag.first_frame >= gpu_diag.max_frames ||
++        seq > gpu_diag.max_events) gpu_diag.errors |= GPU_DIAG_BUDGET;
++    if (count > GPU_DIAG_MAX_WORDS || (count && !words))
++        gpu_diag.errors |= GPU_DIAG_PACKET;
++    if (gpu_diag.errors & (GPU_DIAG_BUDGET | GPU_DIAG_IO | GPU_DIAG_PACKET)) {
++        gpu_diag.dropped++;
++        return;
++    }
++    char line[GPU_DIAG_LINE_BYTES];
++    int used = snprintf(line, sizeof(line),
++        "{\"kind\":\"%s\",\"domain\":\"%s\",\"seq\":%" PRIu64
++        ",\"frame\":%" PRIu64 ",\"count\":%u,\"words\":[", kind, domain, seq,
++        s_frame_count, count);
++    for (unsigned i = 0; i < count && used > 0 && (size_t)used < sizeof(line); i++) {
++        int n = snprintf(line + used, sizeof(line) - (size_t)used, "%s%" PRIu32,
++                         i ? "," : "", words[i]);
++        if (n < 0) { used = -1; break; }
++        used += n;
++    }
++    if (used <= 0 || (size_t)used + 4 >= sizeof(line)) {
++        gpu_diag.errors |= GPU_DIAG_PACKET; gpu_diag.dropped++; return;
++    }
++    memcpy(line + used, "]}\n", 3); used += 3;
++    if (gpu_diag.bytes + (uint64_t)used + GPU_DIAG_FOOTER_RESERVE > gpu_diag.max_bytes) {
++        gpu_diag.errors |= GPU_DIAG_BUDGET; gpu_diag.dropped++; return;
++    }
++    if (gpu_diag_write(line, (size_t)used)) gpu_diag.written++;
++    else gpu_diag.dropped++;
++}
++
++static void gpu_diag_interrupt(uint32_t reason) {
++    if (!gpu_diag.file) return;
++    gpu_diag.errors |= reason;
++    gpu_diag_record("discontinuity", "guest_gpu", &reason, 1);
++}
++
++static void gpu_diag_wide(int base, int y, int h, int color, int sides) {
++    uint32_t v[] = {(uint32_t)base,(uint32_t)y,(uint32_t)h,(uint32_t)color,(uint32_t)sides};
++    gpu_diag_record("wide_clear_margins", "synthetic_wide", v, 5);
++}
++
++static void gpu_diag_vblank(void) {
++    if (!gpu_diag.file) return;
++    if (++gpu_diag.vblanks > gpu_diag.max_frames) gpu_diag.errors |= GPU_DIAG_BUDGET;
++    gpu_diag_state("vblank");
++}
++
++int gpu_diagnostic_start(const char *path, uint64_t events, uint64_t bytes, uint64_t frames) {
++    if (gpu_diag.file || !path || !*path || !events || events > GPU_DIAG_MAX_EVENTS ||
++        !bytes || bytes > GPU_DIAG_MAX_BYTES || !frames || frames > GPU_DIAG_MAX_FRAMES)
++        return 0;
++    FILE *f = fopen(path, "wbx"); /* exclusive: never truncate user evidence */
++    if (!f) { fprintf(stderr,"GPU_DIAG_OPEN failed\n"); return 0; }
++    int seen = gpu_diag.guest_seen;
++    memset(&gpu_diag, 0, sizeof(gpu_diag));
++    gpu_diag.file=f; gpu_diag.guest_seen=seen;
++    gpu_diag.max_events=events; gpu_diag.max_bytes=bytes; gpu_diag.max_frames=frames;
++    gpu_diag.first_frame=gpu_diag.last_frame=s_frame_count;
++    if (setvbuf(f,gpu_diag.io_buffer,_IOFBF,sizeof(gpu_diag.io_buffer)))
++        gpu_diag.errors |= GPU_DIAG_IO;
++    if (seen || gpu_diag_pending()) gpu_diag.errors |= GPU_DIAG_LATE_START;
++    const char header[] = "{\"kind\":\"header\",\"schema\":1,\"semantics\":\"guest_submission\","
++        "\"uncovered\":[\"backend_direct_producers\"],\"allocation_complete\":false}\n";
++    gpu_diag_write(header,sizeof(header)-1);
++    gpu_diag_state("initial");
++    return 1;
++}
++
++int gpu_diagnostic_stop(void) {
++    if (!gpu_diag.file) return 1;
++    if (gpu_diag_pending()) gpu_diag.errors |= GPU_DIAG_INTERRUPTED;
++    /* A file cannot attest its own close: require the final runtime-log ack. */
++    if (GPU_DIAG_FFLUSH(gpu_diag.file)) gpu_diag.errors |= GPU_DIAG_IO;
++    char line[GPU_DIAG_FOOTER_RESERVE];
++    int n=snprintf(line,sizeof(line),"{\"kind\":\"footer\",\"attempted\":%" PRIu64
++        ",\"written\":%" PRIu64 ",\"dropped\":%" PRIu64 ",\"errors\":%u,"
++        "\"complete\":%s,\"allocation_complete\":false,\"requires_close_ack\":true}\n",
++        gpu_diag.attempted,gpu_diag.written,gpu_diag.dropped,gpu_diag.errors,
++        gpu_diag.errors ? "false" : "true");
++    int footer = n > 0 && (size_t)n < sizeof(line) && gpu_diag_write(line,(size_t)n);
++    if (GPU_DIAG_FFLUSH(gpu_diag.file)) gpu_diag.errors |= GPU_DIAG_IO;
++    int closed = GPU_DIAG_FCLOSE(gpu_diag.file) == 0;
++    if (!closed) gpu_diag.errors |= GPU_DIAG_IO;
++    gpu_diag.file=NULL;
++    int ok = footer && !gpu_diag.errors;
++    fprintf(stderr,"GPU_DIAG_CLOSE close_ok=%d complete=%d attempted=%" PRIu64
++        " written=%" PRIu64 " dropped=%" PRIu64 " errors=%u\n",
++        closed,ok,gpu_diag.attempted,gpu_diag.written,gpu_diag.dropped,gpu_diag.errors);
++    return ok;
++}
++
++static int gpu_diag_number(const char *value, uint64_t limit, uint64_t *out) {
++    uint64_t n=0;
++    if (!value || !*value) return 0;
++    for (const char *p=value; *p; p++) {
++        if (*p<'0' || *p>'9' || n > (limit-(unsigned)(*p-'0'))/10u) return 0;
++        n=n*10u+(unsigned)(*p-'0');
++    }
++    if (!n || n>limit) return 0;
++    *out=n; return 1;
++}
++
++int gpu_diagnostic_parse_arg(GpuDiagnosticOptions *o,const char *arg,const char *value) {
++    unsigned bit=0; uint64_t limit=0,*target=NULL;
++    if (!o || !arg) return -1;
++    if (!strcmp(arg,"--gpu-trace-file")) bit=1;
++    else if (!strcmp(arg,"--gpu-trace-max-events")) { bit=2; limit=GPU_DIAG_MAX_EVENTS; target=&o->events; }
++    else if (!strcmp(arg,"--gpu-trace-max-bytes")) { bit=4; limit=GPU_DIAG_MAX_BYTES; target=&o->bytes; }
++    else if (!strcmp(arg,"--gpu-trace-max-frames")) { bit=8; limit=GPU_DIAG_MAX_FRAMES; target=&o->frames; }
++    else return strncmp(arg,"--gpu-trace",11) == 0 ? -1 : 0;
++    if (!value || !*value || (o->seen & bit)) return -1;
++    if (bit==1) { if (!strncmp(value,"--",2)) return -1; o->path=value; }
++    else if (!gpu_diag_number(value,limit,target)) return -1;
++    o->seen |= bit; return 1;
++}
++
++int gpu_diagnostic_options_valid(const GpuDiagnosticOptions *o) {
++    return o && (o->seen==0 || (o->seen==15 && o->path && *o->path &&
++        o->events && o->events<=GPU_DIAG_MAX_EVENTS && o->bytes && o->bytes<=GPU_DIAG_MAX_BYTES &&
++        o->frames && o->frames<=GPU_DIAG_MAX_FRAMES));
++}
+--- /dev/null
++++ b/runtime/tests/test_gpu_diagnostic_trace.py
+@@ -0,0 +1,251 @@
++#!/usr/bin/env python3
++"""Actual no-debug-tools GPU parser, not GL rasterization or game acceptance."""
++from __future__ import annotations
++
++import json
++from pathlib import Path
++import subprocess
++import tempfile
++import unittest
++import argparse
++import sys
++
++import test_gpu_gp0_history_guard as seam
++
++ROOT = Path(__file__).resolve().parents[2]
++ARTIFACT_DIR: Path | None = None
++DRIVER = r'''
++#include "gpu.h"
++#include "gpu_diagnostic_trace.h"
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++static int fault_mode;
++size_t gpu_test_fwrite(const void *p,size_t size,size_t n,FILE *f) {
++    if (fault_mode==1) return 0;
++    if (fault_mode==4) return fwrite(p,size,n/2,f);
++    return fwrite(p,size,n,f);
++}
++int gpu_test_fflush(FILE *f) { int r=fflush(f); return fault_mode==2 ? EOF : r; }
++int gpu_test_fclose(FILE *f) { int r=fclose(f); return fault_mode==3 ? EOF : r; }
++extern uint64_t s_frame_count;
++void gpu_ws_set_clear_reveal(int);
++uint32_t gpu_snapshot_bytes(void);
++void gpu_snapshot_write(uint8_t *);
++int gpu_snapshot_read(const uint8_t *, uint32_t);
++static void upload(int complete) {
++    gpu_write_gp0(0xa0000000); gpu_write_gp0(40 | (9<<16));
++    gpu_write_gp0(4 | (1<<16)); gpu_write_gp0(0x22221111);
++    if (complete) gpu_write_gp0(0x44443333);
++}
++int main(int argc, char **argv) {
++    if (argc != 3) return 2;
++    const char *mode = argv[1];
++    fault_mode = !strcmp(mode,"write") ? 1 : !strcmp(mode,"flush") ? 2 :
++                 !strcmp(mode,"close") ? 3 : !strcmp(mode,"shortwrite") ? 4 : 0;
++    gpu_init();
++    if (!strcmp(mode,"late")) gpu_write_gp1(0x03000000);
++    if (!strcmp(mode,"cli")) {
++        GpuDiagnosticOptions o={0};
++        if (!gpu_diagnostic_options_valid(&o)) return 6;
++        if (gpu_diagnostic_parse_arg(&o,"--ordinary",NULL)!=0) return 7;
++        if (gpu_diagnostic_parse_arg(&o,"--gpu-trace-file",argv[2])!=1 ||
++            gpu_diagnostic_options_valid(&o)) return 8;
++        if (gpu_diagnostic_parse_arg(&o,"--gpu-trace-max-events","16000000")!=1 ||
++            gpu_diagnostic_parse_arg(&o,"--gpu-trace-max-bytes","1073741824")!=1 ||
++            gpu_diagnostic_parse_arg(&o,"--gpu-trace-max-frames","54000")!=1 ||
++            !gpu_diagnostic_options_valid(&o)) return 9;
++        if (gpu_diagnostic_parse_arg(&o,"--gpu-trace-file",argv[2])!=-1) return 10;
++        const char *bad[]={"0","-1","true","1.5","16000001","9999999999999999999999999",NULL};
++        for(int i=0;i<7;i++) {
++            GpuDiagnosticOptions b={0};
++            if(gpu_diagnostic_parse_arg(&b,"--gpu-trace-max-events",bad[i])!=-1) return 11;
++        }
++        return 0;
++    }
++    uint64_t events = !strcmp(mode,"events") ? 2 : 1000;
++    uint64_t bytes = !strcmp(mode,"bytes") ? 512 : 1000000;
++    uint64_t frames = !strcmp(mode,"frames") ? 1 : 100;
++    int on = strcmp(mode,"off") != 0;
++    if (on && !gpu_diagnostic_start(argv[2],events,bytes,frames)) return 3;
++    gpu_write_gp0(0xe1000009); gpu_write_gp0(0xe2000101);
++    gpu_write_gp1(0x05040020);
++    if (!strcmp(mode,"wide")) {
++        gpu_ws_configure(16,9,0,0,2); gpu_ws_set_clear_reveal(1);
++        gpu_write_gp1(0x03000000); gpu_write_gp1(0x03000001);
++    }
++    gpu_write_gp0(0xe3000000); gpu_write_gp0(0xe407ffff);
++    gpu_write_gp0(0xe5000000); gpu_write_gp0(0xe6000000);
++    /* Sprite inherits E1; GT4 carries its own TPAGE and all twelve words. */
++    gpu_write_gp0(0x640000ff); gpu_write_gp0(10 | (20<<16));
++    gpu_write_gp0(0x3f7a0102); gpu_write_gp0(16 | (16<<16));
++    const uint32_t gt4[]={0x3c00ffff,0,0x3f7a0000,0,10,0x000c0102,
++                         0,0x000a0000,0x00000304,0,0x000a000a,0x12340304};
++    for(unsigned i=0;i<12;i++) gpu_write_gp0(gt4[i]);
++    /* Both variable-length paths bypass gp0_execute_command. */
++    gpu_write_gp0(0x4800007f); gpu_write_gp0(1 | (2<<16));
++    gpu_write_gp0(3 | (4<<16)); gpu_write_gp0(5 | (6<<16));
++    gpu_write_gp0(0x55555555);
++    gpu_write_gp0(0x5800007f); gpu_write_gp0(1 | (2<<16));
++    gpu_write_gp0(0x00ff00); gpu_write_gp0(3 | (4<<16));
++    gpu_write_gp0(0x55555555);
++    upload(strcmp(mode,"partial") && strcmp(mode,"reset"));
++    if (!strcmp(mode,"reset")) gpu_write_gp1(0x01000000);
++    if (!strcmp(mode,"unknown_gp1")) gpu_write_gp1(0x3f000000);
++    if (!strcmp(mode,"restore")) {
++        uint32_t n = gpu_snapshot_bytes(); uint8_t *p = malloc(n);
++        gpu_snapshot_write(p); if (!gpu_snapshot_read(p,n)) return 4; free(p);
++    }
++    s_frame_count++; gpu_vblank_tick();
++    s_frame_count++; gpu_vblank_tick();
++    if (!strcmp(mode,"rewind")) { s_frame_count=0; gpu_write_gp1(0x03000000); }
++    if (!strcmp(mode,"collect")) gpu_write_gp0(0x020000ff);
++    if (!strcmp(mode,"poly")) gpu_write_gp0(0x4800007f);
++    int ok = on ? gpu_diagnostic_stop() : 1;
++    /* Full guest snapshot + full CPU VRAM, compared off/on by Python. */
++    char path[4096]; snprintf(path,sizeof(path),"%s.state",argv[2]);
++    FILE *f = fopen(path,"wb"); if (!f) return 5;
++    uint32_t n = gpu_snapshot_bytes(); uint8_t *p=malloc(n);
++    gpu_snapshot_write(p); fwrite(p,1,n,f); free(p);
++    for (int y=0;y<512;y++) for(int x=0;x<1024;x++) {
++        uint16_t pixel=gpu_vram_peek(x,y); fwrite(&pixel,2,1,f);
++    }
++    fclose(f); printf("ok=%d\n",ok); return 0;
++}
++'''
++
++
++class GpuDiagnosticTest(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls) -> None:
++        if not (ROOT / "runtime/include/gpu_diagnostic_trace.h").exists():
++            raise AssertionError("Missing opt-in GPU diagnostic exporter (feature RED)")
++        cls.tmp = tempfile.TemporaryDirectory(prefix="gpu-diagnostic-")
++        cls.work = Path(cls.tmp.name)
++        (cls.work / "driver.c").write_text(DRIVER, encoding="utf-8")
++        # Fatal handler has a void contract, not noreturn. Allow return here so
++        # an error must stay invalid even if shutdown later writes a footer.
++        stubs=seam.STUBS_C.replace('fprintf(stderr, "%s\\n", reason); abort();',
++                                  'fprintf(stderr, "%s\\n", reason);')
++        (cls.work / "stubs.c").write_text(stubs, encoding="utf-8")
++        (cls.work / "fault.h").write_text('#include <stdio.h>\n'
++            'size_t gpu_test_fwrite(const void *,size_t,size_t,FILE *);\n'
++            'int gpu_test_fflush(FILE *);\nint gpu_test_fclose(FILE *);\n'
++            '#define GPU_DIAG_FWRITE gpu_test_fwrite\n'
++            '#define GPU_DIAG_FFLUSH gpu_test_fflush\n'
++            '#define GPU_DIAG_FCLOSE gpu_test_fclose\n', encoding="utf-8")
++        cls.exe = cls.work / "driver"
++        subprocess.run(["gcc", "-std=c11", "-O2", "-Werror=implicit-function-declaration", "-DPSX_NO_DEBUG_TOOLS",
++                        "-include", str(cls.work/"fault.h"),
++                        "-ffunction-sections", "-fdata-sections", "-I", str(ROOT / "runtime/include"),
++                        str(cls.work / "driver.c"), str(ROOT / "runtime/src/gpu.c"),
++                        str(ROOT / "runtime/src/gpu_timeline.c"), str(cls.work / "stubs.c"),
++                        "-Wl,--gc-sections", "-lm", "-o", str(cls.exe)], check=True)
++
++    @classmethod
++    def tearDownClass(cls) -> None:
++        if ARTIFACT_DIR is not None and hasattr(cls,"sample"):
++            path,stderr=cls.sample
++            ARTIFACT_DIR.mkdir(parents=True,exist_ok=False)
++            (ARTIFACT_DIR/'sample.jsonl').write_bytes(path.read_bytes())
++            (ARTIFACT_DIR/'sample-stderr.log').write_text(stderr,encoding='utf-8')
++        cls.tmp.cleanup()
++
++    def capture(self, mode: str) -> tuple[Path, list[dict], subprocess.CompletedProcess]:
++        path = self.work / (self.id().split(".")[-1] + "-" + mode + ".jsonl")
++        result = subprocess.run([str(self.exe), mode, str(path)], check=True,
++                                capture_output=True, text=True)
++        rows = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
++        if mode == "on": type(self).sample=(path,result.stderr)
++        return path, rows, result
++
++    def test_order_and_polylines(self) -> None:
++        _, rows, result = self.capture("on")
++        events = rows[1:-1]
++        self.assertEqual(rows[0]["semantics"], "guest_submission")
++        self.assertEqual([e["seq"] for e in events], list(range(1,len(events)+1)))
++        self.assertEqual([e["words"][0] for e in events if e["kind"] == "gp1"], [0x05040020])
++        poly = [e for e in events if e["kind"] == "polyline_word"]
++        self.assertEqual(len(poly), 10)
++        self.assertEqual(sum(e["words"][0] == 0x55555555 for e in poly), 2)
++        self.assertEqual(sum(e["kind"] == "upload_begin" for e in events), 1)
++        self.assertEqual(sum(e["kind"] == "upload_end" for e in events), 1)
++        gt4=[e for e in events if e["kind"]=="gp0_packet" and e['words'][0]==0x3c00ffff]
++        self.assertEqual(len(gt4),1)
++        self.assertEqual(gt4[0]['count'],12)
++        self.assertEqual(gt4[0]['words'][-1],0x12340304)
++        self.assertTrue(rows[-1]["complete"])
++        self.assertEqual(rows[-1]["dropped"], 0)
++        self.assertFalse(rows[-1]["allocation_complete"])
++        self.assertIn("GPU_DIAG_CLOSE close_ok=1", result.stderr)
++
++    def test_off_on_state_identical_and_off_creates_no_trace(self) -> None:
++        off, rows, _ = self.capture("off")
++        on, _, _ = self.capture("on")
++        self.assertEqual(rows, [])
++        self.assertFalse(off.exists())
++        self.assertEqual(Path(str(off)+".state").read_bytes(), Path(str(on)+".state").read_bytes())
++
++    def test_incomplete_and_discontinuity_fail_closed(self) -> None:
++        for mode in ("partial", "reset", "restore", "collect", "poly", "late", "rewind", "unknown_gp1"):
++            with self.subTest(mode=mode):
++                _, rows, result = self.capture(mode)
++                self.assertFalse(rows[-1]["complete"])
++                self.assertNotEqual(rows[-1]["errors"], 0)
++                self.assertIn("ok=0", result.stdout)
++
++    def test_budgets_fail_closed_and_report_drops(self) -> None:
++        for mode in ("events", "bytes", "frames"):
++            with self.subTest(mode=mode):
++                path, rows, result = self.capture(mode)
++                self.assertFalse(rows[-1]["complete"])
++                self.assertGreater(rows[-1]["dropped"], 0)
++                if mode == "bytes": self.assertLessEqual(path.stat().st_size, 512)
++                self.assertIn("ok=0", result.stdout)
++
++    def test_exclusive_open(self) -> None:
++        path = self.work / "existing.jsonl"
++        path.write_bytes(b"user data")
++        result = subprocess.run([str(self.exe),"on",str(path)], capture_output=True)
++        self.assertEqual(result.returncode, 3)
++        self.assertEqual(path.read_bytes(), b"user data")
++
++    def test_synthetic_clear_is_not_physical_vram(self) -> None:
++        _,rows,_=self.capture('wide')
++        clears=[r for r in rows if r['kind']=='wide_clear_margins']
++        self.assertGreater(len(clears),0)
++        self.assertTrue(all(r['domain']=='synthetic_wide' for r in clears))
++
++    def test_io_error_is_not_success(self) -> None:
++        path = self.work / "missing-parent/trace.jsonl"
++        result = subprocess.run([str(self.exe),"on",str(path)], capture_output=True)
++        self.assertEqual(result.returncode, 3)
++
++    def test_write_flush_close_faults_fail_closed_without_gpu_changes(self) -> None:
++        normal, _, _ = self.capture("on")
++        for mode in ("write","shortwrite","flush","close"):
++            with self.subTest(mode=mode):
++                path=self.work/(self.id().split('.')[-1]+'-'+mode+'.jsonl')
++                result=subprocess.run([str(self.exe),mode,str(path)],check=True,capture_output=True,text=True)
++                self.assertIn("ok=0",result.stdout)
++                self.assertIn("complete=0",result.stderr)
++                self.assertEqual(Path(str(normal)+'.state').read_bytes(),Path(str(path)+'.state').read_bytes())
++
++    def test_actual_cli_parser_and_startup_wiring(self) -> None:
++        subprocess.run([str(self.exe),"cli",str(self.work/'unused')],check=True)
++        source=(ROOT/'runtime/src/main.cpp').read_text(encoding="utf-8")
++        main=source[source.index('int main(int argc, char** argv) {'):]
++        self.assertLess(main.index('gpu_diagnostic_options_valid('),main.index('PSXRecompV4::regional::startup'))
++        self.assertLess(main.index('gpu_init();'),main.index('gpu_diagnostic_start('))
++        # Registration failure must happen before file creation; otherwise an
++        # early successful footer could falsely attest an unobserved later run.
++        self.assertLess(main.index('std::atexit('),main.index('gpu_diagnostic_start('))
++        self.assertIn('std::atexit([] { (void)gpu_diagnostic_stop(); })',main)
++
++
++if __name__ == "__main__":
++    parser=argparse.ArgumentParser(add_help=False)
++    parser.add_argument('--artifacts',type=Path)
++    args,rest=parser.parse_known_args()
++    ARTIFACT_DIR=args.artifacts
++    unittest.main(argv=[sys.argv[0],*rest],verbosity=2)

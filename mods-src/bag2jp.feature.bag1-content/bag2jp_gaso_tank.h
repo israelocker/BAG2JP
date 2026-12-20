@@ -539,7 +539,7 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
             s_gaso_hits_seen[side] = bag2jp_gaso_caught_epoch_hits(side);
     }
     /* 1. Verify combat scene root (root 19) */
-    if (!b2_in_combat()) {
+    if (psx_mod_read_word(B2_ROOT_ADDR) != 19u) {
         bag2jp_gaso_tank_reset();
         return 0;
     }
@@ -552,7 +552,7 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
         uint32_t new_hit = s_gaso_hits_synced && hits != s_gaso_hits_seen[side ^ 1u];
         s_gaso_hits_seen[side ^ 1u] = hits;
 
-        uint32_t chr = b2_side_character(side);
+        uint32_t chr = psx_mod_read_word(side == 0 ? B2_CHAR_P1_ADDR : B2_CHAR_P2_ADDR);
         if (chr != GASO_CHAR_ID || !bag2jp_bag1_get_version((int)GASO_CHAR_ID, (int)side)) {
             s_gaso_tank[side].active = 0;
             s_gaso_attacking[side] = 0;
@@ -660,7 +660,7 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
     uint16_t smoke_clut = GASO_SMOKE_CLUT;
 
     for (uint32_t side = 0; side < 2; ++side) {
-        uint32_t chr = b2_side_character(side);
+        uint32_t chr = psx_mod_read_word(side == 0 ? B2_CHAR_P1_ADDR : B2_CHAR_P2_ADDR);
         if (chr != GASO_CHAR_ID || !bag2jp_bag1_get_version((int)GASO_CHAR_ID, (int)side)) {
             memset(&s_gaso_smoke[side], 0, sizeof(s_gaso_smoke[side]));
             continue;
@@ -704,9 +704,12 @@ static int bag2jp_gaso_tank_tick(uint32_t frame) {
             uint32_t bones = psx_mod_read_word(dancer + 0x28u);
             if (bones >= 0x80010000u && (bones & 3u) == 0u && bones <= 0x80800000u - (b8_off + 0x20u)) {
                 strike_read_matrix(bones + b8_off, b8_rot, b8_pos);
+            } else {
+                StrikeVec3 root = strike_read_root(dancer);
+                b8_pos[0] = root.x;
+                b8_pos[1] = root.y;
+                b8_pos[2] = root.z;
             }
-            /* Invalid bone pointer: keep the dancer-space origin; the draw
-             * already applies the model matrix, so the root must not be added. */
             int64_t n2 = (int64_t)b8_rot[0] * (int64_t)b8_rot[0] +
                          (int64_t)b8_rot[1] * (int64_t)b8_rot[1] +
                          (int64_t)b8_rot[2] * (int64_t)b8_rot[2];

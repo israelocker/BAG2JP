@@ -5,11 +5,420 @@ tags: ["tools", "evidence"]
 summary: "Historial de Ghidra MCP y soporte PSX/PsyQ; no certifica identificación automática."
 related: ["notes/assets.md", "AGENTS.md"]
 created: "2026-11-06"
-updated: "2026-11-14"
+updated: "2026-11-24"
 doc_kind: evidence
 ---
 
 # Ghidra / PSX / PsyQ — historial
+
+## 2026-11-27 — Verificación Ghidra MCP (SLPM_862.19) y reutilización de decompilado PS2 (`SLPM_620.29`) para BAG3 solo visor
+
+- Propósito: cumplir verificación activa de Ghidra MCP sobre `SLPM_862.19` y cruzar la estructura de materiales, normales y strips `MDL\0` de BAG3 (`FUN_00232030`, decompilado headless previo en `_work/bag3/slpm62029_decompile.txt`).
+- MCP `get_program_info` confirmó `SLPM_862.19` (PSX LE 32-bit, base `0x80000000`, 1324 funciones, SHA256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`), preservando proyecto y análisis existentes.
+- Validación independiente en binarios reales (`32/32` modelos BAG3, `2.644` chunks): las tablas `offs[5..8]` (`hdr[0x1e..0x21]`: `mats`, `g1`, `g2` con qword especular opcional si `q[3]!=0`, `g3` promediado), normales rígidas (`s1[bi].w0`) + anillos subdivididos (`hdr[0x10..0x11]`) y bloque GS `count==0` (`cw & 0xFFFF` = `tex_id`) validaron con `0` índices fuera de rango (`bad_mat=0, bad_norm=0, bad_ci=0, bad_r=0, bad_offs5=0, bad_n=0`).
+- Resultado: útil y determinante para lograr Gouraud 3D multimaterial, texturas 8bpp auxiliares y skinning `exports`/`imports` en los 32 bailarines del visor; sin cambios en ejecutables ni instalaciones de juego. Tiempo/ahorro no medidos. Siguiente: validación visual del propietario en el visor.
+
+## 2026-11-24 — Window-j main/companion coverage and matched DBI diagnostic
+
+- Installed MCP `get_program_info` confirmed JP main SLPM_862.19, SHA256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  Bounded `decompile_function_by_address(0x80013780)` succeeded: 30 matrix-block
+  copies with the sentinel check; this is not proof of a companion pre-draw seam.
+  Subsequent `read_memory(0x80013780,32)` succeeded without gaps. Reused unchanged
+  8002C404 decompilation for call/copy ordering, not a new acceptance assertion.
+- Independent accepted window-j PHV2/context has exactly 240 ordered records,
+  alternating the two main actor pointers. Neither companion is a record actor.
+  One call/frame is observed coverage, not proof of the scheduling mechanism.
+- Supplementary deterministic Capstone/byte comparison: extracted Capoeira A/P1
+  `001.dbi`, 15016 bytes, SHA256
+  `c33e87a922b294cf3f41961125db99f8a420e5c03a6f76298fa144f7519a8a4b`,
+  against historical **rejected** take-e RAM at base801CC084. All bytes except
+  header offsets0..11 match. Callback801CED38 bytes match exactly and call801CC37C;
+  this does not establish that it draws the companion (its body has effect-state
+  dispatch). Static direct-call scan found no calls to the selected generic actor/
+  model draw or matrix-copy addresses; indirect calls remain outside that scan.
+- Evidence: `audit/e2-stage/capoeira-companion-seam-diagnostic.json`,
+  `capoeira-postdraw-body.txt`, `capoeira-draw-callers.txt`. Generated-source scan
+  found only calls to8008EF3C, not its body; no overlay identity was invented.
+  Missing take-e overlay_captures.json was a failed lookup, not missing runtime code.
+- Outcome: useful exclusion of the guessed postcallback as an already verified
+  companion draw seam; no new hook selected, no game/deploy/analysis mutation.
+  Historical rejected RAM is diagnostic only, never salvaged capture acceptance.
+  Time/manual savings unknown. Next: follow native companion update/draw dispatch
+  and verify its actual loaded-module boundary before instrumenting it.
+
+## 2026-11-24 — C1 instruction-boundary read during window calibration
+
+- Purpose: retain the distinction between actor-entry state and final GTE inputs
+  while the reviewed PHV2 window calibrates; no new GTE hook chosen or applied.
+- Installed MCP `get_program_info` confirmed SLPM_862.19 JP main, SHA256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  `read_memory(0x80027DC4,112)` succeeded with no gaps: RGB load at27DCC,
+  normal loads at27DE4..27DF8, NCDT word4AF80416 at27DFC.
+- Independent context: previous generated-source query identifies this group-A
+  path; it does not prove coverage of every emitter/group-B node or fog/projection
+  state. The read only bounds a possible future observation point; it is not a
+  captured profile, GTE correctness test or native acceptance. No analysis writes.
+- Outcome: useful boundary confirmation; retain previous C1 acceptance gaps.
+  Measured time/manual rework/savings unknown. Next: inspect bounded PHV2 context
+  coverage before selecting any further instrumentation, not blind retakes.
+
+## 2026-11-24 — Take i actor/companion entry coverage investigation
+
+- Purpose: investigate one PHV2 actor per sampled frame without guessing missing
+  callbacks or conflating blend history with missing-track prior local state.
+- MCP `get_program_info`: SLPM_862.19 JP main, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  `get_xrefs_to(8002C404)` found call8002D824; generated full_09 confirms updater
+  hook8002D818 then call8002CD48 and actor draw8002C404. Not proof of coverage.
+- `decompile_function_by_address(8002C404)` succeeded (unrecovered table/branch
+  warnings): entry state precedes actor updates/projection/colour setup, and draw
+  ends with +2C copied over +3EC. Entry GTE is NOT final per-node draw lighting.
+  `get_xrefs_to(80027DC4)` returned none; undefined function is not proof of non-use.
+- Decompiles8002D06C,8002A754,8002A090 failed FUNCTION_NOT_FOUND; no analysis changes.
+  Read8002A754 length288 succeeded/no gaps; generated dispatch identifies an
+  internal block in8002A090, not an independently defined function.
+- Decompile80031D3C succeeded: character10/14 constructs a main/companion pair in
+  output[0]/[1]. Xrefs8005F808 page0/20 of26 (has_more, not exhaustive) led to
+  decompile80033D1C, which succeeded and independently confirmed output baseF808
+  and companionF80C. Repeated bounded80033D1C read confirmed that association.
+  P2F814 role remains analogous/hypothetical, not independently proven here.
+- Read800519D8 length80 succeeded: callback table points into dynamic overlay
+  (ID10=>801CED38); no unverified-overlay decompile or region inference performed.
+- Independent historical rejected-take-e 8MiB RAM dump SHA256
+  b772dc718405cd742ff827fcf762198ec997b069b9c7f983a7120d76e30f33ab:
+  globalsF808/F80C/F810/F814 point8012E1B4/80140C88/801A5450/801B7F24;
+  motions66/113/0/0, character10. Layout investigation only: rejected recording
+  is NOT salvaged or native acceptance. Accepted take i only correlates P2 main.
+- Outcome: useful identity/ordering evidence, no explanation proven for one entry
+  per vblank. Next bounded multi-frame PHV2 plus synchronous raw motion/global
+  observations, before any new native claim. Time/savings/manual rework unknown.
+
+## 2026-11-24 — Accepted PHV2 take h / stage-row correction follow-up
+
+- MCP `get_program_info` confirmed JP main SLPM_862.19, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  No program/database modification.
+- `read_memory(0x8002C404,8)` returned68ffbd278800b2af, no gaps, guard27BDFF68.
+  Independent accepted A81F take h now produced one complete PHV2 record at12450;
+  this proves hook execution but not actor identity or complete duo coverage.
+- Stage-map mismatch independently traced to current native selector source
+  bag2jp_stage_select.inc rows4/5, versus harness rows2/3. RED two assertions,
+  minimal map correction,87testsPASS4.228s; cold review PASS, native test pending.
+- Outcome: useful bounded verification, not native pose/lighting acceptance;
+  tool time/manual savings unknown. Next: take i actual stage and pointer watches.
+
+## 2026-11-24 — C1 bounded query while take h runs
+
+- MCP `get_program_info` again confirmed JP main SLPM_862.19, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  `decompile_function_by_address(0x80027DC4)` failed FUNCTION_NOT_FOUND; this
+  address remains outside Ghidra's defined functions. No database edits made.
+- Independent bounded generated-source inspection: full_07.c:26982 defines the
+  split entry and full_07.c:27073 loads RGB into cpu->gte_data[6] at 80027DCC.
+  Generated code is supporting evidence, not a replacement for MCP analysis.
+- Outcome: decompilation blocked at this seam; no captured per-node GTE profile
+  or native lighting acceptance obtained. Time/manual savings unknown. Next:
+  finish pending PHV2 take before extending capture instrumentation for C1.
+- Bounded follow-up `read_memory(0x80027DF0,32)` succeeded, no gaps: confirms
+  NCDT word4AF80416 at80027DFC after normals loads. Runtime cpu_state.h exposes
+  both gte_data[32] and gte_ctrl[32]; this identifies a possible observation seam,
+  not an implemented or verified same-draw GTE capture. No new hook staged.
+- `decompile_function_by_address(0x8002C404)` succeeded for JP main. It confirms
+  SetColorMatrix(actor+157C)/SetBackColor(actor+159C..159E) occur after projection
+  visibility tests, before model draw; +2C is copied to +3EC near function exit.
+  Therefore reading GTE registers at actor-entry alone would not capture the
+  final lighting state used by the later model draw. Decompiler has branch/table
+  recovery warnings; no unsupported caller or overlay identity inferred.
+
+## 2026-11-24 — A81F continuation target check
+
+- Purpose/query: `get_program_info` then `read_memory(0x8002C404,8)` via installed
+  Ghidra MCP; both succeeded. JP main SLPM_862.19 SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe, no overlay.
+- Evidence: 68ffbd278800b2af, no gaps; confirms original guard27BDFF68 only.
+  Independent installed/build file hashes now A81F1961; lightweight flag string
+  present. Neither result proves deployed callback execution; fresh PHV2 required.
+- Outcome: target/guard verified, no analysis modification; time/savings unknown.
+  Next: honest new-runtime calibration and recorded capture, preserving online code.
+
+## 2026-11-23 — E online observer instruction-site diagnosis
+
+- Purpose: explain missing PHV2 without reverting the current online executable.
+- MCP: `get_program_info`, then `read_memory(0x8002C404,8)`; JP main
+  SLPM_862.19 SHA256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  Bytes `68 ff bd 27 88 00 b2 af` confirm the expected instruction word27BDFF68.
+- Independent validation: existing generated shard lacked the instruction callback,
+  despite game.toml listing the site. Newly built local WSL emitter regenerated to
+  scratch; whole-output comparison finds one changed shard and one added callback.
+  Evidence: `_work/move-viewer/audit/e2-stage/generated-comparison.json` and
+  `generated-shard09.diff`. No hand-edited generated C.
+- Outcome: useful bounded guard verification; Ghidra alone did not identify stale
+  generated wiring. Windows emitter failed with missing GCC DLLs; first WSL emit
+  lacked BIOS search root, corrected with explicit framework root. Failures retained
+  in emitter logs. No components installed/upgraded. Time/savings unknown.
+- Next: verify current-online build and recorded native callback output; no native
+  acceptance follows from static wiring evidence.
+
+## 2026-11-23 — PHV2 reader / explicit host-state continuation
+
+- Purpose: confirm the target/seam while separating raw captured history/weight from
+  normalized preview state; no new game launches authorized before E.
+- Tool/query: installed Ghidra MCP `get_program_info`, `read_memory(0x8002BC38,48)`,
+  `decompile_function(FUN_8002bc38)`. All succeeded, memory has no gaps.
+- Input: SLPM_862.19 JP main, SHA256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`;
+  same main binary, no overlay query or database modification.
+- Evidence: final branch tests unsigned actor+1546 <4096 before blending +2C with
+  +3EC; raw observer `read_half` is representationally0..65535, not an independently
+  verified normalized blend contract. Do not apply raw history as C3 prior local state.
+- Independent check: actual canonical C observer compiled by existing
+  `PreDrawCaptureTest`, mocked guest memory/IO, output decoded by new PHV2 reader;
+  `audit/d2-reader-producer-check.json` passed two actors/frame100/weight1350.
+  This does not verify live callback order, state provenance or native placement.
+- Outcome: useful scoped distinction; reader boundary corrected with 4097/65535 RED
+  regressions. Full viewer230tests PASS51.130s. Time/savings/manual rework unknown;
+  no utility claim beyond that result. Next: static snapshot opt-in state transport,
+  then owner gate before native E captures. No game run for this host-only change.
+
+## 2026-11-23 — B4 draw/root-selection bounded follow-up
+
+- Purpose: avoid drawing alternative roots unconditionally. MCP `get_program_info`
+  confirms JP main SLPM_862.19 SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe;
+  `decompile_function(FUN_8002c404)` succeeds; `read_memory(80051940,152)`
+  succeeds without gaps. Actor+28 is passed to ordinary draw8008EF3C; callbacks
+  Pander801CF55C/Heat801CFB04 are selected from the table.
+- Independent supplemental Capstone/Python3.13 bounded ranges: historical8MiB RAM
+  SHA256 db917d572839885a41dc54623b710ee11f4ffcce59d5ca97dcd914389ef3a4b3,
+  8008EE5C+224 bytes shows enabled-mesh test+A0, mesh+8C and recursion+94/+98.
+  Extracted P1 DBIs use recorded base801CC084; Pander17319bytes SHA256
+  c6a2fd51bc89a45f96d4a5d48c225608419f8ee798605b8813627e81529a8208;
+  Heat19556bytes SHA2566715937f7c40e29a01e3e779065ed7e09dd350cbd63f681856da31359279c428.
+  Callback/body listings are `audit/b4-*.txt`; no native swap demonstrated.
+- Outcome: useful bounded negative evidence, NOT proof no swap exists. Character
+  overlay instructions are not loaded in main MCP; do not claim their decompilation.
+  No patch/game/database mutation. Time/manual rework/savings unknown.
+- Next: B4 selection semantics remain unresolved; preserve root0 default and
+  missing-native-context acceptance gates rather than inventing extra draws.
+
+### Same-day B4 narrowed follow-up
+
+Report `audit/b4-selector-investigation.md` records successful narrowed Heat and
+Pander DBI selector analysis and main loader child-chain separation. Primary
+independently read main MCP800323B0len48 without gaps (lwroot+9C, nextchild+98,
+storezero+98, repeat), and Capstone Heat801CF1C0..1E3/Pander801CF318..353:
+Heat storechild801CF1D4 plus map+7EA; Pander storechild+C48 and map+7F5.
+Same hashed inputs as above. This supersedes the earlier negative bounded lead,
+not its historical record. Outcome useful: proves explicit leaf alternatives,
+not event production/loader-route coverage or runtime acceptance. Main MCP does
+not contain loaded character overlays. No new game capture; time/savings unknown.
+
+## 2026-11-23 — C1 group-B lighting loop, existing executable only
+
+- Purpose: distinguish group-B lighting from NCDS without starting a game.
+- MCP get_program_info: SLPM_862.19 JP main,
+  SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Query: read_memory(address=0x80027EE0,length=256), successful, no gaps.
+- Independent local Capstone on same main file: initial bounded disassembly
+  stopped at unsupported GTE opcode; repeated once with skipdata, preserving raw
+  opcodes. Output `_work/move-viewer/audit/c1-group-b-disasm.txt`.
+- Evidence:80027F18 MVMVA4A4A6412 light/V0/no translation,sf12,lm1;
+  80027F2C SQR4AA80428 repeated using header top byte;80027F40 CDP4B280414.
+  Existing NormalGroup.specular retains that repeat count. GTE colour-output
+  implementation separately read from pinned build runtime gte.cpp.
+- Outcome: useful bounded structural evidence, not numerical/hardware/native
+  acceptance or complete lighting-state capture. No game launched. Time/manual
+  rework and savings unknown. Next: implement/test explicit-state group-B path.
+
+## 2026-11-23 — C1 loaded lighting caller located
+- Read-only delegated investigation; MCP target JP main/hash recorded below. Main decompiles80013144/8002C404/80032F3C and reads800442A4/8002C8F0 establish setters/composition. Undefined80022FF4/80030458 returned FUNCTION_NOT_FOUND; retained as failures, not repeated. MCP8008E780 is uninitialized in main, not claimed as loaded-module code.
+- Reused `_work/strike-8008e780-disasm.txt` and `strike-8008ef3c-disasm.txt`, independently checked loaded JAL against historical RAM `_work/character_import/strike/viewer-run/20261106T055110/bag2jp_ram_6000.bin`, SHA256db917d572839885a41dc54623b710ee11f4ffcce59d5ca97dcd914389ef3a4b3.8008E810 calls80027DC4 immediately after8008E7F4 calls vertex projection80027CF8. No exact main xref was expected.
+- Light controls8–12 setter800442D4 consumes node+4C (actor light multiplied by world rotation); colour16–20 setter80044304 consumes actor+157C at8002C930; background13–15 setter800444A4 gets actor+159C bytes at8002C944, scaled<<4. Far21–23 initialized to zero by80032F3C then fog near/far C48/1060/projection60. Initialization is not proof of invariant runtime state.
+- Group A NCDT/NCDS, group B MVMVA/SQR/CDP; projection leaves mesh-final IR0. Runtime gte.cpp1329–1334/1677–1705 corroborates IR0 clamp formula. Useful new seam, no universal-lighting acceptance. Time/manual rework/savings unknown. Next verify captured per-node state plus fog/projection inputs before lighting integration. No live games touched.
+
+## 2026-11-23 — C3 absent-track propagation, bounded trial
+- Target: MCP `get_program_info`, JP main SLPM_862.19 SHA256ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe; no overlay or database modification.
+- Queries: `decompile_function` for FUN_800128b4, FUN_800126f8, FUN_80012b9c, FUN_80013144, FUN_800133cc, FUN_8002bc38 and FUN_80012350, all successful. Initialization clears track pointers, not all angle values; absent track sets local +14 sentinel80000000; matrix blending skips invalid source entries. Child composition uses existing local rotations. Cross-check across initializer, decoder, matrix conversion and blend/copy agrees; custom helper tail flow in decompile is not a complete instruction-level proof.
+- Outcome useful: rejects an unconditional native rest-reset explanation for missing Tsutomu96 tracks15/18. Does not identify yellow accessory or establish predecessor history/live pose. No code changed from inference alone. Measured time/manual rework/savings unknown. Next capture same-frame predecessor/local context safely, retain standalone approximation disclaimer.
+
+## 2026-11-23 — C1 normal lighting read, undefined-function limit
+- MCP `get_program_info` confirmed JP main SLPM_862.19 SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. `decompile_function(FUN_80027dc4)` and `decompile_function_by_address(0x80027DC4)` failed FUNCTION_NOT_FOUND; not counted as successful decompilation.
+- Bounded `read_memory(0x80027DC4,96)` and `(0x80027D40,256)` succeeded. Independent `py -3.13` Capstone MIPS32 little-endian read of canonical SLPM_862.19 at executable file offset address-80010000+800 agrees with MCP bytes; registers6/0–5 loaded, opcode4AF80416 at80027DFC. Low command16=NCDT; scalar directional approximation is incomplete. ReadProcessMemory historical Strike data is a lead, not fresh runtime state.
+- Follow-up `get_xrefs_to(0x80027DC4)` returned none; aligned direct J/JAL/pointer scan of main found none either. Bounded preceding Capstone700bytes showed nearby returns/loops but no exact call. This does not exclude an earlier entry, indirect dispatch or overlay caller; it is not proof that lighting is unused.
+- Useful bounded evidence, no patch or lighting acceptance. Times/manual rework/savings unknown. Next: prove caller GTE setup/depth-cue inputs before implementing a native lighting profile. No function creation/analysis state changes made.
+
+## 2026-11-23 — D2 history-copy ordering recheck
+- Purpose/query: MCP `get_program_info()` confirmed JP main SLPM_862.19 SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe; `read_memory(address="0x8002CBD8", length=48)` returned mapped bytes starting `e0 4d 00 0c ec 03 45 26`, including `46 15 53 a6` (actor+1546 write after call).
+- Cross-check: prior FUN_8002c404 analysis and actual anim-trace producer agree on history buffers, but producer omits entry draw weight. Useful for ordering only, not live timing/placement acceptance. Measured time/manual savings unknown. Next: capture exact entry weight per actor; never substitute later RAM.
+
+## 2026-11-22 — additional draw blend in Capoeira12440
+- MCP `get_program_info` confirmed JP SLPM_862.19, PSX LE32, SHA256ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. Re-read `decompile_function_by_address(0x8002c404)` specifically after new RAM evidence: actor+1546 is passed to native pose composition, distinct from key interpolation+1548; previous matrices are retained by the render path. No Ghidra analysis changed.
+- New RAM12440 SHA2564b11c64b4485ec7a2b6ae539653fd0a12c2ace5594a632d5024b39fe13ba4a3c has draw weights3328/3072, shape4096. Independent local-matrix probe residual0.0843/0.0802 and world residuals exceed the earlier stable sample: not safely classified as rounding. Diagnostic comparison now rejects missing/non4096 draw or shape state; regenerated12004 and12430 stable contexts still pass. This supports a guard, not reconstruction of unknown history. Time/manual savings unknown; next stable capture requires fresh runtime calibration.
+
+## 2026-11-22 — matrix blend and native draw context
+- Follow-up attempted `decompile_function_by_address(0x8002a090)` again and received FUNCTION_NOT_FOUND. This repeated an unchanged known limitation and added no evidence; do not retry it without a newly defined function. No analysis changed; time/rework unmeasured.
+- Same verified JP main SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. Successful MCP decompiles at80012350,800128b4,80012b9c,8002c060,8002bc38,8002c404 and80013144; no analysis changes. Purpose: resolve native interpolation, current/previous animation state and local/world draw matrices, not infer live state from static bytes.
+- FUN_80012350 reconstructs an orthonormal basis from blended Y/Z rows. FUN_8002bc38 resolves key frames/weights and current154c versus previous1550 slots; FUN_80013144 separates world draw and light transforms. Independent check: gf12004 RAM SHA58c4a92b57cbec93ffc5f8c2deb8e129907bf95b5352b11b45f8e2174cd757f1, matching archive motion bytes and captured matrices. Floating blend max discrepancy0.00172 versus old Euler1.00024;176 host tests pass. Outcome: useful, verified cause and bounded correction; not arbitrary companion placement acceptance. Time/manual rework/savings unmeasured. Next verify companion contexts under approved F1 policy.
+
+## 2026-11-22 — companion goal resume: bounded updater read
+- Purpose: recheck the native companion updater before contrasting a new captured pose. MCP `get_program_info()` confirmed JP main `SLPM_862.19`, SHA256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`; no overlay or live RAM was queried.
+- `decompile_function_by_address(0x8002a090)` returned FUNCTION_NOT_FOUND, consistent with the earlier undefined assembly range. `read_memory(0x8002a754,96)` succeeded with initialized bytes and no gaps. No functions created, analysis modified, or replacement disassembly represented as MCP output.
+- Existing native pairing/placement findings remain reusable; this read does not validate rotations or a new context. Outcome: bounded byte confirmation, not a new pose acceptance. Independent check: forthcoming recorded RAM capture gf12004. Time/manual rework/savings unknown; next contrast captured current matrices and reject inactive companion state.
+
+## 2026-11-22 — native vertex transform bounded read
+- SLPM_862.19 main confirmed through MCP, SHA256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`. Decompile `FUN_80027cf8` failed FUNCTION_NOT_FOUND; this assembly range is not a defined function. No analysis changes or repeated function query.
+- `read_memory(0x80027cf8,204)` succeeded with initialized bytes and no gaps. The bounded range contains packed vertex/GTE transform instructions; it does not establish a causal explanation for Heat/Sushi artifacts. Independent visual validation remains unresolved; measured time/manual savings unknown. Next investigate remaining pose/raster seams without changing the already-confirmed primitive ordering or transform field mapping.
+
+## 2026-11-22 — visual loading: emitter index contrast
+- Read-only MCP `read_memory(0x80027fc8,768)` and `read_memory(0x80028300,256)` returned initialized bytes with no gaps. Earlier address-based function disassembly at80027fc8 failed FUNCTION_NOT_FOUND; that assembly range is not a defined function. No function creation or analysis changes.
+- Complementary Capstone probe of `_work/mainexe/slpm.bin` (raw image, base80010000) decoded each4-byte instruction separately to avoid stopping at GTE opcodes. Native flat quad emitter80028510 stores a/b/c projected vertices at packet14/10/08 and d at0C: GPU order c,d,b,a agrees with the codec. Triangle shifts6/14/22 plus mask03FC likewise agree. No vertex-order fix is justified by this evidence. This does not resolve Heat/Sushi visual defects; time/savings unknown. Next contrast remaining geometry/pose and rasterization seams, not repeat rejected UV/index hypotheses.
+
+## 20261122 — Capoeira: descarte de matrices inactivas
+- MCP confirmó SLPM_862.19 PSX LE32 SHA256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`; decompilados completos `FUN_80013780` y `FUN_8002c404`: copia condicional de30 matrices y separación matrices actuales/anteriores. Sin cambios de análisis.
+- Contraste con disassembly acotado previo y RAMgf12002: flag8005F7B8 no nulo omite actualizar compañero; copia de matrices no incondicional. Matrices residuales y next-frame inválidos se descartan como autoridad de pose. Resultado útil para evitar una escena inventada, no aceptación visual. Próximo: snapshot durante slot emparejado observado; tiempo/ahorro desconocidos.
+
+## 2026-11-22 — companion interpolation and captured root contrast
+- Bounded MCP decompiles `FUN_800128b4`, `FUN_80012b9c`, `FUN_8002bc38` on the previously confirmed SLPM_862.19 main: key selection, s16 root shift, and actor1548 blend weight between1554/1558. No analysis changes. Relevant RAM SHA87be9612b8796cb2b9570869c4aea661a5ab14e4d7e4af135a05becd7f47af59, game frame12001.
+- Independent deterministic host arithmetic: key18/19, weight3883, separate fixed-point product shifts yield root[-1341,637,-173]; native actor scales53/60 plus parent translation reproduce both P1 actor root-world triples exactly. Floating interpolation and a combined shift do not reproduce them. This establishes captured translation arithmetic, not full rotation/scene equivalence or universal motion coverage. Timing/savings unknown; next regression-test this native sampling seam before UI integration.
+
+## 2026-11-22 — guard de colocación compartida F1
+- MCP `get_program_info`: SLPM_862.19, PSX LE32, SHA ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. `read_memory(0x8002b1a0,64)` devolvió bytes inicializados sin huecos del consumidor de coordenadas del acompañante. Reutilizado contexto de ramas previamente contrastadas; esta lectura no demuestra posiciones de una partida ni modifica análisis.
+- Decisión de implementación: exigir matrices explícitas al preparar escena conjunta en lugar de asumir offset fijo. Diez tests host escena/render correctos; evidencia runtime pendiente. Tiempo manual y ahorro desconocidos.
+
+## 2026-11-22 — consulta Capoeira: confirmar acompañante omitido
+- `get_program_info`: SLPM_862.19 PSX LE32 SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. `decompile_function(FUN_80031d3c)` completo: rama10 llama800319fc y postinit8005369c; rama14 tiene postinit distinto800536ac. Contraste local pack_a_p2 Capoeira ID10 y modelos000/002 de37nodos cadauno, banco001 de118slots; loader actual solo000 confirma omisión.
+- Resultado útil para responder alcance del fallo, no validar reglas ni fidelidad de Capoeira. Sin cambios de análisis/runtime ni autorización inferida de reparación adicional. Tiempo/ahorro desconocidos; siguiente acción depende del alcance aprobado.
+
+## 2026-11-22 — F1 actualización de acompañante y límites de análisis
+- MCP `get_program_info`: SLPM_862.19, PSX LE32, SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. `read_memory(8002a090,192)` y lectura previa `8002b12c,208` sin huecos. Consultas address-based decompilar8002d824/8002d06c/8002b164/8002a090 y nombres tentativos devolvieron FUNCTION_NOT_FOUND; resultado negativo retenido, no ausencia de instrucciones ni utilidad demostrada de adivinar nombres.
+- Capstone local complementario sobre el mismo main identifica actualizador8002a090 y consumidor8002d06c; archivo `_work/move-viewer/f1/companion-update-full.asm`. Contraste nativo: remapeo de slots, separación escalada y posible intercambio de actores; contradice la solución ingenua de duplicar modelo/slot con offset fijo. Proyecto/ análisis intactos, sin patches/runtime nuevo. Tiempo manual y ahorro desconocidos. Siguiente: contrato de escena y regresión mínima antes de implementación.
+
+## 2026-11-22 — F1 Chichi/Sally, companion y P2
+- MCP confirmó SLPM_862.19 PSX LE32, SHA256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. Consultas acotadas: decompile_function FUN_80031d3c/FUN_800319fc (carga), FUN_8002bc38/FUN_8002c060/FUN_8002c404 (animación/render), get_function_xrefs 800319fc/8002bc38/8002c060; read_memory 800536ac y 80051978/800519c4. Agrupadas como una investigación, no pruebas de aceptación.
+- Carga nativa char14 consume modelo primario, banco001 y modelo companion002; el companion comparte el banco001 y usa inicializador del lado correcto. FUN_8002c404 anima cada actor mediante el mismo decodificador y selecciona render distinto para lados0/1 y companions2/3. Tabla de callback P1 apunta801cf2ac y P2 apunta801d69ec; lectura MCP verificada. Capstone local complementó el DBI P2 en base801d37c4: callback801d69ec llama801d5ffc, relacionado con efectos. No se presenta como decompilado MCP del overlay.
+- Contraste host: cuatro variantes Chichi/Sally tienen modelo002 válido de22 nodos; load_character y AnimationView actuales solo cargan/renderizan modelo000. Mapas primarios P1/P2 derivados con bases/tablas explícitas coinciden. Falta demostrar actualización/colocación del companion antes de corregir; no atribuir el defecto a una divergencia del mapa P2 ni al mapa7EA sin evidencia. Tiempo manual/ahorro desconocidos; siguiente: seguir la colocación nativa y reproducir escena incompleta.
+
+## 2026-11-22 — cierre documental del visor
+- MCP get_program_info: SLPM_862.19 PSX LE32, SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe; decompile_function(FUN_800326d4), consulta acotada de la autoridad de carga fever por personaje antes de archivar el hito. Resultado coherente con la lectura previa, sin nueva aceptación runtime ni cambios de análisis. Uso redundante para nuevo hallazgo, útil solo como comprobación de programa/autoridad exigida; tiempo y ahorro desconocidos. No repetir esta consulta para certificar el archivo comprimido: eso se verifica mediante hashes.
+
+## 2026-11-22 — contraste residual24 Bi-O
+- MCP `get_program_info` confirmó de nuevo SLPM_862.19 PSX LE32, SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe; lectura acotada `decompile_function(FUN_800326d4)` completa confirma carga de banco por personaje/fever y relleno0x7e. No demuestra coreografía ni contiene JP005 en ese programa MCP.
+- Evidencia independiente de captura rt-bio-duet-fixture-20261122a: baile mode2 residual24, espejo9/9 y costume100; no marcas fixture. Reutilizado análisis headless previo JP005 80099e90->800987bc (residual no leído en dispatch baile), sin repetir exportación ni modificar análisis. Resultado pertinente para restringir la nueva ruta solo a Bi-O, no habilitar valores arbitrarios. Tiempo/ahorro desconocidos; próximo paso validar candidato con tests y toma declarada.
+
+## 2026-11-22 — banco fever por perfil, investigación Bi-O
+- MCP `get_program_info` confirmó `SLPM_862.19`, PSX LE32, base80000000, SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. `decompile_function(FUN_800326d4)` completo sin truncar: el índice de banco combina tipo fever y byte de personaje; fever2 rellena hasta0x7e antes de anexar banco. Relectura acotada pertinente para distinguir ruta genérica de la restricción diagnóstica Heat, no nueva prueba de fidelidad.
+- Contraste: el fixture C actual limitaba explícitamente ambos IDs a0; candidato comparte predicado espejo0/0 o9/9 con las guardas nativas anteriores. El decompilado no demuestra por sí solo dueto Bi-O ni valida el overlay JP005 ausente del programa MCP. Resultado útil para delimitar ensayo, no aceptación. Tiempo manual y ahorro desconocidos; siguiente acción: revisión host y prueba grabada del perfil explícito.
+
+## 2026-11-22 — cierre de investigación residual del baile
+- JP005 original SHA-256 `bc5f3045084e4b3e19009910441627977863c8b5791b5cdb716a766e68b28fb2`, payload base `8008f890`; proyecto headless separado `score-gate-jp005`, Ghidra12.1.4. `InspectScoreGate.java 0x80099e90` y `0x800987bc` mediante `-process 005.dbi -noanalysis -postScript` terminaron exit0; logs `ghidra-active-dance.log` y `ghidra-dance-case3.log` en `_work/move-viewer/retarget/`.
+- Evidencia: dispatcher case3 llama a `FUN_800987bc`, que compara posición de canción y cambia al cierre sin leer el residual `8005d3e0`. Contraste independiente: traza de partida observó residual23 y prueba compilada causal rechazó dicho caso antes de la corrección. Solo se admitieron valores observados3/23; no autorización general de fases.
+- Resultado útil para candidato de fixture; MCP sigue limitado al main sin overlay, no se presenta como lectura MCP de JP005. No se modificó el proyecto GUI. Tiempo y ahorro desconocidos. Siguiente: demostrar score/RNG y dueto en captura aceptada, no inferirlo del decompilado.
+
+## 20261122 — fixture de dueto solicitado pero no ejercitado
+- Resultado posterior del mismo ensayo: importación/análisis y procesos `-process 005.dbi -noanalysis -postScript InspectScoreGate.java <addr>` terminaron exit0. `FUN_800987f4` confirma umbral de canción para ambos scores y gap absoluto <1000; `FUN_80097444` es entrada Start/pausa, `FUN_800962a0` y `FUN_800999b4` son preparación/carga, no autoridad de fase23. Exportaciones `ghidra-score-gate.log`, `ghidra-score-phase-refs.log`, `ghidra-dance-phase.log`, `ghidra-match-phase-dispatch.log`, `ghidra-dance-controller.log` en el directorio retarget ya citado. Consultas negativas para la hipótesis de fase, retenidas; sin cambios de runtime. Próximo contraste: dispatcher activo `FUN_80099e90`; tiempos y ahorro siguen desconocidos.
+- Propósito: explicar la toma `rt-heat-duet-fixture-20261122a`, aceptada por el grabador pero sin marcas score/RNG. MCP `get_program_info` confirmó `SLPM_862.19`, PSX LE32, SHA ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. `decompile_function(FUN_80014520)` confirma tablas de requests dependientes de fever, no prueba dueto. `read_memory(0x80098c44,16)` devolvió rango no inicializado: el overlay de partido no está cargado en ese programa; no se creó función ni se sustituyó ese resultado por una falsa lectura MCP del overlay.
+- Contraste independiente: trace de la toma solo mostró baile `1/3/23`, mientras el guard score requiere `1/3/3`; fuente/cabecera coinciden en ambas copias de compilación. No se modifican guards. Entrada complementaria para análisis separado: JP `assets/archive/system/005.dbi`, 61687 bytes, SHA bc5f3045084e4b3e19009910441627977863c8b5791b5cdb716a766e68b28fb2, cabecera DBI de 12 bytes, payload base 0x8008f890.
+- Iniciado Ghidra 12.1.4 headless, proyecto experimental `score-gate-jp005`, importación raw base 0x8008f884 (cabecera incluida), análisis límite60s y script `InspectScoreGate.java`; comando completo en shell y log `_work/move-viewer/retarget/ghidra-score-gate.log`. Resultado pendiente, no prueba práctica todavía. Proyecto GUI y datos previos preservados; tiempo/ahorro desconocidos.
+
+## 20261121 — comprobación acotada del sitio RNG de dueto
+- Propósito: contrastar el sitio nativo del fixture existente antes de usarlo, sin modificar binario ni análisis. `get_program_info` confirmó main JP SLPM_862.19 PSX LE32 y SHA ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- `decompile_function_by_address(0x8009cdb8)` devolvió FUNCTION_NOT_FOUND: no hay función definida en ese overlay/sitio en el programa abierto. No se creó función ni se sustituyó por análisis offline. La cabecera del fixture conserva sus guards exactos; esta consulta fallida no verifica el overlay activo ni la clasificación de duetos.
+- Resultado: inconcluso para ese sitio, lectura no destructiva. Tiempo/ahorro/retrabajo no medidos. Siguiente: usar guards/log explícitos de fixture y evidencia grabada, no inferir clasificación de la consulta fallida.
+
+## 20261121 — límites de clasificación fever durante revisión retarget
+- Mismo main JP `SLPM_862.19`, SHA ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe, MCP confirmado por get_program_info. `get_xrefs_to(0x8005E6C0,limit=10)` y decompilación de `FUN_800326d4`: índice de banco según fever y personaje; fever2 amplía índices hasta 0x7e antes de adjuntar banco. No demuestra fidelidad o dueto por sí solo.
+- `decompile_function_by_address(0x800353c4)` falló FUNCTION_NOT_FOUND; no se creó una función artificial. Consulta acotada posterior a 0x80014520 resuelve tablas distintas según fever y selección de personaje; tampoco clasifica visualmente una coreografía.
+- Contraste independiente: cuatro traces/capturas correctivas y guardas `BAG2_DUET_RNG_GUARDS`, limitadas a Heat/Heat. Resultado parcial: evita aplicar fixture inválido a Bi-O; clasificación/coreografía exacta continúa sin probar. Tiempo y ahorro desconocidos; sin modificación de análisis ni runtime. Siguiente: revisar secuencias visuales del actor correcto y conservar estos límites.
+
+## 20261121 — revisión de evidencia retarget reabierta
+- MCP `get_program_info`: `SLPM_862.19`, main JP PSX LE32, SHA ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. Consulta acotada `decompile_function(FUN_80012b9c)`: traducción raíz s16 desplazada un bit, recorrido de 30 nodos y mapa de pistas con centinela FF; llamada a FUN_8001f004 para matrices. Sin cambios al análisis.
+- Contraste independiente: `tools/move_viewer/pose.py`, tabla de solicitudes `_work/move-viewer/move_tables.json` y traces de las cuatro tomas retarget. El contraste detectó que req106 corresponde a slot71, no al slot0 copiado: corrige evidencia previa, no prueba fidelidad visual.
+- Resultado útil para localizar el consumidor; tiempo, ahorro y retrabajo no medidos. Siguiente comprobación: imágenes del slot0 real en escenario sin oclusiones; no repetir consulta sin nuevos inputs.
+
+## 20261121 — selector de intro para prueba de reubicación
+- Cierre posterior: captura `f3-relocated-strike-clock-20261121b` aceptada, Strike P1 ejercitó naturalmente req104→anim73 gf5443/5998. Se omite el pase adicional de callers por redundante para esta prueba y no se crea/aplica fixture; las limitaciones de límites/callers del análisis siguen vigentes. Referencia y revisión visual en notes/move-viewer.md. No atribuir a Ghidra validación de un parche que nunca se aplicó.
+- Propósito: sustituir ensayo aleatorio de Strike por un disparo de intro verificado. MCP `get_program_info()` confirma main JP `SLPM_862.19`, SHA ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe. `decompile_function_by_address(0x8002a090)` y `(0x80092b18)` fallan FUNCTION_NOT_FOUND: resultado no útil para decompilar en este programa; no implica ausencia del código ni justifica parche.
+- Complemento autorizado: `py -3.13 _work/move-viewer/f3/trace_intro_request.py`, Ghidra12.1.4/JDK21.0.12.1, proyecto aislado ya existente `gaso-runtime-hooks`, programa `bag2-combat005-duration-payload.bin`, sin análisis/importación nuevos; consultas80092b18/8009395c/8009c6a8. InputJP005 SHA bc5f3045084e4b3e19009910441627977863c8b5791b5cdb716a766e68b28fb2, base8008f890. Preserva GUI main y sesiones.
+- Resultado: exit0/13.03s; comando completo, salida, tiempo y hash en `_work/move-viewer/f3/intro-request-decompile.{json,log}`. Dos candidatos son gráficos;8009c6a8 era interior de bloque y el script creó función artificial allí (límite no fiable, no reutilizarlo como función nativa). Contraste Capstone5.0.7 y comparación exacta payload=`005.dbi[12:]`; SHA payload c180916e0f9fd6cc0cb9bb88b41e61c6feae197f1215a6bb17d80996004e00d9. Ahorro/retrabajo desconocidos.
+- Pase correctivo sin escrituras: `py -3.13 _work/move-viewer/f3/inspect_intro_ghidra.py`, mismo proyecto/programa con `-readOnly -noanalysis`, script `InspectIntro.java`. Exit0; informe `intro-ghidra-readonly.txt` confirma propietario existente80099e90 para rama8009c574 y selector8009c5ac=andi v0,v0,1, llamada80049f24 y consumidor8009c670=sumar103. Función artificial8009c6a8 sigue separando parte del consumidor: se declara, no se altera análisis previo para ocultarlo. MCP `get_program_info` conserva identidad main; `decompile_function_by_address(0x80049f24)` identifica `rand()` y su trampolín PsyQ. Útil para distinguir selector de coincidencias gráficas; caller/dispatch externo y ejecución nativa pendientes, no se aplica parche. Tiempo segundo pase no medido; ahorro desconocido.
+- Consultas MCP complementarias `decompile_function_by_address(0x8002bac8)` y `(0x8001fa6c)`: cargador toma id del módulo en80051934, decodifica según id y copia DBI payload desde+12 a la base, limpia BSS y cache. No identifican por sí solas los callers del selector. Barrido independiente encuentra jal80099e90 en80096664/8009d2e4/8009e20c; el siguiente pase readOnly está preparado, pero se difiere hasta terminar la captura para no introducir contención de Java. Sin ahorro medido ni nueva aceptación.
+
+## 20261121 — loader para reubicación del visor
+- Propósito: contrastar si el loader admite offsets DF2 fuera del extent ISO de BUST2.BIN. MCP `get_program_info()` confirma `SLPM_862.19`, PSX LE JP main, SHA-256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`; `decompile_function(FUN_8001f874)` devuelve función 8001f874 completa.
+- Resultado: lee offset/tamaño de la tabla DF2, `CdIntToPos(base + (offset >> 11))`, `CdRead((size+2047)>>11,...)`; sin comprobación del extent ISO en esta función. Contraste independiente host: overlays Strike 109 generados por swap_mod (338696 B, destino LBA228920). Esto no prueba aún ejecución del movimiento; toma grabada pendiente en notes/move-viewer.md.
+- Dictamen: útil para acotar el consumidor; no modificación/análisis masivo. Tiempo/ahorro/retrabajo no medidos. No repetir con inputs iguales; siguiente evidencia es la partida nativa.
+
+## 20261115-ghidra-standards-recheck — consultas de los auditores documentales
+
+- Tipo: uso acotado reportado por subagentes; sin análisis/instalación ni partidas.
+- Ambos informes conservan MCP `get_program_info()` → `SLPM_862.19`, main PSX JP,
+  SHA-256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+  Auditor personajes: `get_function_by_address(0x800125fc)` → función
+  `800125fc..8001262b`, confirma existencia, no semántica/lifecycle. Auditor escenarios:
+  `read_memory(0x800555a8,8)` → `98 00 88 00 a4 00 98 00`; índice u16 1=136,
+  compatible con duración stock citada. No overlay de escenario verificado.
+- Evidencia: `_work/retro/standards-recheck/{characters,stages}.md`; contraste de
+  referencias con fuentes documentales en esos informes. La primaria no presenta
+  esos leads como prueba de ejecución/aceptación ni repite consultas sin pregunta.
+  Auditor workflow omitió MCP por restricción documental y lo declaró; sin efecto
+  sobre el uso efectivo de MCP por los otros auditores y las consultas previas de
+  esta sesión. Captura/FFmpeg/intérprete no ejecutados: ningún cambio de media/código.
+- Dictamen: inconcluso para comportamiento; identidad/bytes acotados, no utilidad
+  universal. Tiempo, retrabajo y ahorro no medidos. Reutilizar mismos inputs y
+  confirmar consumidores en la tarea de implementación, no por esta revisión.
+
+## 20261115-ghidra-retro-standard — contraste documental CAUGHT
+
+- Tipo: uso real acotado para contrastar una afirmación del nuevo estándar.
+- MCP `get_program_info()` confirmó `SLPM_862.19`, main PSX JP, SHA-256
+  `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`;
+  `read_memory(address=0x80051897,length=1)` devolvió `4e`, sin gaps. No overlay
+  seleccionado ni cambios de análisis. Version instalada registrada: Ghidra12.1.4.
+- Contraste: inventario Block5 existente y fuente `assets/disc_files/SLPM_862.19`
+  (comparación directa de hash/byte en evidencia `_work/retro/duet-entry35.json`).
+  Demuestra el byte de routing request123→78, no aptitud de un clip ni reproducción.
+- Dictamen: útil para evitar confundir slots BAG1/BAG2 en la norma. Tiempo de
+  preparación/ejecución/retrabajo y ahorro no medidos. No nuevo juego/disassembly:
+  sin parche ni cambio de comportamiento. Reutilizar con el mismo hash/contexto.
+- Consulta posterior del owner sobre distancia: mismo main JP, MCP
+  `read_memory(0x80051918,12)` = `82 82 82 82 82 56 82 82 82 82 82 82` y
+  `read_memory(0x8002ba18,4)` = `17 b6 00 0c` (JAL0x8002d85c original). Contraste
+  con `b1home_pair`/`b1v_home_hook`: el gate admite tabla130, excluye id>=11 e
+  IDs10/14 de personajes; no es filtro de mapa Gas-O. Esto demuestra origen de
+  guard/tabla, no ejecución del hook ni aceptación visual de cada escenario.
+  Tiempo/ahorro no medidos; sin partidas ni cambios de fuente.
+
+## 20261115-ghidra-block5-inventory — ruta CAUGHT BAG2 por rival
+
+- get_program_info: SLPM_862.19, SHA ea5a1668…. read_memory(0x80051897,1)=4e:
+  tabla 0x8005181c manda request123 al slot78 (reconfirma nota F2). read_memory
+  (0x8005168f,1)=00 en este programa, distinto del 70 citado en la nota F2; no se
+  interpreta aquí (posible otro binario/contexto), queda por contrastar.
+- Útil: confirma que ningún rival stock tiene ruta CAUGHT nativa. El formato de 19
+  pistas se midió con motion_codec, no con Ghidra. Tiempo/ahorro no medidos.
+
+## 20261115-ghidra-process-game — identidad original para la toma
+
+- get_program_info primero: SLPM_862.19 JP/main,PSXLE32,1324funciones,
+  SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  read_memory(0x8002d06c,length16) devuelve
+  c0ffbd272400b3af219880003400b7af,sin gaps; proyecto/análisis intactos.
+- Útil como identidad/seamCAUGHT obligatorio, no nuevo matching ni parcheMIPS.
+  Toma real confirma recoveredside2/gf8361/P2anim1 en trace, luego retirada y
+  selector; audio nativo verificado por el grabador, no atribuido a Ghidra.
+  Tiempo/ahorro no medidos. Resultado de toma y conformidad en notes/gaso-import.md.
+
+## 20261115-ghidra-process-audio-adapter — identidad y seam original
+
+- MCP get_program_info confirmó SLPM_862.19 JP/main, PSX LE32,1324funciones,
+  SHA256ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  read_memory(0x8002d06c,length16) sin gaps:
+  c0ffbd272400b3af219880003400b7af. No cambios de análisis ni funciones.
+- Útil para identidad/seam CAUGHT original obligatorio; no prueba de audio Win32.
+  API de host contrastada con docs/ABI previas y ensayos propios independientes;
+  funcmatch/PsyQ/offline disassembly no pertinentes: ningún matching/patchMIPS.
+  Tiempo/ahorro no medidos; siguiente1toma experimental tras host/review.
 
 ## 20261114-ghidra-block3-rehit-audio - origen del sonido re-hit en Heat y despachador SPU
 
@@ -2296,3 +2705,301 @@ Propósito: contrato de acceso a clip CAUGHT separado, BAG2 NTSC-J main SLPM_862
   journal (sin cambio de MODMEM/cookie). No demuestra comportamiento en partida.
   Tiempo ~10 min de consultas; ahorro no medido. Respuestas MCP crudas no
   guardadas: se transcribieron las líneas relevantes.
+
+## 20261115-ghidra-recovery-recording — preparación de toma guard1
+
+- Pregunta: verificar sesión/programa relevantes antes del save/load grabado.
+  MCP get_program_info: SLPM_862.19 JP, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+  disassemble_function(address=0x80031d3c,offset=0,limit=24): constructor de
+  actor existente; 24 instrucciones, sin modificación de proyecto/funciones.
+- Contraste: evidencia de derivación DFS del ensayo anterior y host38/91 ya
+  verificados, reutilizados sin repetir. Lectura de main.cpp del framework
+  determina la vía F7 del host; no atribuir esa UI a la función PSX.
+- Resultado: útil para verificar identidad/contexto; no nueva demostración de
+  recuperación ni aceptación en partida. Tiempo de consultas no medido;
+  ahorro no medido. Siguiente: toma con runtime94922aba y gates del grabador.
+
+## 20261115-ghidra-process-audio-feasibility — verificación obligatoria acotada
+
+- MCP get_program_info: SLPM_862.19 JP, SHA256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe,
+  1324funciones. disassemble_function(0x8002d06c,offset0,limit8) devuelve
+  FUNCTION_NOT_FOUND: no crear/renombrar función para remediarlo.
+- read_memory(0x8002d06c,length32) sí responde sin gaps; prólogo
+  c0ffbd272400b3af219880003400b7af3c00bfaf3800beaf3000b6af2c00b5af.
+  Corresponde al seam nativo observado para CAUGHT; proyecto/análisis intactos.
+- Útil para identidad/bytes originales y cumplimiento de sesión; no nueva
+  evidencia sobre audio Windows. Esa API se contrastó por SDK/docs oficiales
+  y prueba host aislada, no se atribuye a Ghidra. Tiempo/ahorro no medidos.
+
+## 20261115-ghidra-config-standard — límite entre config host y dato nativo
+
+- Tipo: uso real acotado, solo lectura; Ghidra 12.1.4 / MCP, instancia existente.
+- Consultas exactas: `get_program_info()` primero y
+  `read_memory(address="0x80051897", length=1)` después.
+- Entrada: SLPM_862.19, Japón, ejecutable principal (no overlay), PSX LE32,
+  image_base 0x80000000, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Resultado: identidad correcta, 1324 funciones; byte `4e`, sin gaps. Es el dato
+  nativo citado en la investigación previa de configuración, no una ruta ni un
+  ajuste libre que deba trasladarse al TOML host. Proyecto/análisis intactos.
+- Contraste independiente: coincide con el byte y hash de la investigación
+  anterior resumida en la entrega base. No se infiere significado adicional del
+  byte ni equivalencia de funciones a partir de esta lectura.
+- Dictamen: útil solo para verificar identidad/lectura y el límite de autoridad;
+  irrelevante para demostrar ausencia de hardcodes host (eso exige revisar fuentes).
+- Medición: ejecución, preparación/revisión/retrabajo y referencia no medidos;
+  ahorro no medido. No se abrió otra instancia ni se instaló/configuró nada.
+- Siguiente: conservar el dato bajo autoridad nativa; auditar consumidores host
+  por separado conforme al plan de migración.
+
+## 20261115-ghidra-harness-config — datos de observación frente a ajustes host
+
+- Tipo: uso real acotado, solo lectura; instancia existente, Ghidra 12.1.4 según
+  registro instalado. MCP exacto: `get_program_info()` primero;
+  `read_memory(address="0x8005D3E0", length=4)` después.
+- Programa: SLPM_862.19 Japón, main PSX LE32, base 0x80000000, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Resultado: identidad correcta; lectura `?? ?? ?? ??`, gap 8005d3e0–8005d3e3 por
+  memoria sin inicializar. No es un fallo de MCP ni una lectura de la partida viva.
+- Propósito: delimitar el watch RESULT_STATE del harness respecto a presupuestos
+  de tiempo configurables. El nombre/papel del watch viene de las fuentes y la
+  evidencia previa; esta consulta no prueba su valor ni semántica de runtime.
+- Evidencia: consultas anteriores y auditoría por hash
+  `plans/pending/host-configuration-harness-audit.json`. Contraste independiente:
+  el programa/base/hash coinciden con la referencia original; falta inicialización
+  runtime por diseño, no se inicia una partida para suplirla.
+- Dictamen: inconcluso para estado/valor nativo actual; útil solo para verificar
+  identidad, alcance y límite de la lectura. No justifica convertir direcciones o
+  gates en knobs libres ni afirma utilidad general de Ghidra para rutas host.
+- Medición: ejecución, preparación/revisión/retrabajo y ahorro no medidos.
+- Siguiente: conservar la autoridad nativa y resolver solo budgets/ubicaciones host;
+  no crear ni renombrar funciones, sesiones o datos del proyecto Ghidra.
+
+## 20261115-ghidra-s3a-identity - comprobación de identidad sin lectura nativa
+
+- Tipo: uso real acotado, solo lectura; instancia existente. MCP exacto:
+  `get_program_info()`; sin lectura de memoria ni de funciones.
+- Programa: SLPM_862.19, PSX:LE:32, 1324 funciones, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Propósito: arranque obligatorio del sub-lote S3a (migración de rutas y
+  presupuestos host de `versus_session.py`). El sub-lote no toca direcciones,
+  máscaras, IDs ni gates nativos; por eso no se hizo lectura acotada.
+- Validación independiente: hash y programa coinciden con la entrada
+  20261115-ghidra-harness-config.
+- Dictamen: identidad confirmada; sin utilidad práctica adicional para este
+  sub-lote. Medición: tiempo y ahorro no medidos.
+- Siguiente: lectura acotada solo si un lote posterior toca datos nativos.
+
+## 20261115-ghidra-s3b-view-config - identidad y lectura acotada
+
+- Propósito: verificar por MCP el programa durante S3b, sin cambiar código nativo.
+  Instancia existente; `get_program_info()` primero: SLPM_862.19 (Japón),
+  PSX:LE:32, base 80000000, entrada 80035D98, 1324 funciones, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Consultas exactas: `read_memory(address="8005D3D4", length=4)` devolvió memoria
+  no inicializada (`??`); no prueba el root vivo usado por los wrappers.
+  `read_memory(address="80035D98", length=8)` devolvió `0680023c00cf4224`, sin gaps.
+  Main executable, sin atribuir estos datos a un overlay cargado en partida.
+- Validación independiente: identidad/hash iguales a 20261115-ghidra-s3a-identity;
+  las pruebas host verifican por separado rutas/argv, no semántica MIPS ni gameplay.
+- Resultado: identidad y lectura MCP confirmadas; utilidad práctica limitada a esa
+  comprobación. No se cambian direcciones, funciones ni análisis guardados.
+  Tiempo, ahorro y retrabajo manual no medidos; no se afirman mejoras cuantificadas.
+- Siguiente: conservar evidencia; no repetir estas lecturas sin un nuevo propósito.
+
+## 20261115-ghidra-s4a-recording-config - identidad y lectura acotada
+
+- Propósito: cumplir la verificación MCP durante S4a-prep; no hay cambio nativo.
+  Instancia existente, `get_program_info()` primero: SLPM_862.19 (Japón), main
+  executable PSX:LE:32, base 80000000, entrada 80035D98, 1324 funciones; SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Consulta exacta: `read_memory(address="0x80035d98", length=8)` devolvió
+  `0680023c00cf4224`, sin gaps. No representa un overlay ni estado vivo de partida.
+- Validación independiente: hash/bytes coinciden con 20261115-ghidra-s3b-view-config;
+  el contrato host se verifica aparte mediante pruebas y mutaciones.
+- Resultado: identidad/lectura confirmadas; utilidad limitada a esa comprobación,
+  no certifica migración ni gates. Sin cambios de análisis/sesiones. Tiempo,
+  ahorro y retrabajo manual desconocidos; no se afirman mejoras cuantificadas.
+- Siguiente: continuar consumo host S4a; no hacen falta equivalencias MIPS/funcmatch
+  para este contrato. Grabación, runner y pruebas en partida fuera de autorización.
+
+## 20261115-ghidra-s4a-consumer - identidad durante migración host
+
+- Propósito: comprobar Ghidra MCP antes de conectar el grabador al resolver.
+  `get_program_info()` primero confirmó la instancia existente: SLPM_862.19,
+  Japón, main executable PSX:LE:32, base 80000000, entrada 80035D98,
+  1324 funciones; SHA-256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- `read_memory(address="0x80035d98", length=8)` devolvió `0680023c00cf4224`
+  sin gaps. No se leyó un overlay ni memoria viva del juego.
+- Contraste: coincide con el ensayo S4a-prep anterior; la migración host se
+  valida separadamente con fixtures, FFmpeg sintético y mutantes. No cambia MIPS.
+- Resultado: identidad confirmada, utilidad limitada a esa comprobación; no prueba
+  captura, sincronía ni aceptación de partida. Se preservaron instancia/análisis.
+  Tiempo, ahorro y retrabajo desconocidos. No se usa funcmatch sin búsqueda de
+  equivalencias; runner/grabación real fuera de autorización.
+
+## 20261115-ghidra-s5a-workspace - identidad antes del piloto host
+
+- Propósito: verificar MCP y programa antes del inventario S5a. Instancia existente;
+  `get_program_info()` primero confirmó SLPM_862.19 Japón, main PSX:LE:32,
+  base 80000000, entrada 80035D98, 1324 funciones; SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Consulta `read_memory(address="0x80035d98", length=8)`: 0680023c00cf4224,
+  sin gaps. Coincide con lectura S4a previa; no es overlay ni memoria de partida.
+- Resultado limitado a identidad; no prueba resolver, hashes de perfil o workspace.
+  Esas costuras se verifican con tests host independientes. Sin modificar análisis.
+  Tiempo/ahorro/retrabajo desconocidos; funcmatch no pertinente sin equivalencias.
+
+- Continuación del mismo ensayo S5a: `get_program_info()` primero y la misma
+  `read_memory(address="0x80035d98", length=8)` volvieron a confirmar identidad,
+  SHA y bytes anteriores, sin gaps. Reutilizada instancia; sin cambios de análisis.
+  La repetición no añade validación del resolver ni ahorro medido.
+
+## 20261115-ghidra-s5a-gaso-sources - identidad durante el lector host
+
+- Propósito: comprobar MCP al continuar extracción regional Gas-O. Instancia
+  existente; `get_program_info()` primero: SLPM_862.19 Japón, main PSX:LE:32,
+  base 80000000, entrada 80035D98, 1324 funciones; SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Consulta exacta `read_memory(address="0x80035d98", length=8)` devolvió
+  `0680023c00cf4224`, sin gaps. Llamadas del mismo ensayo agrupadas aquí;
+  coinciden con el registro workspace anterior. No es overlay ni estado vivo.
+- Resultado: identidad confirmada; utilidad limitada a esa comprobación, no
+  acredita extracción/región de assets, resolver ni equivalencia de paquetes.
+  Tests y mutantes host contrastan esas costuras por separado. Análisis y sesión
+  preservados. Tiempo, ahorro y retrabajo desconocidos; no se atribuye mejora.
+- Siguiente: cerrar lector host. Funcmatch no pertinente sin búsqueda de funciones;
+  no hay captura/medios para FFmpeg ni autorización de runner o prueba en partida.
+
+## 20261116-ghidra-s5a-heat-launch - identidad durante adaptadores Heat
+
+- Propósito: comprobar MCP al migrar `build_heat_test.sh`/`build_heat_stage_test.sh`
+  y su lanzador host. Instancia existente; `get_program_info()` primero:
+  SLPM_862.19 Japón, SHA-256
+  ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe.
+- Consulta exacta `read_memory(address="0x80035d98", length=8)` devolvió
+  `0680023c00cf4224`, sin gaps; coincide con los registros S5a anteriores.
+  No es overlay ni memoria de partida.
+- Resultado: identidad confirmada; no acredita constantes BAG1 de los scripts
+  (offsets de `SCUS_942.63`, carta, cues), que siguen bajo sus autoridades y no
+  se modificaron. Equivalencia de entradas comprobada por hash en el harness host.
+  Análisis y sesión preservados. Tiempo, ahorro y retrabajo desconocidos.
+- Siguiente: cerrar el sublote host. Funcmatch no pertinente (sin búsqueda de
+  funciones); FFmpeg no pertinente (sin captura); sin autorización de partida.
+
+
+## 20261116-ghidra-progress-reconciliation - identidad durante control de avance
+
+- Propósito: cumplir la comprobación MCP al conciliar inventario/evidencia de
+  configuración host; no buscar equivalentes ni cambiar código nativo.
+- Versión/contexto: instancia existente Ghidra 12.1.4, programa principal JP
+  `SLPM_862.19`, PSX LE32, base `0x80000000`, entrada `0x80035d98`.
+  SHA-256 `ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`.
+- Consultas MCP: `get_program_info` primero; `read_memory(address="0x80035d98",
+  length=8)` después: `0680023c00cf4224`, sin huecos. Ambas respondieron;
+  sin overlay, escritura, reinicio ni instalación. Resultado retenido en el turno
+  de inicio de esta conciliación; identidad coincide con el ensayo previo.
+- Validación independiente: comparación con los bytes/identidad ya registrados,
+  no nueva prueba del juego. Inventario conciliado contra Git y hashes de evidencia,
+  no contra el resultado de una partida. Preflight separado:
+  `_work/workflow/20261116T122100411024Z-workflow/metrics.json`, exit 0, 0.589 s.
+- Resultado: parcial (identidad y acceso confirmados; no utilidad práctica nueva
+  de análisis nativo ni aceptación). Tiempo MCP, ahorro y retrabajo: desconocidos.
+  Siguiente: reutilizar esta comprobación en el mismo ciclo sin repetirla sin causa.
+
+## 20261116-ghidra-bag2-main-exe-key - identidad de `inputs.bag2_main_exe`
+
+- Propósito: confirmar que `_work/mainexe/slpm.bin` es el ejecutable de BAG2 (JP) antes
+  de renombrar su clave a `inputs.bag2_main_exe` (migración de configuración host).
+- Versión/contexto: instancia existente Ghidra 12.1.4 con `SLPM_862.19`, PSX LE32, base
+  `0x80000000`. MCP vía HTTP `127.0.0.1:8080` (el catálogo `tools.ghidra.*` no estaba
+  disponible en esta sesión).
+- Consultas: `GET /program_info` (success, `SLPM_862.19`, PSX Executables Loader) y
+  `GET /read_memory?address=0x80010000&length=16` → `0010e00fc10fa30f850f680f4c0f300f`,
+  sin huecos. Sin escritura, overlay, reinicio ni instalación.
+- Validación independiente: los primeros 16 bytes de `_work/mainexe/slpm.bin` son
+  idénticos (lectura directa del archivo). Antes en la sesión: `slpm.bin == SLPM_862.19[0x800:]`.
+- Resultado: útil (decide el nombre de la clave: BAG2, no BAG1). Tiempo MCP < 1 min;
+  ahorro y retrabajo: desconocidos. Siguiente: reutilizar mientras el binario no cambie.
+
+## 20261117-ghidra-001 - reconexión MCP para issue de sincronización musical
+- Propósito: reactivar Ghidra/MCP para investigar si la XA arranca antes que en el original.
+- Comando: `ghidraRun.bat ghidra/BAG2JP.gpr` (no había proceso Java; MCP daba BACKEND_UNAVAILABLE en 127.0.0.1:8080).
+- Evidencia: `get_program_info` → SLPM_862.19, sha256 ea5a1668…851efe, 1324 funciones; `search_functions_by_name("Cd")` → CdControl 0x8003ed60, CdSync 0x8003ecf8, CdReadyCallback 0x8003ed4c.
+- Dictamen: **útil (conectividad)**; aún sin análisis del arranque de música.
+- Medición: ~1 min de arranque; ahorro no medido.
+- Siguiente: xrefs de CdControl con CdlReadS/CdlPlay y origen del contador de ritmo.
+
+## 2026-11-19 - Dance View / motion request consultation
+- Purpose: explain how dance moves are identified and reordered (owner question). Launch: Start-Process ghidraRun.bat with BAG2JP.gpr (hidden-window and cmd /c variants failed: 'NO ACTIVE PROJECT' / no process); visible launch opened CodeBrowser SLPM_862.19.
+- MCP: get_program_info (sha256 ea5a1668...), read_memory 0x8005180c len 96 confirmed request->slot table bytes (00 06 0b 15 35 ...). get_function_by_address 0x8002a090: FUNCTION_NOT_FOUND (resolver not defined as a function in the Ghidra DB). Dance View table lives in overlay system/008.dbi (0x8008f890), not loaded in this program.
+- Outcome: partial-useful (table confirmed; resolver needs function creation for decompile). Time ~5 min launch issues. Next: define function at 0x8002a090 if a patch is pursued.
+
+- 2026-11-19 move viewer task 0.3: get_program_info (SLPM_862.19, sha256 ea5a1668...); read_memory 0x8005180C/182E/18E4/1838/17D0/17F8/1458/1378/0x8004DA14 (no gaps), 0x8009E818 uninitialized (overlay not loaded, read from _work/game/jp005.bin instead); get_xrefs_to on all tables: 0 refs (resolver 0x8002A090 undefined). Outcome: useful; bytes match tools/move_viewer/move_tables.py output (test_bytes_match_ghidra_reads). Character id order from name pointer table 0x8005147C found by host scan, not Ghidra. Time ~5 min.
+
+## 20261119-ghidra-move-viewer-s0 — formato de malla/pose de personaje BAG2 (spike S0)
+
+- Propósito: S0.1/S0.3/S0.4 del visor de movimientos (decodificación offline de Heat).
+- MCP: `get_program_info` (SLPM_862.19, sha256 ea5a1668…87851efe); decompile 800220b8,
+  80022518, 80022410, 80022800 (+disasm), 800133cc, 80013144, 80013544, 80013780,
+  800128b4, 800126f8, 80012a94, 80012b9c, 8002bc38, 8001f004 (+disasm), 80031d3c,
+  800201b0, 80022660; callers/callees de 800128b4, 8002c404, 800201b0, 80022660, 800227d4;
+  read_memory 0x80053544/0x800535dc/0x80051c24. Solo lectura.
+- Evidencia: R = Rz·Ry·Rx (8001f004); link[1] hermano / link[2] hijo (800133cc);
+  ángulos de reposo = 3 s16 en xf[0..1] (80022800); init de paquetes con byte de slot de
+  textura y fila CLUT (800201b0). Tabla de slots rellenada en runtime (vacía en el exe).
+- Validación independiente: render PNG de Heat reconocible; tests host
+  `tools/move_viewer/tests` (11 OK). Sin comparar aún con grabación del juego (S0.5).
+- Resultado: útil. Tiempo no medido. Siguiente: S0.5 comparación con grabación.
+
+## 2026-11-19 — mapa nodo→pista player+0x7CC (subagente Opus)
+- Propósito: derivar el mapa de pistas por personaje para el visor. MCP: get_program_info, decompile/disassemble FUN_800319fc, FUN_80012b9c, FUN_8002bc38 (SLPM_862.19).
+- Evidencia: init FUN_800319fc pone 0x7CC..0x7E9=0xFF y llama init DBI vía tabla 0x800535DC[id+lado*19] (ids 6/12 cableados); el init DBI escribe el mapa con sb inmediatos; base p1 0x801CC084.
+- Validación independiente: mapa emulado de Heat A = volcado RAM (tools/move_viewer/tests/test_slot_map.py). Resultado: útil. Resto de personajes solo emulado; Columbo id12 y lado p2 sin resolver.
+
+## 2026-11-19 - presupuesto de crecimiento del banco de movimientos (subagente Opus, F2)
+- Propósito: tamaño máximo seguro al agrandar model_a_p1/001.bin. MCP: get_program_info (sha256 ea5a1668...), decompile FUN_80022410/80022518/800220b8/800319fc/80031d3c/80033d1c/80033f14/800342dc/8001f874/8001fb58/8001e0f4/800337b8, get_function_xrefs 800319fc/80031d3c/80033d1c/80033f14, get_xrefs_to 0x80089248/0x8008924c. Solo lectura.
+- Evidencia: tamaño de carga = TOC DFS (8001f874, CdRead ceil(sz/2048)); bases P1/P2 DAT_80089248/8008924c, paso 0x7729C (también constante en 800337b8); banco usado in situ, struct de jugador justo detrás (80031d3c). Lectura de 12 volcados RAM existentes: char 8 entrada 0x4AAFC, trabajo 0x22744, libre 0xA05C; build 8 MB reubica a 0x80200000/0x80300000.
+- Validación independiente: volcados RAM confirman paso 0x7729C (0x801485EC-0x800D1350). Sin volcado de Heat: trabajo de Heat desconocido.
+- Resultado: útil parcial. Salida _work/move-viewer/f2/buffer/growth-budget.md. Tiempo no medido. Siguiente: volcado RAM con Heat P1 para leer DAT_8005f818.
+
+## 2026-11-20 - P2 region tail block (move viewer F2)
+- Purpose: does DAT_80089230 block reduce Heat P2 growth budget. Program SLPM_862.19 sha256 ea5a1668..., MCP decompile FUN_800337b8, FUN_80033f14.
+- Evidence: FUN_800337b8 sets DAT_80089230 = P2base+0x7729C-align4(size) and copies a block; FUN_80033f14 consumes it via FUN_8002e08c before placing the P2 struct (transient).
+- Independent validation: RAM dump heat-p2-ramdump-20261120: Heat P2 free 912 B, equal to P1.
+- Outcome: useful; GROWTH_BUDGET extended to entries 95,96 (commit 2fc8853). Time: unknown.
+
+
+## 2026-11-22 move viewer primitive sizes
+- Purpose: confirm per-kind record sizes. MCP get_program_info (SLPM_862.19) + decompile_function_by_address 0x800220b8. Evidence: count pairs 0xAC..0xEA advance 2/2,4/4,5/6,3/3,6/8,4/5,5/6,4/5,2/2,2/2,3/4,2/2,4/5,6/8,6/8 words, equal to model_codec.PRIMITIVE_LAYOUT. Outcome: useful (sizes confirmed; field semantics not covered). Time ~2 min. Note: name lookup 'FUN_800220B8' fails (case); use address tool.
+
+
+## 20261122 — gf11810 transition context exclusion
+MCP get_program_info confirmed JP SLPM_862.19 SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe; decompile_function_by_address80013144 reread specifically against new RAM11810 SHA7d6bd0760261d92bbb034c6f10bc1832b8eb00e22e8eaaa023fb466c30eaf78b, drawblend2048. Param5 below4096 blends composed world matrix and translation against historical param4/param6; current snapshot is not authority for isolated playback with missing history. Independent capture inspection flags[1,1], inactive Capoeira companion and comparison rejection. No analysis modifications. Query useful for preserving exclusion, not new pose acceptance; manual time/savings unknown. Next: source-only motion inspection, not another blind capture.
+
+
+## 20261122 — local and root draw-history distinction
+- MCP get_program_info confirmed JP main SLPM_862.19 SHAea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe; bounded decompile_function_by_address80013144 and8002bc38 for the new12440 retained-history question, not unchanged acceptance. No analysis modifications.13144 blends root world matrix;2bc38 ALSO blends all30 local matrices at2c against3ec with1546. Independent RAM12440 SHA4b11c64b4485ec7a2b6ae539653fd0a12c2ace5594a632d5024b39fe13ba4a3c.
+- Control `_work/move-viewer/history-blend-12440.json`: primary error0.084322->0.003089; secondary history overwritten, error remains0.060184. Root-supplied render visually inspected but not fidelity acceptance. Source frame-offset fit diagnostic does not authorize an offset policy. Unknown time/savings. Next: identify a bounded pre-draw history capture seam; no blind recapture or arbitrary-playback guard removal.
+
+### 2026-11-23 - reconnection + status read
+- Purpose: reconnect MCP after Ghidra was closed; bounded status read for move_viewer history seam.
+- Command: ghidraRun.bat BAG2JP.gpr (MCP unreachable before launch); get_program_info -> SLPM_862.19 sha256 ea5a1668...; decompile_function_by_address 0x8002bc38, 0x8002c404.
+- Outcome: MCP works; reads consistent with notes/move-viewer.md (1546 blend in 2bc38; 2c404 composes 14c4 root and sets 8008f88c=actor+155c). No modifications. Time ~1 min; no rework.
+
+## 2026-11-23 move viewer B1/B3/D1
+- Purpose: 0x35 emitter (B1), pre-draw history seam (D1). MCP: get_function_xrefs 0x800220b8/0x80013780/0x8002bc38/0x8002c404; decompile 0x80022e94, 0x80013780, 0x8002c404; disassemble 0x8002bc38, 0x8002c404. Program SLPM_862.19.
+- Outcome: B1 not found (code after 0x80022F40 undefined, no function); 0x35 decoded from data instead (partial/unhelpful). D1 useful: copy +2C->+3EC at 0x8002cbd8 gated by DAT_8005d3e4; +2C->+D14 at 0x8002bd78. Validated against prior RAM evidence (secondary history == current). Time ~10 min, no rework. Next: runtime capture at FUN_8002c404 entry.
+
+## 2026-11-25 — Fase 3 move_viewer: ruta de companions y seam GTE pre-colour (GTV1)
+- Propósito: localizar la ruta de dibujo de companions (ausentes en PHV2 toma j) y verificar el seam GTE por nodo (`0x80027DC4`) en `SLPM_862.19`.
+- Consultas MCP: `get_program_info` (`SLPM_862.19`, `sha256 ea5a166863f1b52782107680270f3879a8f069b1c0df6029b1db164087851efe`, 1324 funciones); `get_xrefs_to` en `8005f80c`, `8005f814`, `8005f820`, `8005f86c`, `8005f904`, `8002c404`, `8002d06c`, `8008ef3c`, `8002b5bc`; `decompile_function_by_address` en `8002c404`, `80033c10`, `80033d1c`, `80033f14`, `8001e0f4`, `80034210`, `8002b5bc`, `8002d85c`, `80019fa8`, `8002c060`; `read_memory` en `8002d800` (96B), `8002ae40` (128B), `80027dc4` (64B). Solo lectura, sin cambios en el proyecto Ghidra.
+- Evidencia:
+  - `FUN_8002c404` dibuja tanto actores principales (`param_1[5] in {0,1}`) como companions (`{2,3}`), configura `SetColorMatrix(actor+0x157c)` y `SetBackColor(actor+0x159c..e)`, y llama `FUN_8008ef3c` (en overlay `system/003.dbi`) o hooks por personaje (`0x801c..`/`0x801d..`). Único caller directo en main: `0x8002d824` (fin de `FUN_8002d06c`).
+  - `FUN_8001e0f4` inicializa los 4 controladores (`8005f820/86c/8b8/904`, paso `0x4c`) vía `FUN_8002b5bc` → `FUN_8002d85c` con offsets nativos `±0xaa` para Capoeira (`0x0a`) y Chichi (`0x0e`).
+  - `0x8002ae60` llama `0x8002d06c` para el actor principal y en `0x8002ae68..80` ramifica a companions si `char_id == 0x0a || 0x0e`.
+  - `0x80027dc4` confirma palabra `0x10C00046` (`BAG2_PRE_COLOUR_WORD`) seguida de carga GTE (`lwc2`/`NCDS`).
+- Validación independiente: `SLPM_862.19_full_07.c:27001` y `full_09.c:177` confirman `psx_mod_instruction` en `0x80027DC4` y `0x8002C404`; captura diagnóstica `20261125T133048268139Z-viewer-e-online-precolour-k-vs/bag2jp_precolour_12452.v1.bin` contiene 11.475 registros `GTV1` exactos (`RA 0x8008E818`, 43–54 nodos/frame, `LLM` distinto por nodo, `BK=(2928,2880,3072)`, `OF=(256,120)`, `H=384`).
+- Resultado: **útil**. Tiempo ~5 min, sin retrabajo. Siguiente: toma grabada con `manifest.json` `accepted: true` usando `GTV1`+`PHV2` para cerrar E1/E2.

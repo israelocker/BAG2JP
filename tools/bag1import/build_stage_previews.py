@@ -21,7 +21,6 @@ STAGES = {
     "heat": {"bag1": {"usa": 23}, "bag2": 29},
     "strike": {"bag1": {"usa": 25}, "bag2": 30},
     "frida": {"bag1": {"usa": 24, "jp": 21}, "bag2": None},
-    "shorty": {"bag1": {"usa": 28}, "bag2": None},  # Candy fair; owner confirmed 26 is Ham, 27 Kelly.
 }
 FRIDA_TIM_SHA256 = "1bb86dcaff99c7ed1570c0690a4c386d89e03d7273a3e25b0e8b68fb3e7f3ede"
 SELECTOR_SHA256 = {

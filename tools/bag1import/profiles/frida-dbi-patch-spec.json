@@ -1,0 +1,1478 @@
+{
+ "schema": "frida-comet-dbi-patch-spec/1",
+ "status": "experimental, not applied, not tested in game",
+ "target_slot": {
+  "character": "comet",
+  "char_id": 2
+ },
+ "callback_vectors_main_exe": {
+  "init": "0x800535DC[id + side*19] (FUN_80031d3c @0x80031f30; FUN_800319fc @0x80031c2c)",
+  "post_model": "0x80053674[id + side*19] (FUN_80031d3c @0x8003268c)",
+  "event": "0x80054FE4[id + side*19] (FUN_8003190c; callers 0x8002d224..0x8002d5dc)",
+  "event2_thunk": "0x8005507C[id + side*18] (code @0x800319ac, caller 0x8002d424)",
+  "tim_descriptors": "0x80053544[id + side*19] -> 0x30-byte entries, VRAM x,y at +0x28/+0x2a"
+ },
+ "frida_native_bag1": {
+  "source": "_work/bag1_disc_full/PLAYER1E/P_FRIEA1.DFS member 3 (P2 P_FRIEB1), B = PLAYER3E/P_FRIEA3/B3 (byte-identical to A)",
+  "bag1_id": 2,
+  "base_p1": "0x801DA76C",
+  "base_p2": "0x801DDF88",
+  "init_off": "0xF2C",
+  "event_off": "0x1034",
+  "post_off": "0x1818",
+  "other_hook_off": "0x14B0",
+  "bag1_tables": "init/post 0x80057EC4 (4x14), event/0x14B0 0x800593B4 (4x14)",
+  "map_0x36B4": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   255,
+   255,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   255,
+   255,
+   255,
+   255,
+   255,
+   255,
+   255,
+   255,
+   255
+  ],
+  "table2_0x36D2": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   8,
+   18,
+   15,
+   11,
+   13,
+   14,
+   16,
+   17,
+   19,
+   20
+  ],
+  "x36F2": 12,
+  "x36F3": 8,
+  "post_node_copies": [
+   [
+    17,
+    21
+   ],
+   [
+    20,
+    22
+   ],
+   [
+    17,
+    23
+   ],
+   [
+    20,
+    24
+   ],
+   [
+    20,
+    25
+   ]
+  ],
+  "hand_events": {
+   "1": [
+    "L",
+    17
+   ],
+   "2": [
+    "L",
+    21
+   ],
+   "3": [
+    "L",
+    23
+   ],
+   "4": [
+    "R",
+    20
+   ],
+   "5": [
+    "R",
+    22
+   ],
+   "6": [
+    "R",
+    24
+   ],
+   "0x4b0": [
+    "R",
+    25
+   ]
+  }
+ },
+ "desired": {
+  "init_map_stores": [
+   [
+    "0x7CC",
+    0
+   ],
+   [
+    "0x7CD",
+    1
+   ],
+   [
+    "0x7CE",
+    2
+   ],
+   [
+    "0x7CF",
+    3
+   ],
+   [
+    "0x7D0",
+    4
+   ],
+   [
+    "0x7D1",
+    5
+   ],
+   [
+    "0x7D2",
+    6
+   ],
+   [
+    "0x7D3",
+    7
+   ],
+   [
+    "0x7D4",
+    8
+   ],
+   [
+    "0x7D5",
+    9
+   ],
+   [
+    "0x7D6",
+    10
+   ],
+   [
+    "0x7D7",
+    11
+   ],
+   [
+    "0x7D8",
+    12
+   ],
+   [
+    "0x7D9",
+    255
+   ],
+   [
+    "0x7DA",
+    255
+   ],
+   [
+    "0x7DB",
+    13
+   ],
+   [
+    "0x7DC",
+    14
+   ],
+   [
+    "0x7DD",
+    15
+   ],
+   [
+    "0x7DE",
+    16
+   ],
+   [
+    "0x7DF",
+    17
+   ],
+   [
+    "0x7E0",
+    18
+   ],
+   [
+    "0x7E1",
+    255
+   ],
+   [
+    "0x7E2",
+    255
+   ],
+   [
+    "0x7E3",
+    255
+   ],
+   [
+    "0x7E4",
+    255
+   ],
+   [
+    "0x7E5",
+    255
+   ],
+   [
+    "0x7E6",
+    255
+   ],
+   [
+    "0x7E7",
+    255
+   ],
+   [
+    "0x7E8",
+    255
+   ],
+   [
+    "0x7E9",
+    255
+   ],
+   [
+    "0x7EA",
+    0
+   ],
+   [
+    "0x7EB",
+    1
+   ],
+   [
+    "0x7EC",
+    2
+   ],
+   [
+    "0x7ED",
+    3
+   ],
+   [
+    "0x7EE",
+    4
+   ],
+   [
+    "0x7EF",
+    6
+   ],
+   [
+    "0x7F0",
+    8
+   ],
+   [
+    "0x7F1",
+    18
+   ],
+   [
+    "0x7F2",
+    15
+   ],
+   [
+    "0x7F3",
+    11
+   ],
+   [
+    "0x7F4",
+    13
+   ],
+   [
+    "0x7F5",
+    14
+   ],
+   [
+    "0x7F6",
+    16
+   ],
+   [
+    "0x7F7",
+    17
+   ],
+   [
+    "0x7F8",
+    19
+   ],
+   [
+    "0x7F9",
+    20
+   ],
+   [
+    "0x80A",
+    12
+   ],
+   [
+    "0x80B",
+    8
+   ],
+   [
+    "0x80C",
+    7
+   ],
+   [
+    "0x80D",
+    5
+   ]
+  ],
+  "node_copies": [
+   [
+    17,
+    21
+   ],
+   [
+    17,
+    23
+   ],
+   [
+    17,
+    17
+   ],
+   [
+    20,
+    22
+   ],
+   [
+    20,
+    24
+   ],
+   [
+    20,
+    25
+   ]
+  ],
+  "node_copies_note": "driven by bsstab; [17,17] is a deliberate self-copy (no-op) for the unused 6th Comet copy slot",
+  "bsstab_values": [
+   16,
+   17,
+   21,
+   23,
+   19,
+   20,
+   22,
+   24,
+   17,
+   25,
+   26,
+   39,
+   41
+  ]
+ },
+ "variants": {
+  "a_p1": {
+   "path": "assets/archive/characters/comet/pack_a_p1/001.dbi",
+   "size": 24288,
+   "sha256": "2e73478071390f129ecec8243596b714627ed35a44c1b504786f9e79b94fd8fe",
+   "load_base": "0x801CC084",
+   "header": "4442495fd45e000031090000",
+   "routines": {
+    "init": {
+     "off": "0x3868",
+     "addr": "0x801CF8EC",
+     "len": 500,
+     "sha256": "39e35ce536a165ae1f02f24beebdaf11fabf81277fdcf5830bddb9179956fea1"
+    },
+    "event": {
+     "off": "0x3D7C",
+     "addr": "0x801CFE00",
+     "len": 2652,
+     "sha256": "39113dea49305d0db69f400e41819516b6bef9e4b591f2533a38fee9a1902937"
+    },
+    "tab4": {
+     "off": "0x47D8",
+     "addr": "0x801D085C",
+     "len": 40,
+     "sha256": "f0757b6ed502240521e7cffbb232e42a8c81436207e3d7412bd1922fab9dabf5"
+    },
+    "post": {
+     "off": "0x4B2C",
+     "addr": "0x801D0BB0",
+     "len": null,
+     "note": "extends past the patched sites; only word sites are replaced"
+    }
+   },
+   "patches": [
+    {
+     "kind": "replace_routine",
+     "what": "init: Frida map/table2/0x80A..0x80D stores, costume-independent",
+     "off": "0x3868",
+     "len": 500,
+     "orig_sha256": "39e35ce536a165ae1f02f24beebdaf11fabf81277fdcf5830bddb9179956fea1",
+     "verified": "prologue addiu sp,-8 / jr ra / addiu sp,+8 at end read from file"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume0",
+     "off": "0x4B70",
+     "orig": "0x24020016",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,22; following sb v0 -> 0x801D1F70"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume0",
+     "off": "0x4B94",
+     "orig": "0x24020017",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D1F73"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume0",
+     "off": "0x4BAC",
+     "orig": "0x2402001A",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D1F75"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume0",
+     "off": "0x4BC4",
+     "orig": "0x2402001B",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D1F77"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume0",
+     "off": "0x4BD0",
+     "orig": "0x24020026",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,38; following sb v0 -> 0x801D1F78"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume0",
+     "off": "0x4BE0",
+     "orig": "0x24020028",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,40; following sb v0 -> 0x801D1F79"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[1] costume1",
+     "off": "0x4BF0",
+     "orig": "0x24020012",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,18; following sb v0 -> 0x801D1F6E"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[2] costume1",
+     "off": "0x4BFC",
+     "orig": "0x24020019",
+     "new": "0x24020015",
+     "verified": "addiu v0,zero,25; following sb v0 -> 0x801D1F6F"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume1",
+     "off": "0x4C08",
+     "orig": "0x2402001A",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D1F70"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[4] costume1",
+     "off": "0x4C14",
+     "orig": "0x24020015",
+     "new": "0x24020013",
+     "verified": "addiu v0,zero,21; following sb v0 -> 0x801D1F71"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[5] costume1",
+     "off": "0x4C20",
+     "orig": "0x24020017",
+     "new": "0x24020014",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D1F72"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume1",
+     "off": "0x4C2C",
+     "orig": "0x2402001B",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D1F73"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[7] costume1",
+     "off": "0x4C38",
+     "orig": "0x2402001C",
+     "new": "0x24020018",
+     "verified": "addiu v0,zero,28; following sb v0 -> 0x801D1F74"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume1",
+     "off": "0x4C44",
+     "orig": "0x2402001E",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,30; following sb v0 -> 0x801D1F75"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[9] costume1",
+     "off": "0x4C50",
+     "orig": "0x2402001D",
+     "new": "0x24020019",
+     "verified": "addiu v0,zero,29; following sb v0 -> 0x801D1F76"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume1",
+     "off": "0x4C5C",
+     "orig": "0x2402001F",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,31; following sb v0 -> 0x801D1F77"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume1",
+     "off": "0x4C68",
+     "orig": "0x2402002A",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,42; following sb v0 -> 0x801D1F78"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume1",
+     "off": "0x4C74",
+     "orig": "0x2402002C",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,44; following sb v0 -> 0x801D1F79"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[0] -> bss[4] (L->R hand)",
+     "off": "0x4190",
+     "orig": "0x90421F6D",
+     "new": "0x90421F71",
+     "verified": "effective address 0x801D1F6D via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x4194",
+     "orig": "0x90E61F75",
+     "new": "0x90E61F76",
+     "verified": "effective address 0x801D1F75 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[11] -> bss[12] (L->R hand)",
+     "off": "0x4198",
+     "orig": "0x90841F78",
+     "new": "0x90841F79",
+     "verified": "effective address 0x801D1F78 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x41E0",
+     "orig": "0x90E31F75",
+     "new": "0x90E31F76",
+     "verified": "effective address 0x801D1F75 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[-2] -> bss[-1] (L->R hand)",
+     "off": "0x41EC",
+     "orig": "0xA0431F6B",
+     "new": "0xA0431F6C",
+     "verified": "effective address 0x801D1F6B via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x65)",
+     "off": "0x42CC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x66/0x67)",
+     "off": "0x439C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x68)",
+     "off": "0x441C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x69/0x6a)",
+     "off": "0x44EC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xc9)",
+     "off": "0x45A0",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xca)",
+     "off": "0x465C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    }
+   ]
+  },
+  "a_p2": {
+   "path": "assets/archive/characters/comet/pack_a_p2/000.dbi",
+   "size": 24288,
+   "sha256": "833390a5cc64025c195afff44fda923dedf8ad7da65c5d3ef0368a25b8cb8d83",
+   "load_base": "0x801D37C4",
+   "header": "4442495fd45e000031090000",
+   "routines": {
+    "init": {
+     "off": "0x3868",
+     "addr": "0x801D702C",
+     "len": 500,
+     "sha256": "d45db2cdddd5f7d596a510498ff4396381d0a70a2de666bcdd2dd782e2f411d6"
+    },
+    "event": {
+     "off": "0x3D7C",
+     "addr": "0x801D7540",
+     "len": 2652,
+     "sha256": "f0e0aec130e3b26a22cbe95b26e4ff50f759f0d2b23c1336c3b9f350ff4fc7a3"
+    },
+    "tab4": {
+     "off": "0x47D8",
+     "addr": "0x801D7F9C",
+     "len": 40,
+     "sha256": "ebe8a3ff1047209bee018f875dcba61f0b7bb002726ef1ad24ad19acf311a533"
+    },
+    "post": {
+     "off": "0x4B2C",
+     "addr": "0x801D82F0",
+     "len": null,
+     "note": "extends past the patched sites; only word sites are replaced"
+    }
+   },
+   "patches": [
+    {
+     "kind": "replace_routine",
+     "what": "init: Frida map/table2/0x80A..0x80D stores, costume-independent",
+     "off": "0x3868",
+     "len": 500,
+     "orig_sha256": "d45db2cdddd5f7d596a510498ff4396381d0a70a2de666bcdd2dd782e2f411d6",
+     "verified": "prologue addiu sp,-8 / jr ra / addiu sp,+8 at end read from file"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume0",
+     "off": "0x4B70",
+     "orig": "0x24020016",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,22; following sb v0 -> 0x801D96B0"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume0",
+     "off": "0x4B94",
+     "orig": "0x24020017",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D96B3"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume0",
+     "off": "0x4BAC",
+     "orig": "0x2402001A",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D96B5"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume0",
+     "off": "0x4BC4",
+     "orig": "0x2402001B",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D96B7"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume0",
+     "off": "0x4BD0",
+     "orig": "0x24020026",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,38; following sb v0 -> 0x801D96B8"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume0",
+     "off": "0x4BE0",
+     "orig": "0x24020028",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,40; following sb v0 -> 0x801D96B9"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[1] costume1",
+     "off": "0x4BF0",
+     "orig": "0x24020012",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,18; following sb v0 -> 0x801D96AE"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[2] costume1",
+     "off": "0x4BFC",
+     "orig": "0x24020019",
+     "new": "0x24020015",
+     "verified": "addiu v0,zero,25; following sb v0 -> 0x801D96AF"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume1",
+     "off": "0x4C08",
+     "orig": "0x2402001A",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D96B0"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[4] costume1",
+     "off": "0x4C14",
+     "orig": "0x24020015",
+     "new": "0x24020013",
+     "verified": "addiu v0,zero,21; following sb v0 -> 0x801D96B1"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[5] costume1",
+     "off": "0x4C20",
+     "orig": "0x24020017",
+     "new": "0x24020014",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D96B2"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume1",
+     "off": "0x4C2C",
+     "orig": "0x2402001B",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D96B3"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[7] costume1",
+     "off": "0x4C38",
+     "orig": "0x2402001C",
+     "new": "0x24020018",
+     "verified": "addiu v0,zero,28; following sb v0 -> 0x801D96B4"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume1",
+     "off": "0x4C44",
+     "orig": "0x2402001E",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,30; following sb v0 -> 0x801D96B5"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[9] costume1",
+     "off": "0x4C50",
+     "orig": "0x2402001D",
+     "new": "0x24020019",
+     "verified": "addiu v0,zero,29; following sb v0 -> 0x801D96B6"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume1",
+     "off": "0x4C5C",
+     "orig": "0x2402001F",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,31; following sb v0 -> 0x801D96B7"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume1",
+     "off": "0x4C68",
+     "orig": "0x2402002A",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,42; following sb v0 -> 0x801D96B8"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume1",
+     "off": "0x4C74",
+     "orig": "0x2402002C",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,44; following sb v0 -> 0x801D96B9"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[0] -> bss[4] (L->R hand)",
+     "off": "0x4190",
+     "orig": "0x904296AD",
+     "new": "0x904296B1",
+     "verified": "effective address 0x801D96AD via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x4194",
+     "orig": "0x90E696B5",
+     "new": "0x90E696B6",
+     "verified": "effective address 0x801D96B5 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[11] -> bss[12] (L->R hand)",
+     "off": "0x4198",
+     "orig": "0x908496B8",
+     "new": "0x908496B9",
+     "verified": "effective address 0x801D96B8 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x41E0",
+     "orig": "0x90E396B5",
+     "new": "0x90E396B6",
+     "verified": "effective address 0x801D96B5 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[-2] -> bss[-1] (L->R hand)",
+     "off": "0x41EC",
+     "orig": "0xA04396AB",
+     "new": "0xA04396AC",
+     "verified": "effective address 0x801D96AB via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x65)",
+     "off": "0x42CC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x66/0x67)",
+     "off": "0x439C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x68)",
+     "off": "0x441C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x69/0x6a)",
+     "off": "0x44EC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xc9)",
+     "off": "0x45A0",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xca)",
+     "off": "0x465C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    }
+   ]
+  },
+  "b_p1": {
+   "path": "assets/archive/characters/comet/pack_b_p1/001.dbi",
+   "size": 24288,
+   "sha256": "2e73478071390f129ecec8243596b714627ed35a44c1b504786f9e79b94fd8fe",
+   "load_base": "0x801CC084",
+   "header": "4442495fd45e000031090000",
+   "routines": {
+    "init": {
+     "off": "0x3868",
+     "addr": "0x801CF8EC",
+     "len": 500,
+     "sha256": "39e35ce536a165ae1f02f24beebdaf11fabf81277fdcf5830bddb9179956fea1"
+    },
+    "event": {
+     "off": "0x3D7C",
+     "addr": "0x801CFE00",
+     "len": 2652,
+     "sha256": "39113dea49305d0db69f400e41819516b6bef9e4b591f2533a38fee9a1902937"
+    },
+    "tab4": {
+     "off": "0x47D8",
+     "addr": "0x801D085C",
+     "len": 40,
+     "sha256": "f0757b6ed502240521e7cffbb232e42a8c81436207e3d7412bd1922fab9dabf5"
+    },
+    "post": {
+     "off": "0x4B2C",
+     "addr": "0x801D0BB0",
+     "len": null,
+     "note": "extends past the patched sites; only word sites are replaced"
+    }
+   },
+   "patches": [
+    {
+     "kind": "replace_routine",
+     "what": "init: Frida map/table2/0x80A..0x80D stores, costume-independent",
+     "off": "0x3868",
+     "len": 500,
+     "orig_sha256": "39e35ce536a165ae1f02f24beebdaf11fabf81277fdcf5830bddb9179956fea1",
+     "verified": "prologue addiu sp,-8 / jr ra / addiu sp,+8 at end read from file"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume0",
+     "off": "0x4B70",
+     "orig": "0x24020016",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,22; following sb v0 -> 0x801D1F70"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume0",
+     "off": "0x4B94",
+     "orig": "0x24020017",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D1F73"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume0",
+     "off": "0x4BAC",
+     "orig": "0x2402001A",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D1F75"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume0",
+     "off": "0x4BC4",
+     "orig": "0x2402001B",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D1F77"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume0",
+     "off": "0x4BD0",
+     "orig": "0x24020026",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,38; following sb v0 -> 0x801D1F78"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume0",
+     "off": "0x4BE0",
+     "orig": "0x24020028",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,40; following sb v0 -> 0x801D1F79"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[1] costume1",
+     "off": "0x4BF0",
+     "orig": "0x24020012",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,18; following sb v0 -> 0x801D1F6E"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[2] costume1",
+     "off": "0x4BFC",
+     "orig": "0x24020019",
+     "new": "0x24020015",
+     "verified": "addiu v0,zero,25; following sb v0 -> 0x801D1F6F"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume1",
+     "off": "0x4C08",
+     "orig": "0x2402001A",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D1F70"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[4] costume1",
+     "off": "0x4C14",
+     "orig": "0x24020015",
+     "new": "0x24020013",
+     "verified": "addiu v0,zero,21; following sb v0 -> 0x801D1F71"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[5] costume1",
+     "off": "0x4C20",
+     "orig": "0x24020017",
+     "new": "0x24020014",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D1F72"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume1",
+     "off": "0x4C2C",
+     "orig": "0x2402001B",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D1F73"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[7] costume1",
+     "off": "0x4C38",
+     "orig": "0x2402001C",
+     "new": "0x24020018",
+     "verified": "addiu v0,zero,28; following sb v0 -> 0x801D1F74"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume1",
+     "off": "0x4C44",
+     "orig": "0x2402001E",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,30; following sb v0 -> 0x801D1F75"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[9] costume1",
+     "off": "0x4C50",
+     "orig": "0x2402001D",
+     "new": "0x24020019",
+     "verified": "addiu v0,zero,29; following sb v0 -> 0x801D1F76"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume1",
+     "off": "0x4C5C",
+     "orig": "0x2402001F",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,31; following sb v0 -> 0x801D1F77"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume1",
+     "off": "0x4C68",
+     "orig": "0x2402002A",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,42; following sb v0 -> 0x801D1F78"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume1",
+     "off": "0x4C74",
+     "orig": "0x2402002C",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,44; following sb v0 -> 0x801D1F79"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[0] -> bss[4] (L->R hand)",
+     "off": "0x4190",
+     "orig": "0x90421F6D",
+     "new": "0x90421F71",
+     "verified": "effective address 0x801D1F6D via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x4194",
+     "orig": "0x90E61F75",
+     "new": "0x90E61F76",
+     "verified": "effective address 0x801D1F75 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[11] -> bss[12] (L->R hand)",
+     "off": "0x4198",
+     "orig": "0x90841F78",
+     "new": "0x90841F79",
+     "verified": "effective address 0x801D1F78 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x41E0",
+     "orig": "0x90E31F75",
+     "new": "0x90E31F76",
+     "verified": "effective address 0x801D1F75 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[-2] -> bss[-1] (L->R hand)",
+     "off": "0x41EC",
+     "orig": "0xA0431F6B",
+     "new": "0xA0431F6C",
+     "verified": "effective address 0x801D1F6B via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x65)",
+     "off": "0x42CC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x66/0x67)",
+     "off": "0x439C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x68)",
+     "off": "0x441C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x69/0x6a)",
+     "off": "0x44EC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xc9)",
+     "off": "0x45A0",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xca)",
+     "off": "0x465C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    }
+   ]
+  },
+  "b_p2": {
+   "path": "assets/archive/characters/comet/pack_b_p2/000.dbi",
+   "size": 24288,
+   "sha256": "833390a5cc64025c195afff44fda923dedf8ad7da65c5d3ef0368a25b8cb8d83",
+   "load_base": "0x801D37C4",
+   "header": "4442495fd45e000031090000",
+   "routines": {
+    "init": {
+     "off": "0x3868",
+     "addr": "0x801D702C",
+     "len": 500,
+     "sha256": "d45db2cdddd5f7d596a510498ff4396381d0a70a2de666bcdd2dd782e2f411d6"
+    },
+    "event": {
+     "off": "0x3D7C",
+     "addr": "0x801D7540",
+     "len": 2652,
+     "sha256": "f0e0aec130e3b26a22cbe95b26e4ff50f759f0d2b23c1336c3b9f350ff4fc7a3"
+    },
+    "tab4": {
+     "off": "0x47D8",
+     "addr": "0x801D7F9C",
+     "len": 40,
+     "sha256": "ebe8a3ff1047209bee018f875dcba61f0b7bb002726ef1ad24ad19acf311a533"
+    },
+    "post": {
+     "off": "0x4B2C",
+     "addr": "0x801D82F0",
+     "len": null,
+     "note": "extends past the patched sites; only word sites are replaced"
+    }
+   },
+   "patches": [
+    {
+     "kind": "replace_routine",
+     "what": "init: Frida map/table2/0x80A..0x80D stores, costume-independent",
+     "off": "0x3868",
+     "len": 500,
+     "orig_sha256": "d45db2cdddd5f7d596a510498ff4396381d0a70a2de666bcdd2dd782e2f411d6",
+     "verified": "prologue addiu sp,-8 / jr ra / addiu sp,+8 at end read from file"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume0",
+     "off": "0x4B70",
+     "orig": "0x24020016",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,22; following sb v0 -> 0x801D96B0"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume0",
+     "off": "0x4B94",
+     "orig": "0x24020017",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D96B3"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume0",
+     "off": "0x4BAC",
+     "orig": "0x2402001A",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D96B5"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume0",
+     "off": "0x4BC4",
+     "orig": "0x2402001B",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D96B7"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume0",
+     "off": "0x4BD0",
+     "orig": "0x24020026",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,38; following sb v0 -> 0x801D96B8"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume0",
+     "off": "0x4BE0",
+     "orig": "0x24020028",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,40; following sb v0 -> 0x801D96B9"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[1] costume1",
+     "off": "0x4BF0",
+     "orig": "0x24020012",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,18; following sb v0 -> 0x801D96AE"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[2] costume1",
+     "off": "0x4BFC",
+     "orig": "0x24020019",
+     "new": "0x24020015",
+     "verified": "addiu v0,zero,25; following sb v0 -> 0x801D96AF"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[3] costume1",
+     "off": "0x4C08",
+     "orig": "0x2402001A",
+     "new": "0x24020017",
+     "verified": "addiu v0,zero,26; following sb v0 -> 0x801D96B0"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[4] costume1",
+     "off": "0x4C14",
+     "orig": "0x24020015",
+     "new": "0x24020013",
+     "verified": "addiu v0,zero,21; following sb v0 -> 0x801D96B1"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[5] costume1",
+     "off": "0x4C20",
+     "orig": "0x24020017",
+     "new": "0x24020014",
+     "verified": "addiu v0,zero,23; following sb v0 -> 0x801D96B2"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[6] costume1",
+     "off": "0x4C2C",
+     "orig": "0x2402001B",
+     "new": "0x24020016",
+     "verified": "addiu v0,zero,27; following sb v0 -> 0x801D96B3"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[7] costume1",
+     "off": "0x4C38",
+     "orig": "0x2402001C",
+     "new": "0x24020018",
+     "verified": "addiu v0,zero,28; following sb v0 -> 0x801D96B4"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[8] costume1",
+     "off": "0x4C44",
+     "orig": "0x2402001E",
+     "new": "0x24020011",
+     "verified": "addiu v0,zero,30; following sb v0 -> 0x801D96B5"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[9] costume1",
+     "off": "0x4C50",
+     "orig": "0x2402001D",
+     "new": "0x24020019",
+     "verified": "addiu v0,zero,29; following sb v0 -> 0x801D96B6"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[10] costume1",
+     "off": "0x4C5C",
+     "orig": "0x2402001F",
+     "new": "0x2402001A",
+     "verified": "addiu v0,zero,31; following sb v0 -> 0x801D96B7"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[11] costume1",
+     "off": "0x4C68",
+     "orig": "0x2402002A",
+     "new": "0x24020027",
+     "verified": "addiu v0,zero,42; following sb v0 -> 0x801D96B8"
+    },
+    {
+     "kind": "word",
+     "what": "post bsstab[12] costume1",
+     "off": "0x4C74",
+     "orig": "0x2402002C",
+     "new": "0x24020029",
+     "verified": "addiu v0,zero,44; following sb v0 -> 0x801D96B9"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[0] -> bss[4] (L->R hand)",
+     "off": "0x4190",
+     "orig": "0x904296AD",
+     "new": "0x904296B1",
+     "verified": "effective address 0x801D96AD via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x4194",
+     "orig": "0x90E696B5",
+     "new": "0x90E696B6",
+     "verified": "effective address 0x801D96B5 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[11] -> bss[12] (L->R hand)",
+     "off": "0x4198",
+     "orig": "0x908496B8",
+     "new": "0x908496B9",
+     "verified": "effective address 0x801D96B8 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[8] -> bss[9] (L->R hand)",
+     "off": "0x41E0",
+     "orig": "0x90E396B5",
+     "new": "0x90E396B6",
+     "verified": "effective address 0x801D96B5 via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "event 0x4b0 handler: bss[-2] -> bss[-1] (L->R hand)",
+     "off": "0x41EC",
+     "orig": "0xA04396AB",
+     "new": "0xA04396AC",
+     "verified": "effective address 0x801D96AB via preceding lui"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x65)",
+     "off": "0x42CC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x66/0x67)",
+     "off": "0x439C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x68)",
+     "off": "0x441C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0x69/0x6a)",
+     "off": "0x44EC",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xc9)",
+     "off": "0x45A0",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    },
+    {
+     "kind": "word",
+     "what": "stub MoveImage (Comet texture swap, event 0xca)",
+     "off": "0x465C",
+     "orig": "0x0C011B1F",
+     "new": "0x00000000",
+     "verified": "jal 0x80046C7C (Ghidra: MoveImage)"
+    }
+   ]
+  }
+ }
+}

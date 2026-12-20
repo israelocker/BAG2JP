@@ -13,7 +13,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import struct
 import sys
 from pathlib import Path
@@ -24,7 +23,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.move_viewer.model_codec import load_character, parse_model, parse_tim  # noqa: E402
+from tools.move_viewer.model_codec import load_character  # noqa: E402
 from tools.move_viewer.pose import decode_motion, pose_model, sample_motion, world_meshes  # noqa: E402
 from tools.move_viewer.render_offline import BACKGROUND, character_slot_map, render_scene  # noqa: E402
 
@@ -42,10 +41,6 @@ CHAR_SPECS: list[tuple[int, str, str]] = [
     (9, "capoeira", "capoeira"),
     (10, "roboz", "robo_z_gold"),
     (11, "pander", "pander"),
-    (12, "bag1_heat", "bag1:heat"),
-    (13, "bag1_strike", "bag1:strike"),
-    (14, "bag1_gaso", "bag1:gas_o"),
-    (15, "bag1_frida", "bag1:frida"),
 ]
 
 # 4 representative looping motions (motion indices in BAG2 001.bin character banks)
@@ -58,10 +53,10 @@ POSE_MOTIONS: list[tuple[int, str, int]] = [
 
 
 def find_head_nodes(model, slot_map: list[int]) -> set[int]:
-    """Identify head node(s): track 11 in BAG2 skeleton, plus any child of that node."""
+    """Identify head node(s): track 12 in BAG2 skeleton (track 11 is neck/collar), plus children."""
     heads: set[int] = set()
     for n, tr in enumerate(slot_map):
-        if tr == 11 and n < len(model.nodes):
+        if tr == 12 and n < len(model.nodes):
             heads.add(n)
     # Include children of head node (hair, hat, glasses, etc.)
     changed = True
@@ -74,42 +69,28 @@ def find_head_nodes(model, slot_map: list[int]) -> set[int]:
     return heads
 
 
-def apply_big_head(world, model, head_nodes: set[int], scale: float = 3.2):
-    """Chibi / Capoeira Jammer big-head effect: huge head (~3.2x) seated on a compact chibi body."""
+def apply_big_head(world, posed, head_nodes: set[int], scale: float = 4.0, neck_frac: float = 0.16):
+    """Exact native BAG2 Capoeira big-head transform: scale head node + children around the
+    chin pivot while keeping the body and welded neck vertices at 1.0x."""
     if not head_nodes:
         return world
     root = min(head_nodes)
     if root not in world.positions or len(world.positions[root]) == 0:
         return world
-    # 1. Compact the body slightly around the feet (chibi proportions)
-    body_pts = [pts for n, pts in world.positions.items() if n not in head_nodes and len(pts) > 0]
-    if not body_pts:
-        return world
-    bcat = np.concatenate(body_pts, axis=0)
-    feet_y = float(np.min(bcat[:, 1]))
-    body_scale_y = 0.62
-    for n, pts in world.positions.items():
-        if n not in head_nodes and len(pts) > 0:
-            p = pts.copy()
-            p[:, 1] = feet_y + (p[:, 1] - feet_y) * body_scale_y
-            world.positions[n] = p
-    # 2. Scale head ~3.2x around its center and seat it directly on top of the shoulders (no long neck)
-    pts = world.positions[root]
-    head_center = np.array([
-        float(np.mean(pts[:, 0])),
-        float(np.mean(pts[:, 1])),
-        float(np.mean(pts[:, 2])),
-    ])
-    old_neck_y = float(np.min(pts[:, 1]))
-    new_neck_y = feet_y + (old_neck_y - feet_y) * body_scale_y - (float(np.max(pts[:, 1])) - old_neck_y) * 0.25
-    # After scaling around head_center, bottom of head moves to head_center[1] - (head_center[1] - old_neck_y) * scale
-    scaled_bottom_y = head_center[1] - (head_center[1] - old_neck_y) * scale
-    dy = new_neck_y - scaled_bottom_y
+    pts_root = world.positions[root]
+    head_h = float(np.max(pts_root[:, 1]) - np.min(pts_root[:, 1]))
+    min_y = float(np.min(pts_root[:, 1]))
+    chin_y = min_y + head_h * neck_frac
+    pivot = np.array([float(np.mean(pts_root[:, 0])), chin_y, float(np.mean(pts_root[:, 2]))])
     for n in head_nodes:
         if n in world.positions and len(world.positions[n]) > 0:
-            p = head_center + (world.positions[n] - head_center) * scale
-            p[:, 1] += dy
-            world.positions[n] = p
+            p = world.positions[n]
+            if n == root and head_h > 1e-3 and neck_frac > 0.0:
+                t = np.clip((p[:, 1] - min_y) / (head_h * neck_frac), 0.0, 1.0)[:, None]
+                s = 1.0 + (scale - 1.0) * t
+                world.positions[n] = pivot + (p - pivot) * s
+            else:
+                world.positions[n] = pivot + (p - pivot) * scale
     return world
 
 
@@ -126,28 +107,14 @@ def build_clip(char_idx: int, char_name: str, pose_idx: int, motion_id: int,
                out_dir: Path, width: int = 96, height: int = 120,
                n_frames: int = 12, fps: int = 12, head_scale: float = 2.5,
                save_preview_png: bool = False) -> Path:
-    if char_name.startswith("bag1:"):
-        slug = char_name.split(":", 1)[1]
-        base = ROOT / "_work" / "move-viewer" / "bag1_characters" / slug / "a"
-        if not base.exists():
-            raise FileNotFoundError(f"BAG1 prepared pack not found: {base}")
-        meta = json.loads((base / "meta.json").read_text(encoding="utf-8"))
-        model = parse_model((base / "model.bin").read_bytes())
-        bank = (base / "motions_bag2.bin").read_bytes()
-        tims = [parse_tim(p.read_bytes()) for p in sorted(base.glob("tex_*.tim"))]
-        slot_map = list(meta["slot_map"])
-    else:
-        base = ROOT / "assets" / "archive" / "characters" / char_name
-        if not base.exists():
-            raise FileNotFoundError(f"Character pack not found: {base}")
-        model, bank, tims = load_character(base / "model_a_p1", base / "pack_a_p1")
-        slot_map = character_slot_map(base / "pack_a_p1", costume=0)
+    base = ROOT / "assets" / "archive" / "characters" / char_name
+    if not base.exists():
+        raise FileNotFoundError(f"Character pack not found: {base}")
+    model, bank, tims = load_character(base / "model_a_p1", base / "pack_a_p1")
+    slot_map = character_slot_map(base / "pack_a_p1", costume=0)
     head_nodes = find_head_nodes(model, slot_map)
 
-    try:
-        mot = decode_motion(bank, motion_id)
-    except Exception:
-        mot = decode_motion(bank, 0)
+    mot = decode_motion(bank, motion_id)
     total = max(1, int(mot["frames"]))
     frame_indices = [int(i * total / n_frames) % total for i in range(n_frames)]
 
@@ -157,8 +124,9 @@ def build_clip(char_idx: int, char_name: str, pose_idx: int, motion_id: int,
     for fi in frame_indices:
         smp = sample_motion(mot, fi)
         posed = pose_model(model, smp, slot_map)
+        nf = 0.22 if char_name == "heat" else (0.10 if char_name == "strike" else 0.14)
         w = world_meshes(model, posed)
-        w = apply_big_head(w, model, head_nodes, scale=head_scale)
+        w = apply_big_head(w, posed, head_nodes, scale=head_scale, neck_frac=nf)
         worlds.append(w)
         for pts in w.positions.values():
             if len(pts) > 0:
@@ -192,7 +160,7 @@ def main() -> int:
     ap.add_argument("--height", type=int, default=120)
     ap.add_argument("--frames", type=int, default=12)
     ap.add_argument("--fps", type=int, default=12)
-    ap.add_argument("--head-scale", type=float, default=3.2)
+    ap.add_argument("--head-scale", type=float, default=4.0)
     ap.add_argument("--preview", action="store_true")
     args = ap.parse_args()
 

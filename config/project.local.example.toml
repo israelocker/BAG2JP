@@ -1,0 +1,31 @@
+# Copy to project.local.toml, then add only verified machine locations.
+# This template intentionally contains no personal/operational absolute paths.
+# Relative values anchor to the repository, not the working directory.
+schema_version = 1
+
+[paths]
+# build_root, experimental_install, stable_install, tools_root, work_root
+
+[inputs]
+# bag1_usa_disc, bag1_jp_disc, bag1_usa_extraction, bag1_jp_extraction
+# bag1_reference_runtime
+# bag2_cue (BAG2 disc .cue; only for heat_test_launch.py --package)
+
+[tools]
+# audio_probe, python_report, winshot_root, build_script, ffmpeg_review, ffmpeg_wgc
+# ghidra_launcher, ghidra_project
+# ffprobe_review, ffmpeg_look, recording_font (recorder requires files when used)
+# ffmpeg_native (native BAG1 capture tool, pending machine location)
+# psx_asset_tools (psx-asset-tools checkout; only for heat_test_launch.py --package)
+
+[harness]
+# Optional wait-budget overrides after a consumer adopts this section:
+# state_timeout_seconds, helper_timeout_seconds, startup_timeout_seconds, finish_timeout_seconds
+
+# Never override build.jobs, pins or locked harness input policy here.
+
+[recording]
+# Optional bag2_record.py host overrides; no audio/frame acceptance gates.
+# fps, max_seconds, poll_seconds, alive_check_seconds, window_wait_seconds
+# window_poll_seconds, ffmpeg_quit_seconds, ffmpeg_extra_seconds
+# ffmpeg_stop_poll_seconds, process_audio_extra_seconds

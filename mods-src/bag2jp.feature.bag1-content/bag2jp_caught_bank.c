@@ -1,5 +1,4 @@
-/* Authentic immutable CAUGHT clips. No constructor: bag2jp_gaso_caught.c
- * prepares the bank from its activation callback. */
+/* Authentic immutable CAUGHT clips. No constructor or runtime activation yet. */
 #include "bag2jp_caught_bank.h"
 #include "mod_plugins.h"
 #include <stddef.h>
@@ -9,6 +8,7 @@ typedef struct { uint32_t character, offset, bytes; } B1CaughtBankEntry;
 
 #define B1CC_GUEST_BASE 0x9f000000u
 #define B1CC_GUEST_BYTES 0x00100000u
+#define B1CC_BAG1_VERSION 1u
 
 static int b1cc_valid_base(uint32_t base) {
     return base >= B1CC_GUEST_BASE && !(base & 3u) &&
@@ -34,15 +34,23 @@ int b1cc_prepare(B1CaughtBank *bank) {
 }
 int b1cc_lookup(const B1CaughtBank *bank, uint32_t character, uint32_t version,
                 B1CaughtBankClip *out) {
-    if (!bank || !out || !bank->attempted || !bank->ready ||
-        version != B1CC_BAG1_VERSION) return 0;
+    if (!bank || !out || !bank->attempted || !bank->ready) return 0;
+    if (version != B1CC_BAG1_VERSION && version != 0u) return 0;
+    const B1CaughtBankEntry *found = NULL;
     for (size_t i = 0; i < sizeof b1cc_entries / sizeof b1cc_entries[0]; ++i) {
-        const B1CaughtBankEntry *entry = &b1cc_entries[i];
-        if (entry->character != character) continue;
-        if (!b1cc_matches(bank->guest_base)) return 0;
-        *out = (B1CaughtBankClip){b1cc_data, bank->guest_base, B1CC_BANK_BYTES,
-                                bank->guest_base + entry->offset, entry->bytes};
-        return 1;
+        if (b1cc_entries[i].character == character) {
+            found = &b1cc_entries[i];
+            break;
+        }
     }
-    return 0;
+    /* Native BAG2 characters (version 0) without a dedicated BAG1 clip share
+     * the 19-track CAUGHT pose (b1cc_entries[0]) so every rival is trapped
+     * upright inside Gas-O's tank instead of playing the native knockdown. */
+    if (!found && version == 0u && character <= 13u) {
+        found = &b1cc_entries[0];
+    }
+    if (!found || !b1cc_matches(bank->guest_base)) return 0;
+    *out = (B1CaughtBankClip){b1cc_data, bank->guest_base, B1CC_BANK_BYTES,
+                              bank->guest_base + found->offset, found->bytes};
+    return 1;
 }

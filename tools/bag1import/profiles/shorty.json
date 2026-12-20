@@ -1,0 +1,148 @@
+{
+  "schema": 2,
+  "character": "shorty",
+  "display_name": "Shorty",
+  "source_character_id": 5,
+  "target_character_id": 5,
+  "target_display_name": "Shorty",
+  "source_layout": {
+    "costume_a": {
+      "pack_directory": "PLAYER1E",
+      "pack_number": 1,
+      "model_directory": "PLAYER2",
+      "model_number": 2
+    },
+    "costume_b": {
+      "pack_directory": "PLAYER3E",
+      "pack_number": 3,
+      "model_directory": "PLAYER4",
+      "model_number": 4
+    },
+    "side_suffixes": {
+      "p1": "A",
+      "p2": "B"
+    },
+    "regions": {
+      "usa": {
+        "pack_directories": {
+          "costume_a": "PLAYER1E",
+          "costume_b": "PLAYER3E"
+        }
+      },
+      "jp": {
+        "pack_directories": {
+          "costume_a": "PLAYER1",
+          "costume_b": "PLAYER3"
+        }
+      }
+    },
+    "evidence": "Shorty is a native BAG2 character (cid=5). Files P_SYOWA1..4 / P_SYOWB1..4 verified in both full disc extractions (_work/bag1_disc_full and _work/bag1jp_disc_full) on 2026-12-10."
+  },
+  "target_entries": {
+    "packs_a": [71, 72],
+    "packs_b": [143, 144],
+    "models_a": [107, 108],
+    "models_b": [179, 180],
+    "stage": 208,
+    "fever_choreography": [31, 49],
+    "evidence": "Ghidra SLPM_862.19 tables 0x80055180/0x80055258/0x80055360/0x8005510C index 5 (2026-12-10): packs_a 0x47/0x48 (71/72), packs_b 0x8f/0x90 (143/144), models_a 0x6b/0x6c (107/108), models_b 0xb3/0xb4 (179/180), stage 0xd0 (208), fever 0x1f/0x31 (31/49)."
+  },
+  "stage": "phase0_complete",
+  "exception_assessment": "colombo_companion",
+  "source_animation_list": "_work/character_import/shorty/phase0/001_bag1.bin",
+  "game_catalog": "tools/bag1import/contracts/bag1-usa-bag2jp.roles.json",
+  "capabilities": {
+    "costumes": true,
+    "versions": ["bag2", "bag1-usa", "bag1-jp"],
+    "fever": ["solo"],
+    "stage": true,
+    "song": true,
+    "ending": true
+  },
+  "slot_map": {
+    "shorty_normal": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 255, 255, 13, 14, 15, 16, 17, 18],
+    "shorty_mirror": [0, 1, 3, 2, 6, 4, 8, 18, 15, 11, 13, 14, 16, 19, 255],
+    "colombo_normal": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 255],
+    "colombo_mirror": [0, 2, 3, 12, 13, 14, 5, 7, 255, 255],
+    "evidence": "Derived from P_SYOWA1.DFS m3 (JP DBI) sb writes to $a0+0x36b4 at 0x01a8..0x0300 (2026-12-10)."
+  },
+  "exceptions": [
+    {
+      "id": "colombo-companion",
+      "character": "shorty",
+      "status": "identified",
+      "reason": "Shorty has a companion mouse (Colombo) stored as m2 (13796 B, 24 nodes, byte-identical across A/B/USA/JP) in P_SYOW{A,B}{2,4}.DFS. BAG2 stock Shorty also has Colombo in model_*/002.bin (14876 B, 26 nodes) + 003.bin (4972 B)."
+    },
+    {
+      "id": "region-variants",
+      "character": "shorty",
+      "status": "identified",
+      "reason": "USA vs JP differ in model m0 (A: 49780 B vs 49708 B; B: 49780 B vs 49732 B) and pack m5 TIM (33120 B vs 33056 B) + DBI m1..m3. Motion bank m1 (275544 B), Colombo m2 (13796 B), voice m6 (60352 B), announcer m7 (31856 B), and stage geometry/textures m1..m16 are byte-identical."
+    }
+  ],
+  "stock_target": {
+    "directory": "assets/archive/characters/shorty",
+    "pack_members": {
+      "p1": {
+        "portrait": 0,
+        "dbi": 1,
+        "body1": 2,
+        "body2": 3,
+        "voice": 4,
+        "vs": 5
+      },
+      "p2": {
+        "dbi": 0,
+        "body1": 1,
+        "body2": 2,
+        "voice": 3,
+        "vs": 4
+      }
+    },
+    "evidence": "assets/archive/characters/shorty/pack_*/_container.json (2026-12-10)."
+  },
+  "source_members": {
+    "dbi": 3,
+    "body1": 4,
+    "body2": 5,
+    "voice": 6,
+    "announcer": 7,
+    "packs": {
+      "a_p1": "P_SYOWA1.DFS",
+      "a_p2": "P_SYOWB1.DFS",
+      "b_p1": "P_SYOWA3.DFS",
+      "b_p2": "P_SYOWB3.DFS"
+    },
+    "models": {
+      "a": "P_SYOWA2.DFS",
+      "b": "P_SYOWA4.DFS"
+    },
+    "model_member": 0,
+    "animation_member": 1,
+    "companion_member": 2,
+    "companion_target_bones": 26
+  },
+  "dbi_patch_spec": "tools/bag1import/profiles/shorty-dbi-patch-spec.json",
+  "hud_name": {
+    "keep_stock_hud": true,
+    "reason": "Shorty is a native BAG2 character with identical HUD name SHORTY."
+  },
+  "announcer": {
+    "source_region": "jp",
+    "keep_stock": true,
+    "reason": "Shorty is a native BAG2 character; stock VS announcer bank already says SHORTY."
+  },
+  "voice_bank": {
+    "max_body_bytes": 77104,
+    "source_body_bytes": 60352,
+    "source_cue_base": "0x1500",
+    "rebased_cue_base": "0x6500",
+    "cue_count": 9,
+    "animation_event_count": 9,
+    "reason": "Stock Shorty voice body (pack_a_p1/004.sedt) is 77104 B; BAG1 Shorty voice (m6) is 60352 B with 9 cues at 0x1500, rebased to 0x6500."
+  },
+  "fever": {
+    "sources": [82, 83, 82],
+    "solo_member_kept_stock": 1
+  }
+}

@@ -272,15 +272,14 @@ static void at_vblank(void) {
      * row 7 bar 7 = 46, anim_remap.py B2_ROWS), so a P1 row-6 slot (27/37/39/41/47) at frame 0..1
      * becomes 46 (Colombo jump 0x5dc); autoplay rarely reaches bar 7 itself. */
     static int row7 = -1;
-    /* Value 2 applies the same fixture to both players. */
-    if (row7 < 0) { const char* e = getenv("BAG2JP_TEST_P1_ROW7"); row7 = (e && (e[0] == '1' || e[0] == '2') && !e[1]) ? e[0] - '0' : 0; }
-    for (uint32_t p = 0; row7 && s_log && p < (uint32_t)row7; ++p) {
-        const uint32_t d = psx_mod_read_word(0x8005F808u + p * 8u);
+    if (row7 < 0) { const char* e = getenv("BAG2JP_TEST_P1_ROW7"); row7 = (e && e[0] == '1' && !e[1]); }
+    if (row7 && s_log) {
+        const uint32_t d = psx_mod_read_word(0x8005F808u);
         const uint32_t slot = (d >= 0x80000000u && d < 0x80800000u) ? psx_mod_read_word(d + 0x154Cu) : 0u;
         if ((slot == 27u || slot == 37u || slot == 39u || slot == 41u || slot == 47u)
             && psx_mod_read_word(d + 0x1554u) <= 1u) {
             psx_mod_write_word(d + 0x154Cu, 46u);
-            fprintf(s_log, "test fixture: P%u motion slot %u -> 46 (row 7); not natural play\n", p + 1u, slot);
+            fprintf(s_log, "test fixture: P1 motion slot %u -> 46 (row 7); not natural play\n", slot);
             fflush(s_log);
         }
     }

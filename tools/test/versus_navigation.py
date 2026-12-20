@@ -13,8 +13,14 @@ from typing import Callable, TypeVar
 
 T = TypeVar("T")
 
-# JP identities verified by popup logs; this is deliberately not a full roster.
-CHARACTERS = {"heat": 0, "strike": 1, "comet": 2}
+# Full BAG2 roster ids from the main-exe name table 0x8005147C; navigation
+# edges for each id still come only from an explored, reviewed catalog.
+CHARACTERS = {"heat": 0, "strike": 1, "comet": 2, "tsutomu": 3, "kelly": 4, "shorty": 5,
+              "pander": 6, "kitty-n": 7, "kitty_n": 7, "hiro": 8, "bi-o": 9, "bi_o": 9,
+              "gas-o": 9, "gas_o": 9, "gaso": 9, "capoeira": 10, "robo-z": 11, "robo_z": 11,
+              "columbo": 12, "sushi-boy": 13, "sushi_boy": 13, "chichi-sally": 14,
+              "chichi_sally": 14, "michael-doi": 15, "michael_doi": 15, "mcload": 16,
+              "hustle-kong": 17, "hustle_kong": 17}
 WATCHES = {
     "root": (0x8005D3D4, 4), "menu": (0x80192028, 4),
     "mode": (0x8005D2C4, 2), "p1_position": (0x800971EC, 4),
@@ -49,7 +55,7 @@ def validate_pick(name: str, version: str, costume: str) -> int:
     character = resolve_character(name)
     if version not in {"BAG1", "BAG2"}:
         raise ValueError(f"Unsupported version: {name} {version}")
-    if version == "BAG1" and character not in (0, 1):
+    if version == "BAG1" and character not in (0, 1, 2, 5, 9):
         raise ValueError(f"Unsupported BAG1 character: {name}")
     if costume not in {"A", "B"}:
         raise ValueError("Costume must be A or B")
