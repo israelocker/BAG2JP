@@ -32,7 +32,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/webview2/include/WebView2.h")
     )
     target_link_libraries(BAG2JP_Config PRIVATE
         configurator_core
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/webview2/lib/x64/WebView2LoaderStatic.lib"
+
         dwmapi.lib
         ole32.lib
         shell32.lib

@@ -18,7 +18,7 @@
       preset: 'ultra',
       renderer: 'vulkan',
       external_frame_gen: true,
-      frame_gen_multiplier: '120',
+      frame_gen_multiplier: '60',
       mods: null,
       render_thread: true
     },
@@ -453,14 +453,14 @@
       el.vulkanWarningBox.classList.add('hidden');
     }
 
-    const fgMult = (state.current.frame_gen_multiplier === '144') ? '120' : (state.current.frame_gen_multiplier || '120');
+    const fgMult = (state.current.frame_gen_multiplier === '144') ? '120' : (state.current.frame_gen_multiplier || '60');
     for (const btn of el.fgButtons) {
       const on = btn.dataset.fg === fgMult;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
     }
     if (el.frameGenDesc) {
-      el.frameGenDesc.textContent = FRAME_GEN_DESC[fgMult] || FRAME_GEN_DESC['120'];
+      el.frameGenDesc.textContent = FRAME_GEN_DESC[fgMult] || FRAME_GEN_DESC['60'];
     }
 
     const hzHint = state.recommendation && state.recommendation.monitor_hz_hint;
@@ -622,7 +622,7 @@
         state.recommendation = msg.auto_recommendation || null;
         state.gameExeFound = msg.game_exe_found !== false;
         const cfg = msg.config_state || {};
-        const rawFg = cfg.frame_gen_multiplier || (cfg.external_frame_gen ? '120' : 'off');
+        const rawFg = cfg.frame_gen_multiplier || (cfg.external_frame_gen ? '60' : 'off');
         const fgMult = (rawFg === '144') ? '120' : rawFg;
         state.current = {
           preset: cfg.effective_preset || 'ultra',
@@ -645,6 +645,10 @@
         if (state.recommendation) {
           state.current.preset = state.recommendation.preset;
           state.current.renderer = state.recommendation.renderer;
+          if (state.recommendation.frame_gen_multiplier) {
+            state.current.frame_gen_multiplier = state.recommendation.frame_gen_multiplier;
+            state.current.external_frame_gen = state.recommendation.frame_gen_multiplier !== 'off';
+          }
           el.autoBannerText.textContent = `${state.recommendation.quality_reason} ${state.recommendation.engine_reason}`;
           el.autoBanner.classList.remove('hidden');
         }

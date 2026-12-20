@@ -19,7 +19,8 @@ struct ConfigState {
     QualityPreset effective_preset = QualityPreset::Ultra;
     bool external_frame_gen = false;
     // FRAME GEN mod option (bag2jp.enhancement.frame-gen / multiplier): off|60|120 (legacy 144 normalizes to 120).
-    std::string frame_gen_multiplier = "120";
+    // Default 60: doubling frames only pays off on displays above 60 Hz.
+    std::string frame_gen_multiplier = "60";
     bool internal_frame_generation = false; // read-only, never modified
 
     EffectiveModSettings mods;
@@ -36,5 +37,9 @@ bool save_config(
     int logical_threads,
     std::vector<std::string>& saved_files,
     std::string& error);
+
+// Written by save_config; its absence means the first-run autoconfig is pending.
+inline constexpr const char* kAutoconfigMarker = "autoconfig.done";
+bool autoconfig_done(const std::filesystem::path& game_dir);
 
 } // namespace bag2::config

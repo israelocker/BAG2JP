@@ -27,12 +27,12 @@ const std::vector<PresetSpec>& get_all_presets() {
                 false,      // pgxp_enabled
                 false,      // pgxp_culling
                 false,      // pgxp_cpu_mode
-                true,       // hd_textures_enabled
-                true,       // hd_textures_replacements
+                false,      // hd_textures_enabled
+                false,      // hd_textures_replacements
                 "sharp",    // smoothing
                 "nearest",  // texture_filtering
                 "nearest",  // fmv_filtering
-                false       // hd_intro_enabled
+                true        // hd_intro_enabled
             },
             960,
             false,
@@ -50,8 +50,8 @@ const std::vector<PresetSpec>& get_all_presets() {
                 true,       // pgxp_enabled
                 false,      // pgxp_culling
                 false,      // pgxp_cpu_mode
-                true,       // hd_textures_enabled
-                true,       // hd_textures_replacements
+                false,      // hd_textures_enabled
+                false,      // hd_textures_replacements
                 "smooth",   // smoothing
                 "bilinear", // texture_filtering
                 "bilinear", // fmv_filtering

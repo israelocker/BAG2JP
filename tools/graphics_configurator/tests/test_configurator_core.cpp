@@ -57,6 +57,7 @@ void test_autotune_profiles() {
         CHECK(rec.preset == QualityPreset::Ultra, "Profile 1 (RTX 3090): Ultra");
         CHECK(rec.renderer == "vulkan", "Profile 1 (RTX 3090): Vulkan");
         CHECK(!rec.monitor_hz_hint.empty(), "Profile 1 (144 Hz): monitor hint present");
+        CHECK(rec.frame_gen_multiplier.empty(), "Profile 1 (144 Hz): frame-gen choice untouched");
     }
 
     // 2. GTX 1650 4 GB -> High + Vulkan
@@ -80,6 +81,7 @@ void test_autotune_profiles() {
         CHECK(rec.preset == QualityPreset::High, "Profile 2 (GTX 1650 4GB): High");
         CHECK(rec.renderer == "vulkan", "Profile 2 (GTX 1650 4GB): Vulkan");
         CHECK(rec.monitor_hz_hint.empty(), "Profile 2 (60 Hz): no high-Hz hint");
+        CHECK(rec.frame_gen_multiplier == "60", "Profile 2 (60 Hz): frame-gen defaults to 60");
     }
 
     // 3. Intel Iris Xe 16 GB -> Medium + Vulkan
@@ -227,7 +229,7 @@ void test_config_roundtrip_real_files() {
               settings_bytes.find("external_frame_gen_override_present_mode = false") != std::string::npos &&
               settings_bytes.find("external_frame_gen_pacing_mode = \"mailbox\"") != std::string::npos,
             "LSFG mailbox pacing keys written after " + preset_to_key(p));
-        const std::string want_mult = st.external_frame_gen
+        const std::string want_mult = (st.external_frame_gen && st.frame_gen_multiplier == "120")
             ? "external_frame_gen_multiplier = 2"
             : "external_frame_gen_multiplier = 1";
         CHECK(settings_bytes.find(want_mult) != std::string::npos,
@@ -242,6 +244,12 @@ void test_config_roundtrip_real_files() {
             "reloaded external_frame_gen matches");
         CHECK(!reloaded.internal_frame_generation, "internal_frame_generation remains false");
         CHECK(reloaded.expanded_ram_enabled, "reloaded expanded_ram_enabled is true");
+    }
+
+    // Default multiplier is 60: doubling only pays off above 60 Hz (owner 2026-12-20)
+    {
+        ConfigState fresh{};
+        CHECK(fresh.frame_gen_multiplier == "60", "default frame-gen multiplier is 60");
     }
 
     // FRAME GEN multiplier round-trip (owner 2026-12-06)
