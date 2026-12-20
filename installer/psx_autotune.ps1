@@ -3,6 +3,7 @@ param(
     [string]$Exe = "",
     [string]$Proceso = "",
     [switch]$SoloConfigurar,
+    [switch]$SoloDriver,
     [switch]$PlanAlto,
     [switch]$Tostadora
 )
@@ -80,6 +81,58 @@ Write-Host "CPU:       $nucleos hilos   RAM: $ramGB GB   Monitor: $refresh Hz"
 Write-Host "Resolucion elegida: ancho $ancho (nivel $nivel de $maxNivel)" -ForegroundColor Green
 if ($refresh -gt 60) {
     Write-Host "Aviso: monitor a $refresh Hz; el juego va a 60 FPS. Si se ve irregular, usa 60 Hz." -ForegroundColor Yellow
+}
+
+# ---------------- 2b. Driver grafico reciente ----------------
+# La generacion de fotogramas (LSFG) necesita VK_KHR_synchronization2, que los
+# drivers AMD de 2020 y anteriores no tienen. El driver de AMD no se empaqueta
+# con el juego (su licencia no permite redistribuirlo): se detecta uno antiguo
+# y se ofrece descargar el instalador oficial y ejecutarlo con permisos de
+# administrador (UAC). Solo se pregunta una vez por maquina.
+if ($gpu -and $gpu.DriverDate) {
+    $drvFecha = $null
+    try { $drvFecha = [datetime]$gpu.DriverDate } catch {}
+    if ($drvFecha -and $drvFecha.Year -lt 2022) {
+        Write-Host ""
+        Write-Host "Driver grafico antiguo: $nombre $($gpu.DriverVersion) ($($drvFecha.ToString('yyyy-MM-dd')))" -ForegroundColor Yellow
+        Write-Host "El frame-gen (LSFG) y otras mejoras necesitan un driver moderno."
+        $esAmd = $nombre -match 'Radeon|Vega|AMD|Athlon'
+        if ($esAmd -and -not $estado.driverOfrecido -and [Environment]::UserInteractive -and -not $env:BAG2JP_NO_PROMPT) {
+            $resp = Read-Host "¿Descargar e instalar el driver oficial de AMD ahora? [S/n]"
+            $estado.driverOfrecido = $true
+            if ($resp -notmatch '^[nN]') {
+                $url  = "https://drivers.amd.com/drivers/installer/26.20/whql/amd-software-adrenalin-edition-26.12.1-minimalsetup-261214_web.exe"
+                $dest = Join-Path $env:TEMP "amd-driver-web.exe"
+                # Si el instalador trae el driver empaquetado (release de testers),
+                # se usa ese archivo en vez de descargarlo.
+                $emp = Join-Path $PSScriptRoot "driver\amd-driver-web.exe"
+                try {
+                    if (Test-Path $emp) {
+                        $dest = $emp
+                        Write-Host "Usando el instalador de AMD incluido con el juego..." -ForegroundColor Green
+                    } else {
+                        Write-Host "Descargando el instalador oficial de AMD..." -ForegroundColor Green
+                        # El CDN de AMD exige referer y user-agent de navegador.
+                        Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing `
+                            -UserAgent "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" `
+                            -Headers @{ Referer = "https://www.amd.com/en/support/download/drivers.html" }
+                    }
+                    Write-Host "Abriendo el instalador (Windows pedira permisos de administrador)..."
+                    Start-Process -FilePath $dest -Verb RunAs
+                } catch {
+                    Write-Host "No se pudo descargar; abriendo la pagina de drivers de AMD." -ForegroundColor Yellow
+                    Start-Process "https://www.amd.com/en/support/download/drivers.html"
+                }
+            }
+        } elseif (-not $esAmd) {
+            Write-Host "Actualiza el driver desde la pagina del fabricante de tu GPU."
+        }
+    }
+}
+# -SoloDriver (lo usa el instalador): solo comprobar el driver, sin tocar el video.
+if ($SoloDriver) {
+    $estado | ConvertTo-Json | Set-Content $estadoRuta
+    exit 0
 }
 
 # ---------------- 3. Aplicar configuracion ----------------
